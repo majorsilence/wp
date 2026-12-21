@@ -21,8 +21,10 @@ Deviation from the plan: the plan put a faithful libwpd port first. A working ed
 first instead, so the port's remaining parts are deferred.
 
 **The `.wpd` writer is experimental.** Reading real files and writing them back is byte-exact for all 43 readable
-documents, but nothing has opened a written file in WordPerfect. LibreOffice here has no WordPerfect import filter (it
-fails even on libwpd's own test files), so it cannot check the output either. Fonts and sizes chosen in the app are not
+documents, but nothing has opened a written file in WordPerfect. A plain two-line file written by the app does open in
+LibreOffice 26.8 (which imports WordPerfect through libwpd), but that is only a sanity check, not proof for formatted files.
+DOCX and ODT output (text, bold, header, footer, footnote, endnote, outline numbers, a table) was opened and rendered
+correctly by the same LibreOffice (set `WP_EXPORT_DIR` and run the `Writes_sample_files...` test to produce the samples). Fonts and sizes chosen in the app are not
 written to `.wpd` yet. The first save over an existing file keeps a `.bak` copy.
 
 ## Build

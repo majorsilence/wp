@@ -376,6 +376,44 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Writes_sample_files_for_external_programs_when_asked()
+    {
+        var dir = Environment.GetEnvironmentVariable("WP_EXPORT_DIR");
+        if (string.IsNullOrEmpty(dir)) return;
+        Directory.CreateDirectory(dir);
+        var items = new List<Element> { new(CodeKind.ParaNumber, 1) };
+        items.AddRange(WpDocument.ToElements("Introduction paragraph\n"));
+        items.Add(new Element(CodeKind.ParaNumber, 2));
+        items.AddRange(WpDocument.ToElements("Sub point\nPlain, "));
+        items.Add(Element.On(Attr.Bold));
+        items.AddRange(WpDocument.ToElements("bold words"));
+        items.Add(Element.Off(Attr.Bold));
+        items.AddRange(WpDocument.ToElements(" and a note"));
+        items.Add(new Element(CodeKind.Footnote, 0, "The footnote text"));
+        items.AddRange(WpDocument.ToElements(" and an endnote"));
+        items.Add(new Element(CodeKind.Footnote, 1, "The endnote text"));
+        items.AddRange(WpDocument.ToElements(".\nTable follows\n"));
+        items.Add(new Element(CodeKind.TableStart, 2, 2));
+        foreach (var cell in new[] { "a1", "b1", "a2", "b2" })
+        {
+            items.AddRange(WpDocument.ToElements(cell));
+            items.Add(new Element(CodeKind.Cell));
+        }
+
+        items.AddRange(WpDocument.ToElements("After the table"));
+        var d = new WpDocument();
+        d.Load(items);
+        d.Page.Header = new HeaderFooter("Sample header");
+        d.Page.Footer = new HeaderFooter("Page " + HeaderFooter.PageNumber);
+        File.WriteAllBytes(Path.Combine(dir, "sample.docx"), DocxFormat.Write(d));
+        File.WriteAllBytes(Path.Combine(dir, "sample.odt"), OdtFormat.Write(d));
+        var plain = WpDocument.FromText("Plain document\nSecond line");
+        File.WriteAllBytes(Path.Combine(dir, "plain.wpd"), Wp6Format.Write(plain));
+        d.Page.Columns = 2;
+        File.WriteAllBytes(Path.Combine(dir, "columns.docx"), DocxFormat.Write(d));
+    }
+
+    [Fact]
     public void Header_B_serves_even_pages_and_A_the_rest()
     {
         var page = new PageSetup { Header = new HeaderFooter("A"), FooterB = new HeaderFooter("FB") };
