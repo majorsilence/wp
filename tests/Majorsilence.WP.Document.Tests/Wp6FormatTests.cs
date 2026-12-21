@@ -791,6 +791,27 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Named_styles_are_saved_in_docx_and_odt_including_new_and_deleted_ones()
+    {
+        var d = WpDocument.FromText("x");
+        var custom = new TextState("Arial", 14) { Justification = Justification.Right, LineSpacing = 1.5, Color = 0x336699 };
+        custom.Apply(Element.On(Attr.Bold));
+        custom.Apply(Element.On(Attr.Underline));
+        d.Styles["Callout & more"] = custom;
+        d.Styles.Remove("Quotation");
+        foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
+        {
+            Assert.DoesNotContain("Quotation", back.Styles.Keys);
+            Assert.Contains("Heading 1", back.Styles.Keys);
+            var s = back.Styles["Callout & more"];
+            Assert.Equal(("Arial", 14.0, Justification.Right, 1.5, 0x336699), (s.FontName, s.FontSize, s.Justification, s.LineSpacing, s.Color));
+            Assert.True(s.Has(Attr.Bold) && s.Has(Attr.Underline) && !s.Has(Attr.Italic));
+        }
+
+        Assert.Contains("Quotation", DocxFormat.Read(DocxFormat.Write(WpDocument.FromText("y"))).Styles.Keys);
+    }
+
+    [Fact]
     public void Header_B_serves_even_pages_and_A_the_rest()
     {
         var page = new PageSetup { Header = new HeaderFooter("A"), FooterB = new HeaderFooter("FB") };
