@@ -376,6 +376,19 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Header_B_serves_even_pages_and_A_the_rest()
+    {
+        var page = new PageSetup { Header = new HeaderFooter("A"), FooterB = new HeaderFooter("FB") };
+        Assert.Equal("A", page.HeaderFor(1)!.Text);
+        Assert.Equal("A", page.HeaderFor(2)!.Text);       // no Header B: A everywhere
+        Assert.Null(page.FooterFor(1));
+        Assert.Equal("FB", page.FooterFor(2)!.Text);
+        page.HeaderB = new HeaderFooter("B");
+        Assert.Equal("B", page.HeaderFor(4)!.Text);
+        Assert.Equal("A", page.HeaderFor(3)!.Text);
+    }
+
+    [Fact]
     public void Outline_labels_count_per_level_and_restart_under_a_higher_level()
     {
         var o = new Outline();

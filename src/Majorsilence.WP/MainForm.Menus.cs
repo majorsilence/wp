@@ -139,6 +139,8 @@ public sealed partial class MainForm
             Sep(),
             Item("Header &A...", () => EditHeaderFooter(true)),
             Item("&Footer A...", () => EditHeaderFooter(false)),
+            Item("Header &B (even pages)...", () => EditHeaderFooter(true, true)),
+            Item("Footer B (even pages)...", () => EditHeaderFooter(false, true)),
             Item("&Footnote...", () => InsertFootnote(false)),
             Item("&Endnote...", () => InsertFootnote(true)),
             Item("&Bullets", () => view.ToggleList(false)),
@@ -424,12 +426,15 @@ public sealed partial class MainForm
         view.ApplyHeaderFooter();
     }
 
-    private void EditHeaderFooter(bool header)
+    private void EditHeaderFooter(bool header, bool b = false)
     {
         var page = view.Document.Page;
-        using var dialog = new HeaderFooterDialog(header ? "Header A" : "Footer A", header ? page.Header : page.Footer);
+        var existing = header ? (b ? page.HeaderB : page.Header) : (b ? page.FooterB : page.Footer);
+        using var dialog = new HeaderFooterDialog((header ? "Header " : "Footer ") + (b ? "B" : "A"), existing);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        if (header) page.Header = dialog.Result;
+        if (header && b) page.HeaderB = dialog.Result;
+        else if (header) page.Header = dialog.Result;
+        else if (b) page.FooterB = dialog.Result;
         else page.Footer = dialog.Result;
         page.HeaderFooterEdited = true;
         view.ApplyHeaderFooter();

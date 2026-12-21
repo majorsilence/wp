@@ -46,6 +46,7 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Tools | Settings | 6 | partial | Tools > Settings (Alt+F12): recovery-copy interval, spell as you go, QuickCorrect and the default view, kept as JSON in the user's application data folder. WordPerfect's many other options (display, environment, files, summary, conversion) are not built |
 | Format | Make It Fit | 6 | partial | Format > Make It Fit: shrinks all four margins (to 0.5" minimum), then single-spaces; restores the margins if it still cannot fit. WordPerfect also shrinks font size; not done |
 | Format | Tab Set (even interval) | 5 | partial | Format > Tab Set: one distance between left tab stops for the whole document. Not saved in any file format; no per-paragraph stops, no centre/right/decimal tabs, no dragging on the ruler |
+| Format | Header B / Footer B | 5 | partial | Format > Header B / Footer B: used on even pages when set, A on the others (WordPerfect's "every other page" use). Shown on screen, print and PDF. Not saved to DOCX/ODT/`.wpd` (the save warning covers `.wpd`; DOCX/ODT silently keep only A). No per-header discontinue, no Header B on a single page |
 
 Backlog (not planned): macros, merge, PDF forms/import, eBook, legal tools, redaction, Grammatik, thesaurus,
 Classic 5.1 and Word workspace modes, equation editor, WP6 encryption.

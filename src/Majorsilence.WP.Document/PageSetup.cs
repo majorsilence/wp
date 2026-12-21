@@ -51,6 +51,18 @@ public sealed class PageSetup
     /// <summary>Gets or sets the footer (Footer A), or null when there is none.</summary>
     public HeaderFooter? Footer { get; set; }
 
+    /// <summary>Gets or sets Header B, used on the even pages when set (Header A then serves the odd pages), or null.</summary>
+    public HeaderFooter? HeaderB { get; set; }
+
+    /// <summary>Gets or sets Footer B, used on the even pages when set (Footer A then serves the odd pages), or null.</summary>
+    public HeaderFooter? FooterB { get; set; }
+
+    /// <summary>Gets the header that shows on a page (numbered from 1): B on even pages when there is one, otherwise A.</summary>
+    public HeaderFooter? HeaderFor(int pageNumber) => pageNumber % 2 == 0 && HeaderB is not null ? HeaderB : Header;
+
+    /// <summary>Gets the footer that shows on a page (numbered from 1): B on even pages when there is one, otherwise A.</summary>
+    public HeaderFooter? FooterFor(int pageNumber) => pageNumber % 2 == 0 && FooterB is not null ? FooterB : Footer;
+
     /// <summary>Gets or sets whether the header or footer was changed here, so a copy kept in a file the document was read from is out of date.</summary>
     public bool HeaderFooterEdited { get; set; }
 

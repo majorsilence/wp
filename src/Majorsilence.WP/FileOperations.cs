@@ -126,7 +126,7 @@ internal static class FileOperations
     /// only when the document was read from a WordPerfect 6 file and they were not changed.
     /// </summary>
     public static bool WouldLoseHeaderFooter(WpDocument doc)
-        => (doc.Page.Header is not null || doc.Page.Footer is not null || doc.Page.HeaderFooterEdited)
+        => (doc.Page.Header is not null || doc.Page.Footer is not null || doc.Page.HeaderB is not null || doc.Page.FooterB is not null || doc.Page.HeaderFooterEdited)
            && (doc.Preserved is null || doc.Page.HeaderFooterEdited);
 
     /// <summary>Returns whether the document holds footnotes, tables or columns, which the WordPerfect 6 writer and the DOCX/ODT exporters do not write yet.</summary>

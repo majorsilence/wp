@@ -149,7 +149,7 @@ public static class DocumentPrinter
             fonts[key] = font = new Font("Times New Roman", (float)(HeaderFooterPlacement.FontSize * Hundredths), FontStyle.Regular, GraphicsUnit.Pixel);
         using var brush = new SolidBrush(Color.Black);
         double Width(string t) => g.MeasureRunWidth(t, font) / Hundredths;
-        foreach (var (hf, isHeader) in new[] { (doc.Page.Header, true), (doc.Page.Footer, false) })
+        foreach (var (hf, isHeader) in new[] { (doc.Page.HeaderFor(pageNumber), true), (doc.Page.FooterFor(pageNumber), false) })
         {
             if (hf is null) continue;
             foreach (var l in HeaderFooterPlacement.Place(hf, isHeader, doc.Page, pageNumber, Width))

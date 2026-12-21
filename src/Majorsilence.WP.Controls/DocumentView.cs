@@ -737,7 +737,7 @@ public class DocumentView : Control
         var font = GetFont("Times New Roman", HeaderFooterPlacement.FontSize * PxPerPoint, FontStyle.Regular);
         using var brush = new SolidBrush(Color.FromArgb(0x30, 0x30, 0x30));
         double Width(string t) => g.MeasureRunWidth(t, font) / PxPerPoint;
-        foreach (var (hf, isHeader) in new[] { (document.Page.Header, true), (document.Page.Footer, false) })
+        foreach (var (hf, isHeader) in new[] { (document.Page.HeaderFor(pageNumber), true), (document.Page.FooterFor(pageNumber), false) })
         {
             if (hf is null) continue;
             foreach (var l in HeaderFooterPlacement.Place(hf, isHeader, document.Page, pageNumber, Width))
