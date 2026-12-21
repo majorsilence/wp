@@ -489,7 +489,7 @@ public static class Wp6Format
             WriteHeaderFooter(body, plan, doc.Page.FooterB, 3, 2);
         }
 
-        var font = new CurrentFont(doc.InitialFontName, doc.InitialFontSize * 100, -1);
+        var font = new CurrentFont(doc.InitialFontName, doc.InitialFontSize * 100, -1) { TextWidth = (int)Math.Clamp(Math.Round(doc.Page.TextWidth * 1200), 1200, 60000) };
         var seenText = false;
         for (var i = 0; i < doc.Count; i++)
         {
@@ -530,6 +530,14 @@ public static class Wp6Format
         public string Name { get; set; } = name;
         public double Size { get; set; } = size;
         public int Pid { get; set; } = pid;
+
+        /// <summary>The columns and cell count of the table being written, and the number of cells written so far (0 when not in a table).</summary>
+        public int TableCols { get; set; }
+        public int TableCells { get; set; }
+        public int TableDone { get; set; }
+
+        /// <summary>The width of the text area in 1/1200 inch, shared out between a table's columns.</summary>
+        public int TextWidth { get; set; } = 6 * 1200;
     }
 
     /// <summary>The prefix packets to add to a file, and the work of putting them in its index.</summary>
@@ -626,6 +634,17 @@ public static class Wp6Format
         private static Span<byte> CollectionsMarshalSpan(List<byte> list, int at) => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list)[at..];
     }
 
+    // A cell starts with a row-and-cell code at the first cell of a row and a cell code after that; both carry the cell information.
+    private static void WriteCellStart(MemoryStream o, CurrentFont font)
+    {
+        var firstInRow = font.TableDone % font.TableCols == 0;
+        var content = new List<byte> { 0, 0 };                                       // no deletable sub-function data
+        if (firstInRow) content.AddRange([0x80, 0, 0, 0, 0x80]);                     // row information: no height, not a header
+        content.AddRange([0x84, 0, 0, 0, 0, 0, 0, 0, 0x84]);                        // cell information
+        // The size of the non-deletable data is written by Group; the leading two bytes are the deletable size.
+        Group(o, EolGroupId, (byte)(firstInRow ? 0x0B : 0x0A), 0, [], content.ToArray());
+    }
+
     private static byte[] FontDescriptor(string name)
     {
         var chars = new List<byte>();
@@ -717,6 +736,38 @@ public static class Wp6Format
                 Group(o, CharacterGroupId, 0x1A, 0x80, [(ushort)pid], content);
                 break;
             }
+            case CodeKind.TableStart when e.Value > 0 && e.Data is int rows && rows > 0 && font.TableCols == 0:
+            {
+                // A table definition (position and left offset), one column group per column, the end of the definition, then the first cell.
+                font.TableCols = Math.Min(e.Value, 32);
+                font.TableCells = font.TableCols * rows;
+                font.TableDone = 0;
+                var nd = new byte[18];
+                Group(o, CharacterGroupId, 0x2A, 0, [], nd);
+                var width = (ushort)Math.Clamp(font.TextWidth / font.TableCols, 1, ushort.MaxValue);
+                for (var c = 0; c < font.TableCols; c++)
+                {
+                    var col = new byte[17];
+                    BinaryPrimitives.WriteUInt16LittleEndian(col.AsSpan(1), width);
+                    BinaryPrimitives.WriteUInt16LittleEndian(col.AsSpan(3), 100);   // left and right gutter
+                    BinaryPrimitives.WriteUInt16LittleEndian(col.AsSpan(5), 100);
+                    col[11] = 0x20;                                                  // left aligned
+                    Group(o, CharacterGroupId, 0x2C, 0, [], col);
+                }
+
+                Group(o, CharacterGroupId, 0x2B, 0, [], []);
+                WriteCellStart(o, font);
+                break;
+            }
+            case CodeKind.Cell when font.TableCols > 0:
+                font.TableDone++;
+                if (font.TableDone >= font.TableCells)
+                {
+                    Group(o, EolGroupId, 0x11, 0, [], [0, 0]);                       // table off
+                    font.TableCols = 0;
+                }
+                else WriteCellStart(o, font);
+                break;
             case CodeKind.Footnote when e.Data is string note:
             {
                 // The note's text goes in its own text packet; the body holds an "on" code naming it and an "off" code.

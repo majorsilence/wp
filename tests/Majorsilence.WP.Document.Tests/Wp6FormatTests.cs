@@ -434,6 +434,18 @@ public class OfficeFormatTests
         noted.Insert(23, new Element(CodeKind.Footnote, 0, "The footnote body"));
         noted.Insert(noted.Count - 1, new Element(CodeKind.Footnote, 1, "The endnote body"));
         File.WriteAllBytes(Path.Combine(dir, "notes.wpd"), Wp6Format.Write(noted));
+        var grid = WpDocument.ToElements("Before\n").ToList();
+        grid.Add(new Element(CodeKind.TableStart, 3, 2));
+        foreach (var cell in new[] { "one", "two", "three", "four", "five", "six" })
+        {
+            grid.AddRange(WpDocument.ToElements(cell));
+            grid.Add(new Element(CodeKind.Cell));
+        }
+
+        grid.AddRange(WpDocument.ToElements("After"));
+        var tabled = new WpDocument();
+        tabled.Load(grid);
+        File.WriteAllBytes(Path.Combine(dir, "table.wpd"), Wp6Format.Write(tabled));
         var plain = WpDocument.FromText("Plain document\nSecond line");
         File.WriteAllBytes(Path.Combine(dir, "plain.wpd"), Wp6Format.Write(plain));
         d.Page.Columns = 2;
@@ -463,6 +475,27 @@ public class OfficeFormatTests
         Assert.Equal("Page " + HeaderFooter.PageNumber, back.Page.Footer!.Text);
         Assert.Equal("Even footer", back.Page.FooterB!.Text);
         Assert.Null(back.Page.HeaderB);
+    }
+
+    [Fact]
+    public void Tables_are_written_as_definition_columns_and_cell_codes_and_the_text_reads_back()
+    {
+        var items = WpDocument.ToElements("Before\n").ToList();
+        items.Add(new Element(CodeKind.TableStart, 2, 2));
+        foreach (var cell in new[] { "a1", "b1", "a2", "b2\nsecond line" })
+        {
+            items.AddRange(WpDocument.ToElements(cell));
+            items.Add(new Element(CodeKind.Cell));
+        }
+
+        items.AddRange(WpDocument.ToElements("After"));
+        var d = new WpDocument();
+        d.Load(items);
+        var bytes = Wp6Format.Write(d);
+        var back = Wp6Format.Read(bytes);
+        Assert.Equal("Before\na1b1a2b2\nsecond lineAfter", back.GetText());
+        // The definition (1), the columns (2), its end (1), four cell codes and the table off code come back as hidden codes.
+        Assert.True(Enumerable.Range(0, back.Count).Count(i => back[i].Data is RawCode) >= 9);
     }
 
     [Fact]
