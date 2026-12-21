@@ -317,4 +317,31 @@ public class DocumentViewTests
         view.ApplyFormat();
         for (var i = 0; i < ElementIndex(view, 20); i++) Assert.False(view.Document.StateAt(i).Has(Attr.Bold) || view.Document.StateAt(i).Has(Attr.Italic), "index " + i);
     }
+
+    [Fact]
+    public void Styles_format_whole_paragraphs_and_can_be_saved_from_text()
+    {
+        var (_, view) = Open("A heading\nBody one\nBody two");
+        view.CaretIndex = 3;                         // inside the first paragraph, no selection
+        view.SelectAll();
+        Assert.False(view.ApplyStyle("No such style"));
+        view.CaretIndex = 3;
+        Assert.True(view.ApplyStyle("Title"));
+        var first = view.Document.StateAt(ElementIndex(view, 4));
+        Assert.True(first.Has(Attr.Bold));
+        Assert.Equal(20, first.FontSize);
+        Assert.Equal(Justification.Center, first.Justification);
+        Assert.False(view.Document.StateAt(ElementIndex(view, 14)).Has(Attr.Bold));   // second paragraph untouched
+        Assert.Equal("A heading\nBody one\nBody two", view.Document.GetText());
+
+        // Save the formatted first paragraph as a new style and use it on the last paragraph.
+        view.Select(0, ElementIndex(view, 9));
+        view.SaveStyle("My title");
+        Assert.True(view.Document.Styles.ContainsKey("My title"));
+        view.CaretIndex = view.Document.Count - 2;
+        Assert.True(view.ApplyStyle("My title"));
+        Assert.True(view.Document.StateAt(ElementIndex(view, 24)).Has(Attr.Bold));
+        view.Undo();
+        Assert.False(view.Document.StateAt(ElementIndex(view, 24)).Has(Attr.Bold));
+    }
 }

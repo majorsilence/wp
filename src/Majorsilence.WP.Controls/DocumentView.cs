@@ -780,8 +780,47 @@ public class DocumentView : Control
     /// <summary>Applies the formatting remembered by <see cref="CopyFormat"/> to the selection (QuickFormat). Does nothing without a selection or copied format.</summary>
     public void ApplyFormat()
     {
-        if (copiedFormat is not { } f || !HasSelection) return;
-        document.BeginGroup("QuickFormat");
+        if (copiedFormat is { } f && HasSelection) ApplyState(f, "QuickFormat");
+    }
+
+    /// <summary>Applies the named style from the document's style list to the paragraphs the selection (or caret) touches. Returns false for an unknown name.</summary>
+    public bool ApplyStyle(string name)
+    {
+        if (!document.Styles.TryGetValue(name, out var style)) return false;
+        var (s, e) = Selection;
+        var hadSelection = e > s;
+        var from = document.ParagraphStart(s);
+        var to = document.ParagraphEnd(hadSelection ? e - 1 : e);
+        var oldCaret = caret;
+        document.BeginGroup("Style: " + name);
+        try
+        {
+            Select(from, to);
+            if (to > from) ApplyState(style, "Style: " + name);
+            else
+            {
+                // An empty paragraph has no text to format: put the style's codes at the caret for what is typed next.
+                MoveCaret(from, false);
+            }
+        }
+        finally { document.EndGroup(); }
+        if (hadSelection) Select(Math.Min(from, document.Count), Math.Min(document.ParagraphEnd(Math.Min(from, document.Count)), document.Count)); else MoveCaret(Math.Min(oldCaret, document.Count), false);
+        return true;
+    }
+
+    /// <summary>Saves the formatting at the start of the selection (or caret) as a style with this name, replacing one of the same name.</summary>
+    public void SaveStyle(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var (s, e) = Selection;
+        var at = s;
+        while (at < e && at < document.Count && !document[at].IsChar) at++;
+        document.Styles[name.Trim()] = document.StateAt(at < e ? at : s).Clone();
+    }
+
+    private void ApplyState(TextState f, string label)
+    {
+        document.BeginGroup(label);
         try
         {
             bool Uniform(Func<TextState, bool> matches)

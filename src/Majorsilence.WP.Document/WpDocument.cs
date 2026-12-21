@@ -242,6 +242,12 @@ public sealed class WpDocument
 
     // ---- structure -------------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// Gets the named paragraph styles: a name and the formatting it sets. Applying one copies its formatting onto the paragraphs
+    /// (it is not a live link), and the styles are not saved in any file format yet.
+    /// </summary>
+    public SortedDictionary<string, TextState> Styles { get; } = StyleSheet.Defaults();
+
     /// <summary>Gets the formatting in force at a position: everything before it, replayed.</summary>
     public TextState StateAt(int index)
     {

@@ -175,6 +175,7 @@ public sealed partial class MainForm
             Sep(),
             Item("&Margins / Page Setup...", ShowPageSetup, Keys.Control | Keys.F8),
             Item("Make It &Fit...", ShowMakeItFit),
+            Item("&Styles...", ShowStyles, Keys.Alt | Keys.F8),
             Item("&Tab Set...", ShowTabSet),
             Item("&Columns...", ShowColumns),
             Item("&Indent", () => InsertCode(new Element(CodeKind.Indent)), Keys.F7),
@@ -320,6 +321,12 @@ public sealed partial class MainForm
     {
         using var dialog = new FootnoteDialog();
         if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertFootnote(dialog.Note);
+    }
+
+    private void ShowStyles()
+    {
+        using var dialog = new StylesDialog(view);
+        dialog.ShowDialog(this);
     }
 
     private void ShowColumns()
