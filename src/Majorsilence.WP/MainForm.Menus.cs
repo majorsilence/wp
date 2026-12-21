@@ -170,6 +170,7 @@ public sealed partial class MainForm
                 Item("&Double", () => SetSpacing(2))),
             Sep(),
             Item("&Margins / Page Setup...", ShowPageSetup, Keys.Control | Keys.F8),
+            Item("Make It &Fit...", ShowMakeItFit),
             Item("&Indent", () => InsertCode(new Element(CodeKind.Indent)), Keys.F7),
             Item("&Columns...", null),
             Item("&Styles...", null, shortcutText: "Alt+F8"),
@@ -293,6 +294,14 @@ public sealed partial class MainForm
             Formatting.SetFontSize(doc, s, e, f.SizeInPoints);
         }
         finally { doc.EndGroup(); }
+    }
+
+    private void ShowMakeItFit()
+    {
+        using var dialog = new MakeItFitDialog(view.TextLayout.Pages.Count);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (!view.MakeItFit(dialog.Pages))
+            MessageBox.Show(this, "The document cannot be made to fit in " + dialog.Pages + " page(s) with margins of at least 0.5\" and single spacing.", "Make It Fit", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void ShowSpellCheck()

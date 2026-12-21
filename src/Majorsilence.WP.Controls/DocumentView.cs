@@ -584,6 +584,48 @@ public class DocumentView : Control
         finally { document.EndGroup(); }
     }
 
+    /// <summary>
+    /// Shrinks the margins (never below half an inch, a tenth at a time), then single-spaces the text, until the document fits in
+    /// <paramref name="targetPages"/> pages, as WordPerfect's Make It Fit does. Nothing changes if it cannot be made to fit.
+    /// </summary>
+    /// <returns>Whether the document now fits.</returns>
+    public bool MakeItFit(int targetPages)
+    {
+        if (targetPages < 1) return false;
+        if (layout.Pages.Count <= targetPages) return true;
+        var page = document.Page;
+        var (l, r, t, b) = (page.Left, page.Right, page.Top, page.Bottom);
+        const double Floor = 0.5;
+        for (var step = 0; step < 100 && layout.Pages.Count > targetPages; step++)
+        {
+            var moved = false;
+            foreach (var margin in new[] { 0, 1, 2, 3 })
+            {
+                var v = margin switch { 0 => page.Left, 1 => page.Right, 2 => page.Top, _ => page.Bottom };
+                if (v <= Floor + 1e-9) continue;
+                v = Math.Max(Floor, v - 0.1);
+                switch (margin) { case 0: page.Left = v; break; case 1: page.Right = v; break; case 2: page.Top = v; break; default: page.Bottom = v; break; }
+                moved = true;
+            }
+
+            layout.Rebuild();
+            if (!moved) break;
+        }
+
+        if (layout.Pages.Count > targetPages)
+        {
+            document.BeginGroup("Make It Fit");
+            try { Formatting.SetLineSpacing(document, 0, document.Count, 1.0); }
+            finally { document.EndGroup(); }
+            layout.Rebuild();
+        }
+
+        var fits = layout.Pages.Count <= targetPages;
+        if (!fits) (page.Left, page.Right, page.Top, page.Bottom) = (l, r, t, b);
+        ApplyPageSetup();
+        return fits;
+    }
+
     /// <summary>Gets or sets whether typing is corrected as it goes (typos, sentence capitals, curly quotes).</summary>
     public bool QuickCorrectEnabled { get; set; } = true;
 
