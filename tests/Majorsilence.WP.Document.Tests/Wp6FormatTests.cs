@@ -456,6 +456,7 @@ public class OfficeFormatTests
         longDoc.Page.Header = new HeaderFooter("Odd header");
         longDoc.Page.HeaderB = new HeaderFooter("Even header");
         File.WriteAllBytes(Path.Combine(dir, "oddeven.docx"), DocxFormat.Write(longDoc));
+        File.WriteAllBytes(Path.Combine(dir, "oddeven.odt"), OdtFormat.Write(longDoc));
         var plain = WpDocument.FromText("Plain document\nSecond line");
         File.WriteAllBytes(Path.Combine(dir, "plain.wpd"), Wp6Format.Write(plain));
         d.Page.Columns = 2;
@@ -590,18 +591,20 @@ public class OfficeFormatTests
     }
 
     [Fact]
-    public void Header_and_footer_B_round_trip_through_docx()
+    public void Header_and_footer_B_round_trip_through_docx_and_odt()
     {
         var d = WpDocument.FromText("body");
         d.Page.Header = new HeaderFooter("Odd header");
         d.Page.HeaderB = new HeaderFooter("Even header", Justification.Right);
         d.Page.FooterB = new HeaderFooter("Even footer " + HeaderFooter.PageNumber);
-        var back = DocxFormat.Read(DocxFormat.Write(d));
-        Assert.Equal("Odd header", back.Page.Header!.Text);
-        Assert.Equal("Even header", back.Page.HeaderB!.Text);
-        Assert.Equal(Justification.Right, back.Page.HeaderB.Alignment);
-        Assert.Equal("Even footer " + HeaderFooter.PageNumber, back.Page.FooterB!.Text);
-        Assert.Null(back.Page.Footer);
+        foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
+        {
+            Assert.Equal("Odd header", back.Page.Header!.Text);
+            Assert.Equal("Even header", back.Page.HeaderB!.Text);
+            Assert.Equal(Justification.Right, back.Page.HeaderB.Alignment);
+            Assert.Equal("Even footer " + HeaderFooter.PageNumber, back.Page.FooterB!.Text);
+            Assert.Null(back.Page.Footer);
+        }
     }
 
     [Fact]
