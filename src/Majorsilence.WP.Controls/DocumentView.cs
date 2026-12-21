@@ -2,6 +2,7 @@ using System.Drawing;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Drawing;
 using Majorsilence.WP.Document;
+using Majorsilence.WP.Document.Formats;
 using Majorsilence.WP.Layout;
 using Color = System.Drawing.Color;
 using Font = Majorsilence.Forms.Drawing.Font;
@@ -1405,10 +1406,19 @@ public class DocumentView : Control
         if (at >= 0) MoveCaret(at, false);
     }
 
-    /// <summary>Copies the selection to the clipboard as text.</summary>
+    // What this program last copied: pasting it back puts the codes themselves back, whatever the other formats keep.
+    private static (string Plain, Element[] Items, TextState Start, TextState End)? lastCopy;
+
+    /// <summary>Copies the selection to the clipboard as text, with its Rich Text Format and HTML forms.</summary>
     public void Copy()
     {
-        if (HasSelection) Clipboard.SetText(SelectedText);
+        if (!HasSelection) return;
+        var (s, e) = Selection;
+        var plain = SelectedText;
+        Clipboard.SetText(plain);
+        Clipboard.SetData(DataFormats.Rtf.Name, ClipboardFormats.ToRtf(document, s, e));
+        Clipboard.SetData(DataFormats.Html.Name, ClipboardFormats.ToHtml(document, s, e));
+        lastCopy = (plain, document.Slice(s, e - s), document.StateAt(s), document.StateAt(e));
     }
 
     /// <summary>Cuts the selection to the clipboard.</summary>
@@ -1419,10 +1429,30 @@ public class DocumentView : Control
         Backspace();
     }
 
-    /// <summary>Pastes text from the clipboard at the caret.</summary>
+    /// <summary>Pastes from the clipboard at the caret: what this program copied, else HTML or Rich Text Format with their formatting, else plain text.</summary>
     public void Paste()
     {
         var text = Clipboard.GetText();
+        var at = Selection.Start;
+        var here = document.StateAt(at);
+        List<Element>? items = null;
+        if (lastCopy is { } copy && copy.Plain == text)
+        {
+            items = ClipboardFormats.Transition(here, copy.Start);
+            items.AddRange(copy.Items);
+            items.AddRange(ClipboardFormats.Transition(copy.End, here));
+        }
+        else if (Clipboard.ContainsText(TextDataFormat.Html))
+            items = ClipboardFormats.FromHtml(Clipboard.GetText(TextDataFormat.Html), here);
+        else if (Clipboard.ContainsText(TextDataFormat.Rtf))
+            items = ClipboardFormats.FromRtf(Clipboard.GetText(TextDataFormat.Rtf), here);
+
+        if (items is { Count: > 0 } && items.Any(i => i.Kind is not (CodeKind.AttrOn or CodeKind.AttrOff or CodeKind.Font or CodeKind.FontSize or CodeKind.Color or CodeKind.Justification or CodeKind.LineSpacing)))
+        {
+            TypeElements([.. items]);
+            return;
+        }
+
         if (!string.IsNullOrEmpty(text)) TypeText(text);
     }
 

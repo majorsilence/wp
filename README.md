@@ -20,12 +20,11 @@ settings; autosave and recovery; undo and redo; multiple documents.
 Partial: WordPerfect 1, 3 (Mac), 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression
 set open, lay out and render; WP1, WP3, WP4.2 and WP5 files open as new documents, since there is no writer for them). Plain
 tables (no joined cells, with their column widths) and footnotes and endnotes from a WP6 file open as such; a newspaper column definition sets the document's columns; other tables are kept as hidden codes and not shown as such;
-headers and footers are shown.
+headers and footers are shown. Copy puts plain text, Rich Text Format and HTML on the clipboard and Paste reads HTML or RTF from other programs with their formatting (the system clipboard needs the change in Majorsilence.Forms pull request 833; without it they stay within this program).
 See `docs/feature-matrix.md` for each feature and what it leaves out.
 
-Not done: the faithful libwpd port (`wpd2raw`, event-for-event `.raw` comparison), floating text boxes (a text box sits on a line of its own and is not saved to .wpd), Header/Footer in DOCX/ODT beyond
-A, pictures, lines and styles in `.wpd`, table column widths, joins and borders, RTF/HTML clipboard and IME (need changes in
-Majorsilence.Forms), and the backlog in the matrix (macros, merge, PDF forms, and so on).
+Not done: the faithful libwpd port (`wpd2raw`, event-for-event `.raw` comparison), floating text boxes (a text box sits on a line of its own and is not saved to .wpd), pictures, lines, text boxes, joined cells, fills, header rows, table borders and styles in `.wpd`, IME
+(needs a change in Majorsilence.Forms), and the backlog in the matrix (macros, merge, PDF forms, and so on).
 
 Deviation from the plan: the plan put a faithful libwpd port first. A working editor over a lossless WP6 reader was built
 first instead, so the port's remaining parts are deferred.

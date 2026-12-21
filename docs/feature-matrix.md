@@ -21,7 +21,8 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Views | Guidelines | 6 | partial | View > Guidelines: blue outline of the text area and a line in each column gap, not saved. WordPerfect's draggable guidelines are not built |
 | Views | Shadow cursor | 6 | partial | View > Shadow Cursor (on by default): click past the end of a line and what you type there gets tabs to reach the click, by the tab interval. No spaces or centring, not in table cells, no visible shadow marker |
 | Codes | Reveal Codes, docked bottom/left/right, drag out to delete | 3 | done | Alt+F3; double-click raises an event, no code dialogs yet |
-| Editing | Undo/redo, clipboard (text), Typeover | 2 | done | RTF/HTML clipboard needs a Forms change |
+| Editing | Undo/redo, clipboard (text), Typeover | 2 | done | |
+| Editing | Clipboard: RTF and HTML | 4 | partial | Copy puts plain text, RTF and HTML on the clipboard; Paste of what this program copied puts the codes back, else HTML or RTF from another program is read with character formatting, fonts, sizes, colours, justification and line breaks (no tables, pictures or notes), else plain text. Reaching other programs needs Majorsilence.Forms pull request 833 (Avalonia and headless backends); that code was run only against the headless backend, not another application |
 | Editing | Find and replace text | 4 | done | |
 | Editing | Find Code | 4 | partial | Edit > Find Code: find the next/previous code of a kind (attributes, tab, indent, page break, justification, spacing, font, size, colour, footnote, image, line, outline number), wrapping round; Replace All deletes the codes of a kind or swaps one attribute for another (or Tab for Indent). Not combined with text searches; no code parameters (such as only 14 pt) |
 | Format | Attributes, font, size, justification, line spacing, margins, tabs, indent | 2 | done | |

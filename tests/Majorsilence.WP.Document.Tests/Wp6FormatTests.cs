@@ -910,4 +910,64 @@ public class HeaderFooterReadTests
         Assert.NotNull(doc.Page.Header);
         Assert.Contains("Verfahren", doc.Page.Header!.Text, StringComparison.Ordinal);
     }
+
+    private static string Text(IEnumerable<Element> items) => string.Concat(items.Where(e => e.Kind == CodeKind.Char).Select(e => char.ConvertFromUtf32(e.Value)));
+
+    private static TextState Replay(IEnumerable<Element> items, int upTo, TextState start)
+    {
+        var s = start.Clone();
+        foreach (var e in items.Take(upTo)) s.Apply(e);
+        return s;
+    }
+
+    [Fact]
+    public void Html_and_rtf_written_for_the_clipboard_read_back_with_their_formatting()
+    {
+        var d = WpDocument.FromText("plain bold \u00e9 end\nsecond");
+        d.Insert(6, new[] { Element.On(Attr.Bold), new Element(CodeKind.Color, 0x336699) });
+        d.Insert(d.GetText().IndexOf(" \u00e9", StringComparison.Ordinal) + 2, new[] { Element.Off(Attr.Bold), new Element(CodeKind.Color, 0) });
+        var start = new TextState(TextState.DefaultFont, TextState.DefaultSize);
+        foreach (var items in new[] { ClipboardFormats.FromHtml(ClipboardFormats.ToHtml(d, 0, d.Count), start), ClipboardFormats.FromRtf(ClipboardFormats.ToRtf(d, 0, d.Count), start)! })
+        {
+            Assert.Equal("plain bold \u00e9 end", Text(items.TakeWhile(e => e.Kind != CodeKind.HardReturn)));
+            Assert.Contains(items, e => e.Kind == CodeKind.HardReturn);
+            Assert.EndsWith("second", Text(items));
+            var at = items.FindIndex(e => e.Kind == CodeKind.Char && e.Value == 'b');
+            var inBold = Replay(items, at + 1, start);
+            Assert.True(inBold.Has(Attr.Bold));
+            Assert.Equal(0x336699, inBold.Color);
+            var plainAt = items.FindIndex(e => e.Kind == CodeKind.Char && e.Value == 'e' && items.IndexOf(e) > at + 3);
+            Assert.False(Replay(items, items.Count, start).Has(Attr.Bold));   // ends in the state it started in
+        }
+    }
+
+    [Fact]
+    public void Html_from_another_program_is_read_with_its_tags_styles_and_entities()
+    {
+        var start = new TextState(TextState.DefaultFont, TextState.DefaultSize);
+        var items = ClipboardFormats.FromHtml("<html><head><title>x</title><style>p{color:red}</style></head><body><!--StartFragment--><h1>Title</h1><p style=\"text-align:center\">A &amp; <strong>B</strong> <span style=\"font-style:italic;font-size:20px;color:#ff0000\">C</span><br>D</p><!--EndFragment--></body></html>", start);
+        Assert.Equal("TitleA & B CD", Text(items));
+        Assert.Equal(2, items.Count(e => e.Kind == CodeKind.HardReturn) + (items.Any(e => e.Kind == CodeKind.SoftReturn) ? 1 : 0));
+        var c = items.FindIndex(e => e.Kind == CodeKind.Char && e.Value == 'C');
+        var state = Replay(items, c + 1, start);
+        Assert.True(state.Has(Attr.Italic));
+        Assert.Equal(15.0, state.FontSize);
+        Assert.Equal(0xFF0000, state.Color);
+        Assert.Equal(Justification.Center, state.Justification);
+        Assert.DoesNotContain("red", Text(items));
+    }
+
+    [Fact]
+    public void Rtf_from_another_program_is_read_with_fonts_colours_escapes_and_unicode()
+    {
+        var start = new TextState(TextState.DefaultFont, TextState.DefaultSize);
+        var rtf = "{\\rtf1\\ansi{\\fonttbl{\\f0\\fswiss Arial;}{\\f1 Courier New;}}{\\colortbl;\\red255\\green0\\blue0;}{\\*\\generator Foo;}\\pard\\qr Hi \\b bold\\b0  \\f1\\fs20\\cf1 mono\\u8364? caf\\'e9 \\{ok\\}\\par next\\par}";
+        var items = ClipboardFormats.FromRtf(rtf, start)!;
+        Assert.Equal("Hi bold mono\u20ac caf\u00e9 {ok}next", Text(items));
+        var m = items.FindIndex(e => e.Kind == CodeKind.Char && e.Value == 'm');
+        var state = Replay(items, m + 1, start);
+        Assert.Equal(("Courier New", 10.0, 0xFF0000, Justification.Right), (state.FontName, state.FontSize, state.Color, state.Justification));
+        Assert.True(Replay(items, items.FindIndex(e => e.Kind == CodeKind.Char && e.Value == 'b') + 1, start).Has(Attr.Bold));
+        Assert.Null(ClipboardFormats.FromRtf("not rtf", start));
+    }
 }

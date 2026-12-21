@@ -568,4 +568,43 @@ public class DocumentViewTests
         Assert.True(view.SplitCell());
         Assert.Equal(1, view.Document[start].TableDef.SpanOf(1));
     }
+
+    [Fact]
+    public void Copy_puts_plain_rtf_and_html_on_the_clipboard_and_paste_brings_the_formatting_back()
+    {
+        var (_, view) = Open("Say hello world");
+        view.Select(4, 9);
+        view.ToggleAttribute(Attr.Bold);
+        view.Select(5, 10);   // past the [Bold] code, up to the [Bold off]
+        view.Copy();
+        Assert.Equal("hello", Clipboard.GetText());
+        Assert.Contains("\\b", Clipboard.GetText(TextDataFormat.Rtf));
+        Assert.Contains("<b>", Clipboard.GetText(TextDataFormat.Html));
+        view.CaretIndex = view.Document.Count;
+        view.Paste();
+        Assert.EndsWith("hello", view.Document.GetText());
+        Assert.True(view.Document.StateAt(view.Document.Count - 1).Has(Attr.Bold));   // the pasted word is bold
+        Assert.False(view.Document.StateAt(view.Document.Count).Has(Attr.Bold));      // and the text after it is not
+    }
+
+    [Fact]
+    public void Paste_of_html_or_rtf_from_another_program_brings_its_formatting_but_plain_text_does_not()
+    {
+        var (_, view) = Open("A ");
+        view.CaretIndex = 2;
+        Clipboard.SetText("one");
+        Clipboard.SetText("<p>one <i>two</i></p>", TextDataFormat.Html);
+        view.Paste();
+        Assert.EndsWith("one two", view.Document.GetText());
+        Assert.True(view.Document.StateAt(view.Document.Count - 1).Has(Attr.Italic));
+        Clipboard.SetText("{\\rtf1 {\\b bold}}", TextDataFormat.Rtf);
+        view.CaretIndex = view.Document.Count;
+        view.Paste();
+        Assert.EndsWith("bold", view.Document.GetText());
+        Clipboard.SetText("plain only");
+        view.CaretIndex = view.Document.Count;
+        view.Paste();
+        Assert.EndsWith("plain only", view.Document.GetText());
+        Assert.False(view.Document.StateAt(view.Document.Count).Has(Attr.Bold));
+    }
 }
