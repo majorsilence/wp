@@ -6,16 +6,22 @@ reading code that started from libwpd.
 
 ## Status
 
-Working: open and edit WordPerfect 6 (`.wpd`), `.docx`, `.odt` and text files; save `.wpd` (experimental) and `.txt`; export
-`.docx`, `.odt` and PDF; print and print preview; Reveal Codes (three dock positions, drag a code out to delete it); Page and
-Draft views, zoom; bold, italic, underline and other attributes, fonts, sizes, justification, line spacing, margins (ruler and
-dialog), tabs and indents; find and replace; undo and redo; multiple documents.
+Working: open and edit WordPerfect 6 (`.wpd`), `.docx`, `.odt` and text files; save `.wpd` (experimental), `.docx`, `.odt`
+and `.txt`; export PDF; print and print preview; Reveal Codes (three dock positions, drag a code out to delete it); Page, Two
+Pages and Draft views, zoom, guidelines; attributes, fonts, sizes, colours, justification, line spacing, margins and tabs (ruler
+and dialogs, including custom tab stops); headers and footers (A and B), page numbers; footnotes and endnotes; newspaper
+columns; tables; bullets, numbering and outlines; pictures and horizontal lines; named styles and QuickFormat; spell check
+(as you go and a dialog), QuickCorrect, Make It Fit; find and replace of text and of codes; templates; shadow cursor;
+settings; autosave and recovery; undo and redo; multiple documents.
 
-Partial: WordPerfect 1, 3 (Mac), 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression set open, lay out and render; WP1, WP3, WP4.2 and WP5 files open as new documents, since there is no writer for them). Text
-in tables, lists, headers, footers and notes is kept as hidden codes and is not laid out. See `docs/feature-matrix.md`.
+Partial: WordPerfect 1, 3 (Mac), 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression
+set open, lay out and render; WP1, WP3, WP4.2 and WP5 files open as new documents, since there is no writer for them). Notes,
+tables and columns that come from a WP6 file are kept as hidden codes and are not shown as such; headers and footers are shown.
+See `docs/feature-matrix.md` for each feature and what it leaves out.
 
-Not done: the faithful libwpd port (`wpd2raw`, event-for-event `.raw` comparison), styles, headers and footers,
-footnotes, columns, tables, pictures, spell check, and the backlog in the matrix.
+Not done: the faithful libwpd port (`wpd2raw`, event-for-event `.raw` comparison), text boxes, Header/Footer in DOCX/ODT beyond
+A, pictures, lines and styles in `.wpd`, table column widths, joins and borders, RTF/HTML clipboard and IME (need changes in
+Majorsilence.Forms), and the backlog in the matrix (macros, merge, PDF forms, and so on).
 
 Deviation from the plan: the plan put a faithful libwpd port first. A working editor over a lossless WP6 reader was built
 first instead, so the port's remaining parts are deferred.
