@@ -72,10 +72,8 @@ public class MainFormTests
             var files = FileOperations.FindAutosaves();
             Assert.Single(files);
             Assert.Equal("unsaved words", Wp6Format.Read(File.ReadAllBytes(files[0])).GetText());
-            var path = Path.Combine(dir, "saved.wpd");
-            FileOperations.Save(form.View.Document, path);
             FileOperations.DeleteAutosave(Path.GetFileNameWithoutExtension(files[0]));
-            Assert.Empty(FileOperations.FindAutosaves().Where(f => f != path));
+            Assert.Empty(FileOperations.FindAutosaves());
         }
         finally
         {
