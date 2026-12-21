@@ -66,7 +66,7 @@ public static class Wp6Format
         var items = new List<Element>(data.Length - (int)docOffset);
         textPackets = ReadTextPackets(data);
         currentData = data;
-        try { DecodeBody(data, (int)docOffset, items, fonts, doc); }
+        try { DecodeBody(data, (int)docOffset, items, fonts, doc); FoldTables(items); }
         finally { textPackets = null; currentData = null; inSubDocument = false; }
         doc.Load(items);
         return doc;
@@ -251,6 +251,105 @@ public static class Wp6Format
         }
     }
 
+    // ---- tables ----------------------------------------------------------------------------------------------------
+
+    private static string? LabelOf(Element e) => (e.Data as RawCode)?.Label;
+
+    // The sizes of the embedded sub-functions of a table cell or row group (a 0 means the size is in the data).
+    private static readonly Dictionary<int, int> EmbeddedSizes = new()
+    {
+        [0x80] = 5, [0x82] = 4, [0x83] = 4, [0x84] = 9, [0x85] = 4, [0x86] = 10, [0x87] = 6, [0x88] = 6, [0x89] = 11, [0x8B] = 3, [0x8C] = 3,
+    };
+
+    // Whether a row or cell group joins cells (a span of more than one), or cannot be read; such tables are left as hidden codes.
+    private static bool IsPlainCell(byte[] g)
+    {
+        try
+        {
+            var p = 4;
+            var flags = g[p++];
+            if ((flags & 0x80) != 0) p += 1 + 2 * g[p];
+            var nd = g[p] | (g[p + 1] << 8);
+            p += 2;
+            var end = p + nd;
+            var deletable = g[p] | (g[p + 1] << 8);
+            p += 2 + deletable;
+            while (p < end)
+            {
+                int code = g[p];
+                if (code is 0x8E or 0x8F) { p += g[p + 1] | (g[p + 2] << 8); continue; }
+                if (code == 0x81) { p += g[p + 1] | (g[p + 2] << 8); continue; }
+                if (code == 0x85 && (g[p + 1] != 1 && g[p + 1] != 0 || g[p + 2] != 1 && g[p + 2] != 0)) return false;
+                if (!EmbeddedSizes.TryGetValue(code, out var size)) return false;
+                p += size;
+            }
+
+            return p == end;
+        }
+        catch (IndexOutOfRangeException) { return false; }
+    }
+
+    // Replaces a plain table (a definition, its columns, a cell code for each cell, the end) with table start and cell codes that
+    // keep the file's bytes, so that the table shows in the editor and is written back unchanged.
+    private static void FoldTables(List<Element> items)
+    {
+        var result = new List<Element>(items.Count);
+        var i = 0;
+        while (i < items.Count)
+        {
+            if (LabelOf(items[i]) != "Tbl Def" || !TryFold(items, i, out var folded, out var next)) { result.Add(items[i]); i++; continue; }
+            result.AddRange(folded);
+            i = next;
+        }
+
+        items.Clear();
+        items.AddRange(result);
+    }
+
+    private static bool TryFold(List<Element> items, int start, out List<Element> folded, out int next)
+    {
+        folded = [];
+        next = start;
+        var i = start + 1;
+        var cols = 0;
+        while (i < items.Count && LabelOf(items[i]) == "Tbl Col") { cols++; i++; }
+        if (cols is < 1 or > 12 || i >= items.Count || LabelOf(items[i]) != "Tbl DefEnd") return false;
+        var header = items.GetRange(start, i + 1 - start);
+        i++;
+        // The cell codes, with the content in front of each one that follows the first.
+        var markers = new List<int>();
+        var end = -1;
+        for (var k = i; k < items.Count; k++)
+        {
+            var label = LabelOf(items[k]);
+            if (label == "Tbl Def") return false;
+            if (label is "Row" or "Cell") markers.Add(k);
+            else if (label == "Tbl Off") { end = k; break; }
+        }
+
+        if (end < 0 || markers.Count == 0 || markers[0] != i || markers.Count % cols != 0) return false;
+        for (var m = 0; m < markers.Count; m++)
+        {
+            var isRow = LabelOf(items[markers[m]]) == "Row";
+            if (isRow != (m % cols == 0) || !IsPlainCell(((RawCode)items[markers[m]].Data!).Bytes)) return false;
+        }
+
+        var raw = new List<byte>();
+        foreach (var h in header) raw.AddRange(h.Original!);
+        raw.AddRange(items[markers[0]].Original!);
+        folded.Add(new Element(CodeKind.TableStart, cols, new TableData(markers.Count / cols, raw.ToArray())));
+        for (var m = 0; m < markers.Count; m++)
+        {
+            var contentEnd = m + 1 < markers.Count ? markers[m + 1] : end;
+            for (var k = markers[m] + 1; k < contentEnd; k++) folded.Add(items[k]);
+            var follow = m + 1 < markers.Count ? items[markers[m + 1]] : items[end];
+            folded.Add(new Element(CodeKind.Cell, 0, new RawCode(null, follow.Original!)));
+        }
+
+        next = end + 1;
+        return true;
+    }
+
     // The position just after the group that ends invalid (undo) text, found by walking the groups; 0 when there is none.
     private static int FindUndoEnd(byte[] d, int pos)
     {
@@ -369,6 +468,9 @@ public static class Wp6Format
 
         switch (id)
         {
+            case CharacterGroupId when sub == 0x2A: return Unk("Tbl Def");
+            case CharacterGroupId when sub == 0x2B: return Unk("Tbl DefEnd");
+            case CharacterGroupId when sub == 0x2C: return Unk("Tbl Col");
             case HeaderFooterGroupId when !inSubDocument && sub is 0 or 1 or 2 or 3 && prefix.Count > 0 && textPackets is { } packets
                                           && packets.TryGetValue(prefix[0], out var packet) && currentData is { } whole:
                 ReadHeaderFooter(whole, packet, sub, fonts, doc);
@@ -384,7 +486,8 @@ public static class Wp6Format
                     0x09 or 0x1C => Mk(CodeKind.HardPage, 0),
                     0x07 or 0x08 or 0x1A or 0x1B => Unk("HCol"),
                     0x0A => Unk("Cell"),
-                    >= 0x0B and <= 0x13 => Unk("Row"),
+                    >= 0x0B and <= 0x10 => Unk("Row"),
+                    >= 0x11 and <= 0x13 => Unk("Tbl Off"),
                     _ => Unk("EOL"),
                 };
             case TabGroupId:
@@ -707,7 +810,7 @@ public static class Wp6Format
 
     private static void WriteElement(MemoryStream o, in Element e, PacketPlan plan, CurrentFont font)
     {
-        if (e.Original is { } raw)
+        if (e.Original is { } raw && !(e.Kind == CodeKind.Cell && font.TableCols > 0))
         {
             o.Write(raw);
             if (e.Kind == CodeKind.Font)
@@ -758,7 +861,7 @@ public static class Wp6Format
                 Group(o, CharacterGroupId, 0x1A, 0x80, [(ushort)pid], content);
                 break;
             }
-            case CodeKind.TableStart when e.Value > 0 && e.Data is int rows && rows > 0 && font.TableCols == 0:
+            case CodeKind.TableStart when e.Value > 0 && e.TableRows is var rows && rows > 0 && font.TableCols == 0:
             {
                 // A table definition (position and left offset), one column group per column, the end of the definition, then the first cell.
                 font.TableCols = Math.Min(e.Value, 32);

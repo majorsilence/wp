@@ -122,6 +122,9 @@ public static class Attr
 /// <param name="Bytes">The bytes as they were in the file.</param>
 public sealed record RawCode(string? Label, byte[] Bytes);
 
+/// <summary>The data of a table start code: the number of rows and, for a table read from a file, the file's own bytes for the definition and the first cell.</summary>
+public sealed record TableData(int Rows, byte[]? Raw);
+
 /// <summary>
 /// One item of the document: a character or a code. The document is a flat list of these, as in WordPerfect, so Reveal
 /// Codes is just another way of looking at it.
@@ -158,7 +161,10 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
     public static Element Tab => new(CodeKind.Tab);
 
     /// <summary>Gets the original file bytes of this code if it was read from a file and not changed.</summary>
-    public byte[]? Original => (Data as RawCode)?.Bytes ?? Data as byte[];
+    public byte[]? Original => (Data as RawCode)?.Bytes ?? (Data as TableData)?.Raw ?? Data as byte[];
+
+    /// <summary>Gets the number of rows of a table start code (0 for any other code).</summary>
+    public int TableRows => Data is TableData t ? t.Rows : Data is int r ? r : 0;
 
     /// <summary>Gets the text Reveal Codes shows for a code, e.g. <c>Bold</c>, <c>HRt</c>, <c>Just:Center</c>.</summary>
     public string RevealName => Kind switch
@@ -185,7 +191,7 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
         CodeKind.FontSize => "Font Size:" + (Value / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "pt",
         CodeKind.Color => "Color:" + Value.ToString("X6", System.Globalization.CultureInfo.InvariantCulture),
         CodeKind.Footnote => "Footnote:" + (Data as string),
-        CodeKind.TableStart => "Tbl Def:" + Value + "x" + (Data is int r ? r : 0),
+        CodeKind.TableStart => "Tbl Def:" + Value + "x" + TableRows,
         CodeKind.Cell => "Cell",
         CodeKind.Picture => "Image",
         CodeKind.HorizontalLine => "HLine",

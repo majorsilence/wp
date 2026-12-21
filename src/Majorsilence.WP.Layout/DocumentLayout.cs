@@ -174,11 +174,14 @@ public sealed class DocumentLayout
     private ParagraphLayout ContextFor(int start, ParagraphLayout? prev)
     {
         var ctx = new ParagraphLayout();
-        if (start < doc.Count && doc[start].Kind == CodeKind.TableStart)
+        // A table starts with its start code; codes that are not text may stand in front of it in the same paragraph (a file's own codes).
+        var at = start;
+        while (at < doc.Count && doc[at].Kind != CodeKind.TableStart && !doc[at].IsChar && !doc[at].EndsParagraph) at++;
+        if (at < doc.Count && doc[at].Kind == CodeKind.TableStart)
         {
-            ctx.TableStart = start;
-            ctx.TableCols = Math.Max(1, doc[start].Value);
-            ctx.TableRows = doc[start].Data is int r ? Math.Max(1, r) : 1;
+            ctx.TableStart = at;
+            ctx.TableCols = Math.Max(1, doc[at].Value);
+            ctx.TableRows = Math.Max(1, doc[at].TableRows);
             ctx.Cell = 0;
         }
         else if (prev is { TableStart: >= 0 })

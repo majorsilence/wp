@@ -122,7 +122,7 @@ public static class ExportModel
                     tableCount++;
                     inTable = true;
                     tableCols = Math.Max(1, e.Value);
-                    tableRows = e.Data is int r ? Math.Max(1, r) : 1;
+                    tableRows = Math.Max(1, e.TableRows);
                     cell = 0;
                     break;
                 case CodeKind.Cell:

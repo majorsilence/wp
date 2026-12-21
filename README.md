@@ -15,8 +15,9 @@ columns; tables; bullets, numbering and outlines; pictures and horizontal lines;
 settings; autosave and recovery; undo and redo; multiple documents.
 
 Partial: WordPerfect 1, 3 (Mac), 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression
-set open, lay out and render; WP1, WP3, WP4.2 and WP5 files open as new documents, since there is no writer for them). Notes,
-tables and columns that come from a WP6 file are kept as hidden codes and are not shown as such; headers and footers are shown.
+set open, lay out and render; WP1, WP3, WP4.2 and WP5 files open as new documents, since there is no writer for them). Plain
+tables (no joined cells) from a WP6 file open as tables; other tables, notes and columns are kept as hidden codes and not shown as such;
+headers and footers are shown.
 See `docs/feature-matrix.md` for each feature and what it leaves out.
 
 Not done: the faithful libwpd port (`wpd2raw`, event-for-event `.raw` comparison), text boxes, Header/Footer in DOCX/ODT beyond

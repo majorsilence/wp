@@ -505,9 +505,12 @@ public class OfficeFormatTests
         d.Load(items);
         var bytes = Wp6Format.Write(d);
         var back = Wp6Format.Read(bytes);
-        Assert.Equal("Before\na1b1a2b2\nsecond lineAfter", back.GetText());
-        // The definition (1), the columns (2), its end (1), four cell codes and the table off code come back as hidden codes.
-        Assert.True(Enumerable.Range(0, back.Count).Count(i => back[i].Data is RawCode) >= 9);
+        // The table comes back as a table: a start code, and a cell code after each cell (shown as a tab in the text).
+        Assert.Equal("Before\na1\tb1\ta2\tb2\nsecond line\tAfter", back.GetText());
+        var start = Enumerable.Range(0, back.Count).Single(i => back[i].Kind == CodeKind.TableStart);
+        Assert.Equal((2, 2), (back[start].Value, back[start].TableRows));
+        Assert.Equal(4, Enumerable.Range(0, back.Count).Count(i => back[i].Kind == CodeKind.Cell));
+        Assert.Equal(bytes, Wp6Format.Write(back));         // and it is written back as it was
     }
 
     [Fact]
@@ -616,6 +619,22 @@ public class OfficeFormatTests
         foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
             Assert.Equal([1, 2.5], back.Page.TabStops.Select(t => Math.Round(t, 2)));
         Assert.Empty(DocxFormat.Read(DocxFormat.Write(WpDocument.FromText("x"))).Page.TabStops);
+    }
+
+    [Fact]
+    public void Tables_in_real_files_open_as_tables_and_are_written_back_unchanged()
+    {
+        TestSet.RequireOrSkip();
+        var tables = 0;
+        foreach (var path in Wp6FormatTests.Readable())
+        {
+            var bytes = File.ReadAllBytes(path);
+            var doc = Wp6Format.Read(bytes);
+            tables += Enumerable.Range(0, doc.Count).Count(i => doc[i].Kind == CodeKind.TableStart);
+            Assert.Equal(bytes, Wp6Format.Write(doc));
+        }
+
+        Assert.True(tables >= 3, "found " + tables + " plain tables");
     }
 
     [Fact]
