@@ -216,7 +216,7 @@ public sealed partial class MainForm
             quickCorrectItem,
             Sep(),
             Item("&Word Count", ShowWordCount),
-            Item("&Sort...", null, shortcutText: "Alt+F9"),
+            Item("&Sort...", ShowSort, Keys.Alt | Keys.F9),
             Item("&Merge...", ShowMerge, Keys.Shift | Keys.F9),
             Item("Ma&cro", null),
             Sep(),
@@ -417,6 +417,14 @@ public sealed partial class MainForm
         view.SetTableFormat(widths, dialog.Borders);
         view.SetHeaderRows(dialog.HeaderRows);
         if (dialog.Fill is { } fill) view.SetTableFill(dialog.FillScope, fill);
+    }
+
+    private void ShowSort()
+    {
+        using var dialog = new SortDialog();
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (view.SortParagraphs(dialog.Descending, dialog.Numeric) == 0)
+            MessageBox.Show(this, "There is nothing to sort: select two or more paragraphs outside tables.", "Sort", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void ShowMerge()

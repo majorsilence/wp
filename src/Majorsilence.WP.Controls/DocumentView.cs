@@ -1429,6 +1429,52 @@ public class DocumentView : Control
         Backspace();
     }
 
+    /// <summary>
+    /// Puts the paragraphs of the selection (or of the whole document when nothing is selected) in order, by their text or by the number
+    /// each starts with. Each paragraph keeps its codes. Returns how many paragraphs were sorted; paragraphs inside tables are left alone.
+    /// </summary>
+    public int SortParagraphs(bool descending, bool numeric)
+    {
+        var (s, e) = HasSelection ? Selection : (0, document.Count);
+        var from = document.ParagraphStart(s);
+        var to = e;
+        while (to < document.Count && (to == s || !document[to - 1].EndsParagraph)) to++;
+        if (to <= from) return 0;
+        var parts = new List<Element[]>();
+        var begin = from;
+        for (var i = from; i < to; i++)
+        {
+            if (document[i].Kind is CodeKind.TableStart or CodeKind.Cell) return 0;
+            if (document[i].EndsParagraph) { parts.Add(document.Slice(begin, i + 1 - begin)); begin = i + 1; }
+        }
+
+        var lastHasReturn = begin >= to;
+        if (!lastHasReturn) parts.Add([.. document.Slice(begin, to - begin), Element.HRt]);
+        if (parts.Count < 2) return 0;
+        static string Key(Element[] p) => string.Concat(p.Where(x => x.Kind == CodeKind.Char && x.Value < 0x10000).Select(x => (char)x.Value)).Trim();
+        static double Number(string key)
+        {
+            var end = 0;
+            while (end < key.Length && (char.IsDigit(key[end]) || key[end] is '.' or ',' or '-' && end == 0)) end++;
+            return double.TryParse(key[..end].Replace(",", "", StringComparison.Ordinal), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : double.NegativeInfinity;
+        }
+
+        var ordered = numeric
+            ? parts.OrderBy(p => Number(Key(p))).ThenBy(p => Key(p), StringComparer.CurrentCultureIgnoreCase)
+            : parts.OrderBy(p => Key(p), StringComparer.CurrentCultureIgnoreCase);
+        var sorted = (descending ? ordered.Reverse() : ordered).SelectMany(p => p).ToList();
+        if (!lastHasReturn) sorted.RemoveAt(sorted.Count - 1);   // the end of the document had no return of its own
+        document.BeginGroup("Sort");
+        try
+        {
+            document.Delete(from, to - from);
+            document.Insert(from, [.. sorted]);
+        }
+        finally { document.EndGroup(); }
+        MoveCaret(from, false);
+        return parts.Count;
+    }
+
     /// <summary>Pastes from the clipboard at the caret: what this program copied, else HTML or Rich Text Format with their formatting, else plain text.</summary>
     public void Paste()
     {

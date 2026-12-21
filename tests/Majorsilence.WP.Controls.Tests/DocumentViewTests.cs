@@ -607,4 +607,23 @@ public class DocumentViewTests
         Assert.EndsWith("plain only", view.Document.GetText());
         Assert.False(view.Document.StateAt(view.Document.Count).Has(Attr.Bold));
     }
+
+    [Fact]
+    public void Paragraphs_sort_by_text_or_number_ascending_or_descending_keeping_their_codes()
+    {
+        var (_, view) = Open("pear\nApple\n10 b\n9 a\nfig");
+        view.Document.Insert(0, new[] { Element.On(Attr.Bold) });
+        view.Document.Insert(5, new[] { Element.Off(Attr.Bold) });   // "pear" is bold
+        view.SelectAll();
+        Assert.Equal(5, view.SortParagraphs(false, false));
+        Assert.Equal("10 b\n9 a\nApple\nfig\npear", view.Document.GetText());
+        Assert.True(view.Document.StateAt(view.Document.GetText().Length - 1).Has(Attr.Bold));   // pear's bold went with it
+        view.SelectAll();
+        view.SortParagraphs(false, true);
+        Assert.StartsWith("Apple\nfig\npear\n9 a\n10 b", view.Document.GetText());
+        view.SelectAll();
+        view.SortParagraphs(true, false);
+        Assert.StartsWith("pear\nfig\nApple\n9 a\n10 b", view.Document.GetText());
+        Assert.Equal(0, Open("single").Item2.SortParagraphs(false, false));
+    }
 }
