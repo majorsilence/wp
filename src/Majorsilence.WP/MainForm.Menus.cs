@@ -58,7 +58,8 @@ public sealed partial class MainForm
 
         menu.Items.Add(SubMenu("&File",
             Item("&New", NewDocument, Keys.Control | Keys.N),
-            Item("New from &Project...", null),
+            Item("New from &Template...", NewFromTemplate),
+            Item("Save as T&emplate...", SaveAsTemplate),
             Item("&Open...", OpenFile, Keys.Control | Keys.O),
             Item("&Close", CloseCurrent, Keys.Control | Keys.F4),
             Sep(),
@@ -274,6 +275,24 @@ public sealed partial class MainForm
     {
         var (s, e) = view.Selection;
         Formatting.SetLineSpacing(view.Document, s, e, spacing);
+    }
+
+    private void NewFromTemplate()
+    {
+        using var dialog = new TemplatesDialog();
+        if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Selected is not { } name) return;
+        if (Templates.Create(name) is { } doc) OpenDocument(doc, name + " " + NextUntitled());
+        else MessageBox.Show(this, "The template \"" + name + "\" could not be read.", "New from Template", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    private void SaveAsTemplate()
+    {
+        if (Prompt.Ask(this, "Save as Template", "Template name:", current.Title) is not { } name || string.IsNullOrWhiteSpace(name)) return;
+        try { Templates.Save(view.Document, name); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            MessageBox.Show(this, "The template could not be saved: " + e.Message, "Save as Template", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void ShowFindCode()

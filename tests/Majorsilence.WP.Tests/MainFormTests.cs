@@ -183,6 +183,41 @@ public class MainFormTests
     }
 
     [Fact]
+    public void Templates_list_the_starters_and_saved_files_and_create_untitled_copies()
+    {
+        var old = Templates.Directory;
+        var dir = Path.Combine(Path.GetTempPath(), "wp-templates-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Templates.Directory = dir;
+            Assert.Equal(["Letter", "Memo", "Report"], Templates.List());
+            var letter = Templates.Create("letter")!;
+            Assert.Contains("Dear [name]", letter.GetText(), StringComparison.Ordinal);
+            Assert.Null(letter.FilePath);
+            var report = Templates.Create("Report")!;
+            Assert.NotNull(report.Page.Footer);
+
+            var mine = WpDocument.FromText("Company letterhead\nBody");
+            mine.Page.Header = new HeaderFooter("Acme Ltd");
+            var path = Templates.Save(mine, "Acme: letter?");
+            Assert.True(File.Exists(path));
+            Assert.Equal(dir, Path.GetDirectoryName(path));
+            Assert.Contains("Acme letter", Templates.List());
+            var copy = Templates.Create("Acme letter")!;
+            Assert.Equal("Company letterhead\nBody", copy.GetText());
+            Assert.Equal("Acme Ltd", copy.Page.Header!.Text);
+            Assert.Null(copy.FilePath);
+            Assert.Null(Templates.Create("../escape"));
+            Assert.Throws<ArgumentException>(() => Templates.Save(mine, "  "));
+        }
+        finally
+        {
+            Templates.Directory = old;
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
     public void Alt_F3_toggles_Reveal_Codes()
     {
         var form = Open();
