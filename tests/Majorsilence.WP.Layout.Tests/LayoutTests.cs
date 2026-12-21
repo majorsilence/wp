@@ -188,4 +188,25 @@ public class LayoutTests
         layout.Rebuild();
         Assert.Equal(72, B(), 3);
     }
+
+    [Fact]
+    public void Newspaper_columns_fill_down_then_across_then_onto_the_next_page()
+    {
+        var (d, l) = Make(string.Join("\n", Enumerable.Range(0, 120).Select(i => "line " + i)));
+        d.Page.Columns = 2;
+        d.Page.ColumnGap = 0.5;
+        l.Rebuild();
+        Assert.Equal((468 - 36) / 2.0, l.ColumnWidth, 3);
+        var page0 = l.Pages[0].Lines;
+        var perColumn = page0.Count(x => x.BlockX == 0);
+        Assert.InRange(perColumn, 40, 54);                              // 648 pt of text height
+        Assert.Equal(perColumn, page0.Count(x => x.BlockX > 0));
+        Assert.Equal(l.ColumnWidth + 36, page0.First(x => x.BlockX > 0).BlockX, 3);
+        Assert.Equal(0, page0.First(x => x.BlockX > 0).Top, 3);        // the second column starts at the top
+        Assert.Equal(2, l.Pages.Count);                                 // 120 lines need more than one page of two columns
+        // Clicking in the right-hand column lands on its text, not on the left column's line at the same height.
+        var firstRight = page0.First(x => x.BlockX > 0);
+        Assert.Equal(firstRight.Start, l.HitTest(0, firstRight.BlockX + 2, 3));
+        Assert.Equal(0, l.HitTest(0, 2, 3));
+    }
 }

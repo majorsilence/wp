@@ -72,6 +72,15 @@ public sealed class Line
     /// <summary>Gets or sets the top of the line from the top of the page's text area, in points. Set by pagination.</summary>
     public double Top { get; set; }
 
+    /// <summary>Gets or sets how far the block holding the line (a newspaper column or a table cell) is shifted right of the text area's left edge, in points. Set by pagination.</summary>
+    public double BlockX { get; set; }
+
+    /// <summary>Gets or sets the width of the block holding the line, in points. Set by pagination.</summary>
+    public double BlockWidth { get; set; }
+
+    /// <summary>Gets the line's left edge from the text area's left edge: the block's shift plus the line's own indent or alignment offset.</summary>
+    public double Left => BlockX + Offset;
+
     /// <summary>Gets or sets the number of the page, from 0. Set by pagination.</summary>
     public int Page { get; set; }
 

@@ -36,6 +36,12 @@ public sealed class PageSetup
     /// <summary>Gets or sets the bottom margin.</summary>
     public double Bottom { get; set; } = 1;
 
+    /// <summary>Gets or sets the number of newspaper columns (1 to 6). The text fills each column in turn, then the next page.</summary>
+    public int Columns { get; set; } = 1;
+
+    /// <summary>Gets or sets the space between columns, in inches.</summary>
+    public double ColumnGap { get; set; } = 0.5;
+
     /// <summary>Gets or sets the distance between tab stops, in inches, measured from the left margin (0.1 to 4).</summary>
     public double TabInterval { get; set; } = 0.5;
 

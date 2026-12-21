@@ -42,6 +42,17 @@ public sealed class DocumentLayout
         }
     }
 
+    /// <summary>Gets the width of one newspaper column (the whole text width when there is one column), in points.</summary>
+    public double ColumnWidth
+    {
+        get
+        {
+            var n = Math.Clamp(doc.Page.Columns, 1, 6);
+            var gap = Math.Clamp(doc.Page.ColumnGap, 0, 2) * 72;
+            return Math.Max(36, (doc.Page.TextWidth * 72 - gap * (n - 1)) / n);
+        }
+    }
+
     /// <summary>Lays everything out again (after a page setup or font change).</summary>
     public void Rebuild()
     {
@@ -154,7 +165,7 @@ public sealed class DocumentLayout
     {
         var p = new ParagraphLayout { Start = start, StartState = startState.Clone() };
         var state = startState.Clone();
-        var avail = doc.Page.TextWidth * 72;
+        var avail = ColumnWidth;
         var tabs = Math.Clamp(doc.Page.TabInterval, 0.1, 4) * 72;
         var i = start;
         var indent = 0.0;
@@ -461,24 +472,39 @@ public sealed class DocumentLayout
         var avail = doc.Page.TextHeight * 72;
         var top = 0.0;
         var noteNumber = 0;
+        var columns = Math.Clamp(doc.Page.Columns, 1, 6);
+        var colWidth = ColumnWidth;
+        var step = colWidth + Math.Clamp(doc.Page.ColumnGap, 0, 2) * 72;
+        var column = 0;
         foreach (var p in paragraphs)
         {
             foreach (var line in p.Lines)
             {
                 var notes = NotesOn(line, noteNumber);
                 var noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && notes.Count > 0 ? NoteSeparator : 0);
-                if (top + line.Height + page.FootnoteHeight + noteHeight > avail + 0.001 && page.Lines.Count > 0)
+                if (top + line.Height + page.FootnoteHeight + noteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
                 {
-                    page = new PageLayout();
-                    pages.Add(page);
+                    if (column + 1 < columns && (top > 0 || page.Lines.Count > 0))
+                    {
+                        column++;
+                    }
+                    else
+                    {
+                        page = new PageLayout();
+                        pages.Add(page);
+                        column = 0;
+                        noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (notes.Count > 0 ? NoteSeparator : 0);
+                    }
+
                     top = 0;
-                    noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (notes.Count > 0 ? NoteSeparator : 0);
                 }
 
                 foreach (var n in notes) page.FootnoteLines.AddRange(n);
                 page.FootnoteHeight += noteHeight;
                 noteNumber += notes.Count;
                 line.Top = top;
+                line.BlockX = column * step;
+                line.BlockWidth = colWidth;
                 line.Page = pages.Count - 1;
                 page.Lines.Add(line);
                 top += line.Height;
@@ -489,6 +515,7 @@ public sealed class DocumentLayout
                 page = new PageLayout();
                 pages.Add(page);
                 top = 0;
+                column = 0;
             }
         }
 
@@ -569,7 +596,7 @@ public sealed class DocumentLayout
         index = Math.Clamp(index, 0, doc.Count);
         var line = LineAt(index);
         if (line is null) return new Caret(index, 0, 0, 0, 12, null);
-        var x = line.Offset + CaretX(line, index);
+        var x = line.Left + CaretX(line, index);
         return new Caret(index, line.Page, x, line.Top, line.Height, line);
     }
 
@@ -629,8 +656,11 @@ public sealed class DocumentLayout
         if (page >= pgs.Count) return doc.Count;
         var lines = pgs[page].Lines;
         if (lines.Count == 0) return doc.Count == 0 ? 0 : (page > 0 ? LastIndexBefore(page) : 0);
-        var line = lines[^1];
-        foreach (var l in lines)
+        // With several columns or table cells, only the lines of the block under x compete.
+        var inBlock = lines.Where(l => x >= l.BlockX - 18 && x < l.BlockX + l.BlockWidth + 18).ToList();
+        if (inBlock.Count == 0) inBlock = [.. lines];
+        var line = inBlock[^1];
+        foreach (var l in inBlock)
         {
             if (y < l.Top + l.Height) { line = l; break; }
         }
@@ -651,7 +681,7 @@ public sealed class DocumentLayout
         var bestDist = double.MaxValue;
         for (var k = 0; k <= limit; k++)
         {
-            var d = Math.Abs(line.Offset + xs[k] - x);
+            var d = Math.Abs(line.Left + xs[k] - x);
             if (d < bestDist) { bestDist = d; best = k; }
         }
 

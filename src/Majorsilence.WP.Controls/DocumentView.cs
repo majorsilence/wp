@@ -511,9 +511,9 @@ public class DocumentView : Control
 
     private static double EndOfLineX(Line line)
     {
-        if (line.Atoms.Count == 0) return line.Offset;
+        if (line.Atoms.Count == 0) return line.Left;
         var last = line.Atoms[^1];
-        return line.Offset + last.X + last.Width;
+        return line.Left + last.X + last.Width;
     }
 
     private void PaintLine(Graphics g, Line line, double tl, double ly)
@@ -521,7 +521,7 @@ public class DocumentView : Control
         foreach (var a in line.Atoms)
         {
             if (a.Kind == AtomKind.Gap) continue;
-            var x = tl + (line.Offset + a.X) * PxPerPoint;
+            var x = tl + (line.Left + a.X) * PxPerPoint;
             var baseline = ly + (line.Baseline + a.BaselineShift) * PxPerPoint;
             var style = (a.Font.Bold ? FontStyle.Bold : FontStyle.Regular) | (a.Font.Italic ? FontStyle.Italic : FontStyle.Regular);
             var color = a.State.Has(Attr.Redline) ? Color.FromArgb(0xC0, 0, 0) : a.State.Color != 0 ? Color.FromArgb(a.State.Color | unchecked((int)0xFF000000)) : Color.Black;
