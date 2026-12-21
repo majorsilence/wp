@@ -23,7 +23,8 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Editing | Find and replace text | 4 | done | Finding and replacing codes: todo |
 | Format | Attributes, font, size, justification, line spacing, margins, tabs, indent | 2 | done | |
 | Format | Styles, QuickFormat, columns, page numbering | 5 | todo | |
-| Insert | Headers/footers, footnotes/endnotes, tables | 5 | todo | Preserved on a read-save, not shown |
+| Insert | Header A and Footer A | 5 | partial | Insert menu dialog (text, alignment, page number). Plain text, every page, drawn centred in the top or bottom margin (WordPerfect instead shrinks the text area), on screen, in print and PDF. Read from WP5 and WP6 files (page-number codes found by inspection) and DOCX/ODT; written to DOCX/ODT. Not written to `.wpd` (the app warns before a save would lose one). Header/Footer B, odd/even pages and formatting inside them are not supported |
+| Insert | Footnotes/endnotes, tables | 5 | todo | Preserved on a read-save, not shown |
 | Insert | Pictures, text boxes, lines | 6 | todo | WPG needs a libwpg port |
 | Output | Print, print preview, PDF | 4 | done | Uses the screen layout |
 | Files | Autosave, backup | 4 | done | `.bak` of the original on first save; every two minutes a recovery copy of each modified document is written to the local app-data folder, deleted on save or close, and offered back after a crash |

@@ -14,7 +14,6 @@ namespace Majorsilence.WP.Controls;
 public static class DocumentPrinter
 {
     private const double Hundredths = 100.0 / 72.0;   // print units per point
-    private const double PixelsPerPoint = 96.0 / 72.0;
 
     /// <summary>Makes a print document for a laid-out document.</summary>
     public static PrintDocument Create(WpDocument document, DocumentLayout layout, string name)
@@ -29,7 +28,7 @@ public static class DocumentPrinter
         printDoc.PrintPage += (_, e) =>
         {
             var pages = layout.Pages;
-            DrawPage(e.Graphics!, document, pages[Math.Min(index, pages.Count - 1)], fonts);
+            DrawPage(e.Graphics!, document, pages[Math.Min(index, pages.Count - 1)], fonts, index + 1);
             index++;
             e.HasMorePages = index < pages.Count;
         };
@@ -41,8 +40,9 @@ public static class DocumentPrinter
         return printDoc;
     }
 
-    private static void DrawPage(Graphics g, WpDocument doc, PageLayout page, Dictionary<(string, int, FontStyle), Font> fonts)
+    private static void DrawPage(Graphics g, WpDocument doc, PageLayout page, Dictionary<(string, int, FontStyle), Font> fonts, int pageNumber)
     {
+        DrawHeaderFooters(g, doc, fonts, pageNumber);
         var left = doc.Page.Left * 72;
         var top = doc.Page.Top * 72;
         foreach (var line in page.Lines)
@@ -58,7 +58,7 @@ public static class DocumentPrinter
                 {
                     var key = (a.Font.Name, (int)Math.Round(a.Font.Size * 4), style);
                     if (!fonts.TryGetValue(key, out var font))
-                        fonts[key] = font = new Font(a.Font.Name, (float)(a.Font.Size * PixelsPerPoint), style, GraphicsUnit.Pixel);
+                        fonts[key] = font = new Font(a.Font.Name, (float)(a.Font.Size * Hundredths), style, GraphicsUnit.Pixel);
                     g.DrawRun(a.Text, font, brush, (float)x, (float)baseline);
                 }
 
@@ -77,6 +77,21 @@ public static class DocumentPrinter
                     g.DrawLine(pen, (float)x, sy, (float)x + w, sy);
                 }
             }
+        }
+    }
+
+    private static void DrawHeaderFooters(Graphics g, WpDocument doc, Dictionary<(string, int, FontStyle), Font> fonts, int pageNumber)
+    {
+        var key = ("Times New Roman", (int)(HeaderFooterPlacement.FontSize * 4), FontStyle.Regular);
+        if (!fonts.TryGetValue(key, out var font))
+            fonts[key] = font = new Font("Times New Roman", (float)(HeaderFooterPlacement.FontSize * Hundredths), FontStyle.Regular, GraphicsUnit.Pixel);
+        using var brush = new SolidBrush(Color.Black);
+        double Width(string t) => g.MeasureRunWidth(t, font) / Hundredths;
+        foreach (var (hf, isHeader) in new[] { (doc.Page.Header, true), (doc.Page.Footer, false) })
+        {
+            if (hf is null) continue;
+            foreach (var l in HeaderFooterPlacement.Place(hf, isHeader, doc.Page, pageNumber, Width))
+                g.DrawRun(l.Text, font, brush, (float)(l.X * Hundredths), (float)(l.Baseline * Hundredths));
         }
     }
 }

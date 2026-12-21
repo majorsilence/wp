@@ -1,5 +1,20 @@
 namespace Majorsilence.WP.Document;
 
+/// <summary>A header or footer: plain text that repeats on every page, drawn in the top or bottom margin.</summary>
+/// <param name="Text">The text; lines are separated by <c>\n</c> and <see cref="HeaderFooter.PageNumber"/> stands for the page number.</param>
+/// <param name="Alignment">Where the text sits between the margins.</param>
+public sealed record HeaderFooter(string Text, Justification Alignment = Justification.Center)
+{
+    /// <summary>The character that stands for the page number inside <see cref="Text"/> (a private-use code point).</summary>
+    public const char PageNumber = '\uE000';
+
+    /// <summary>Gets the text with the page number filled in.</summary>
+    public string ForPage(int page) => Text.Replace(PageNumber.ToString(), page.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
+    /// <summary>Gets the text as people read it when it is shown outside a page (the placeholder written as "#").</summary>
+    public string Display => Text.Replace(PageNumber, '#');
+}
+
 /// <summary>Paper size and margins, in inches.</summary>
 public sealed class PageSetup
 {
@@ -20,6 +35,15 @@ public sealed class PageSetup
 
     /// <summary>Gets or sets the bottom margin.</summary>
     public double Bottom { get; set; } = 1;
+
+    /// <summary>Gets or sets the header (Header A), or null when there is none.</summary>
+    public HeaderFooter? Header { get; set; }
+
+    /// <summary>Gets or sets the footer (Footer A), or null when there is none.</summary>
+    public HeaderFooter? Footer { get; set; }
+
+    /// <summary>Gets or sets whether the header or footer was changed here, so a copy kept in a file the document was read from is out of date.</summary>
+    public bool HeaderFooterEdited { get; set; }
 
     /// <summary>Gets or sets whether the user changed the margins, so a file writer must write margin codes instead of keeping the ones it read.</summary>
     public bool Edited { get; set; }

@@ -124,7 +124,8 @@ public sealed partial class MainForm
             Item("&Symbol...", null, shortcutText: "Ctrl+W"),
             Item("&Page Break", () => InsertCode(Element.HPg), Keys.Control | Keys.Shift | Keys.Enter),
             Sep(),
-            Item("&Header/Footer...", null),
+            Item("Header &A...", () => EditHeaderFooter(true)),
+            Item("&Footer A...", () => EditHeaderFooter(false)),
             Item("&Footnote / Endnote...", null),
             Item("Page &Number...", null),
             Item("&Table...", null, shortcutText: "F12"),
@@ -283,6 +284,17 @@ public sealed partial class MainForm
             Formatting.SetFontSize(doc, s, e, f.SizeInPoints);
         }
         finally { doc.EndGroup(); }
+    }
+
+    private void EditHeaderFooter(bool header)
+    {
+        var page = view.Document.Page;
+        using var dialog = new HeaderFooterDialog(header ? "Header A" : "Footer A", header ? page.Header : page.Footer);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (header) page.Header = dialog.Result;
+        else page.Footer = dialog.Result;
+        page.HeaderFooterEdited = true;
+        view.ApplyHeaderFooter();
     }
 
     private void ShowPageSetup()

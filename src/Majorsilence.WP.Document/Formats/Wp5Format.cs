@@ -98,7 +98,7 @@ public static class Wp5Format
 
     // ---- body ----------------------------------------------------------------------------------------------------------
 
-    private static void Decode(byte[] d, int start, List<Element> items, List<FontInfo> fonts, WpDocument doc)
+    private static void Decode(byte[] d, int start, List<Element> items, List<FontInfo> fonts, WpDocument doc, bool inSubDocument = false)
     {
         var pos = start;
         var seenText = false;
@@ -156,7 +156,7 @@ public static class Wp5Format
             var raw = U16(d, g + 2);
             var len = raw + 4;
             if (g + len > d.Length || len < 8 || U16(d, g + len - 4) != raw || d[g + len - 2] != sub || d[g + len - 1] != b) continue;
-            items.Add(Variable(d, g, len, b, sub, fonts, doc, seenText) ?? Raw(b, d, g, len));
+            items.Add(Variable(d, g, len, b, sub, fonts, doc, seenText, inSubDocument) ?? Raw(b, d, g, len));
             pos = g + len;
         }
     }
@@ -186,7 +186,7 @@ public static class Wp5Format
         }
     }
 
-    private static Element? Variable(byte[] d, int g, int len, byte id, byte sub, List<FontInfo> fonts, WpDocument doc, bool seenText)
+    private static Element? Variable(byte[] d, int g, int len, byte id, byte sub, List<FontInfo> fonts, WpDocument doc, bool seenText, bool inSubDocument)
     {
         var c = g + 4;   // contents
         switch (id)
@@ -249,6 +249,39 @@ public static class Wp5Format
                 }
 
                 return null;
+            case 0xD5 when !inSubDocument && sub is 0 or 2 && len >= 30 && d[c + 7] != 0:
+            {
+                // The header or footer text is a sub-document of the same kind of codes, after 18 bytes of description.
+                var body = d.AsSpan(c + 18, g + len - 4 - (c + 18)).ToArray();
+                var subItems = new List<Element>();
+                Decode(body, 0, subItems, fonts, new WpDocument(), true);
+                var text = new System.Text.StringBuilder();
+                var alignment = Justification.Left;
+                foreach (var e in subItems)
+                {
+                    switch (e.Kind)
+                    {
+                        case CodeKind.Char: text.Append(char.ConvertFromUtf32(e.Value)); break;
+                        case CodeKind.HardReturn: text.Append('\n'); break;
+                        case CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth: text.Append(' '); break;
+                        case CodeKind.Justification: alignment = (Justification)e.Value; break;
+                    }
+                }
+
+                var trimmed = text.ToString().Trim('\n', ' ');
+                if (trimmed.Length > 0)
+                {
+                    var hf = new HeaderFooter(trimmed, alignment is Justification.Left or Justification.Center or Justification.Right ? alignment : Justification.Left);
+                    if (sub == 0) doc.Page.Header ??= hf;
+                    else doc.Page.Footer ??= hf;
+                }
+
+                return Raw(id, d, g, len, sub == 0 ? "Header A" : "Footer A");
+            }
+
+            // The page number inside a header or footer; this group (0xD8, subgroup 3) is assumed from the documents' structure.
+            case 0xD8 when inSubDocument && sub == 3:
+                return Element.Char(HeaderFooter.PageNumber);
             default:
                 return null;
         }

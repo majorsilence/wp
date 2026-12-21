@@ -121,6 +121,14 @@ internal static class FileOperations
         File.Move(temp, path, true);
     }
 
+    /// <summary>
+    /// Returns whether saving as WordPerfect 6 would lose the header or footer: the writer does not write them, so they survive
+    /// only when the document was read from a WordPerfect 6 file and they were not changed.
+    /// </summary>
+    public static bool WouldLoseHeaderFooter(WpDocument doc)
+        => (doc.Page.Header is not null || doc.Page.Footer is not null || doc.Page.HeaderFooterEdited)
+           && (doc.Preserved is null || doc.Page.HeaderFooterEdited);
+
     // ---- autosave ------------------------------------------------------------------------------------------------------
 
     /// <summary>Gets or sets the folder autosave files go in (a test can point it elsewhere).</summary>

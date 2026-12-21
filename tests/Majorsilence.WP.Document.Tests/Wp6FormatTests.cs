@@ -154,6 +154,13 @@ public class Wp6FormatTests
     }
 
     [Fact]
+    public void An_empty_document_can_be_saved_and_opened_again()
+    {
+        var back = Wp6Format.Read(Wp6Format.Write(new WpDocument()));
+        Assert.Equal("", back.GetText());
+    }
+
+    [Fact]
     public void A_new_document_survives_a_write_and_read()
     {
         var doc = WpDocument.FromText("Hello, world\n\tTabbed é ß “quoted”");
@@ -262,6 +269,24 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Headers_and_footers_with_page_numbers_round_trip_through_docx_and_odt()
+    {
+        var d = WpDocument.FromText("Body text");
+        d.Page.Header = new HeaderFooter("Company name\nConfidential", Justification.Right);
+        d.Page.Footer = new HeaderFooter("Page " + HeaderFooter.PageNumber + " of the report", Justification.Center);
+        foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
+        {
+            Assert.Equal(d.Page.Header, back.Page.Header);
+            Assert.Equal(d.Page.Footer, back.Page.Footer);
+            Assert.Equal("Body text", back.GetText());
+        }
+
+        var none = DocxFormat.Read(DocxFormat.Write(WpDocument.FromText("x")));
+        Assert.Null(none.Page.Header);
+        Assert.Null(OdtFormat.Read(OdtFormat.Write(WpDocument.FromText("x"))).Page.Footer);
+    }
+
+    [Fact]
     public void Odt_has_its_mimetype_first_and_stored()
     {
         var bytes = OdtFormat.Write(WpDocument.FromText("x"));
@@ -294,5 +319,39 @@ public class OfficeFormatTests
             Assert.Equal(N(d.GetText()), N(DocxFormat.Read(DocxFormat.Write(d)).GetText()));
             Assert.Equal(N(d.GetText()), N(OdtFormat.Read(OdtFormat.Write(d)).GetText()));
         }
+    }
+}
+
+public class HeaderFooterReadTests
+{
+    [Fact]
+    public void Wp6_headers_and_footers_are_read_from_their_packets()
+    {
+        TestSet.RequireOrSkip();
+        var withHeader = new List<string>();
+        foreach (var f in TestSet.Documents("WP6"))
+        {
+            var bytes = File.ReadAllBytes(f);
+            if (!Wp6Format.CanRead(bytes)) continue;
+            var doc = Wp6Format.Read(bytes);
+            if (doc.Page.Header is { } h) withHeader.Add(Path.GetFileName(f) + " header: " + h.Display);
+            if (doc.Page.Footer is { } ft) withHeader.Add(Path.GetFileName(f) + " footer: " + ft.Display);
+            Assert.Equal(bytes, Wp6Format.Write(doc));   // reading headers must not change what is written back
+        }
+
+        Assert.True(withHeader.Count >= 2, "found " + string.Join("; ", withHeader));
+        Assert.Contains(withHeader, x => x.Contains("header_footer", StringComparison.Ordinal) || x.Contains("Header", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void A_wp5_footer_with_a_page_number_is_read()
+    {
+        TestSet.RequireOrSkip();
+        var doc = Wp5Format.Read(File.ReadAllBytes(Path.Combine(TestSet.Root!, "WP5", "AUDI_AMP.wp")));
+        Assert.NotNull(doc.Page.Footer);
+        Assert.Contains("Seite", doc.Page.Footer!.Text, StringComparison.Ordinal);
+        Assert.Contains(HeaderFooter.PageNumber.ToString(), doc.Page.Footer.Text, StringComparison.Ordinal);
+        Assert.NotNull(doc.Page.Header);
+        Assert.Contains("Verfahren", doc.Page.Header!.Text, StringComparison.Ordinal);
     }
 }

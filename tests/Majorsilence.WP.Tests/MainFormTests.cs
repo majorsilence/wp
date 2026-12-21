@@ -83,6 +83,39 @@ public class MainFormTests
     }
 
     [Fact]
+    public void Saving_as_wp6_warns_only_when_a_header_would_be_lost()
+    {
+        var doc = new WpDocument();
+        Assert.False(FileOperations.WouldLoseHeaderFooter(doc));
+        doc.Page.Header = new HeaderFooter("Title");
+        Assert.True(FileOperations.WouldLoseHeaderFooter(doc));
+        var fromWp6 = Wp6Format.Read(Wp6Format.Write(doc));
+        Assert.False(FileOperations.WouldLoseHeaderFooter(new WpDocument { Preserved = fromWp6.Preserved }));
+    }
+
+    [Fact]
+    public void Header_and_footer_are_drawn_on_the_page_and_in_the_pdf()
+    {
+        var form = Open();
+        HeadlessRenderer.TextInput(form, "Body");
+        form.View.Document.Page.Header = new HeaderFooter("Quarterly Report");
+        form.View.Document.Page.Footer = new HeaderFooter("Page " + HeaderFooter.PageNumber, Justification.Right);
+        form.View.ApplyHeaderFooter();
+        Assert.True(HeadlessRenderer.CapturePng(form, 1100, 780).Length > 1000);
+        var path = Path.Combine(Path.GetTempPath(), "wp-hf-" + Guid.NewGuid().ToString("N") + ".pdf");
+        try
+        {
+            form.WritePdf(path);
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("pdftotext", [path, "-"]) { RedirectStandardOutput = true })!;
+            var text = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            Assert.Contains("Quarterly Report", text, StringComparison.Ordinal);
+            Assert.Contains("Page 1", text, StringComparison.Ordinal);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Alt_F3_toggles_Reveal_Codes()
     {
         var form = Open();

@@ -27,6 +27,20 @@ public static class Wp6Format
     private const int CharacterGroupId = 0xD4;
     private const int EolGroupId = 0xD0;
     private const int TabGroupId = 0xE0;
+    private const int HeaderFooterGroupId = 0xD6;
+    private const int DisplayNumberGroupId = 0xDA;
+    private const int GeneralTextPacketType = 0x08;
+
+    // The text packets of the document being read, by packet ID: (offset, size). Header and footer groups name the packet that
+    // holds their text. Set only while Read runs.
+    [ThreadStatic]
+    private static Dictionary<int, (int Offset, int Size)>? textPackets;
+
+    [ThreadStatic]
+    private static bool inSubDocument;
+
+    [ThreadStatic]
+    private static byte[]? currentData;
 
     private static readonly string[] GroupNames =
     [
@@ -36,7 +50,7 @@ public static class Wp6Format
 
     /// <summary>Gets whether the bytes look like a WordPerfect 6.x document that this reader handles (not encrypted).</summary>
     public static bool CanRead(ReadOnlySpan<byte> data)
-        => data.Length > 30 && data[0] == 0xFF && data[1] == 'W' && data[2] == 'P' && data[3] == 'C' && data[9] == 0x0A
+        => data.Length >= 30 && data[0] == 0xFF && data[1] == 'W' && data[2] == 'P' && data[3] == 'C' && data[9] == 0x0A
            && data[10] == 2 && data[12] == 0 && data[13] == 0;
 
     /// <summary>Reads a document. Throws <see cref="InvalidDataException"/> when the bytes are not a readable WordPerfect 6 file.</summary>
@@ -49,7 +63,10 @@ public static class Wp6Format
         var doc = new WpDocument { Preserved = data.AsSpan(0, (int)docOffset).ToArray() };
         var fonts = ReadFontNames(data);
         var items = new List<Element>(data.Length - (int)docOffset);
-        DecodeBody(data, (int)docOffset, items, fonts, doc);
+        textPackets = ReadTextPackets(data);
+        currentData = data;
+        try { DecodeBody(data, (int)docOffset, items, fonts, doc); }
+        finally { textPackets = null; currentData = null; inSubDocument = false; }
         doc.Load(items);
         return doc;
     }
@@ -86,6 +103,77 @@ public static class Wp6Format
         }
 
         return fonts;
+    }
+
+    private static Dictionary<int, (int Offset, int Size)> ReadTextPackets(byte[] data)
+    {
+        var result = new Dictionary<int, (int, int)>();
+        var indexHeader = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(14));
+        if (indexHeader < 16 || indexHeader + 14 > data.Length) return result;
+        int count = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(indexHeader + 2));
+        for (var i = 1; i < count; i++)
+        {
+            var p = indexHeader + 14 + (i - 1) * 14;
+            if (p + 14 > data.Length) break;
+            var size = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(p + 6));
+            var offset = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(p + 10));
+            if (data[p + 1] == GeneralTextPacketType && offset + size <= data.Length) result[i] = ((int)offset, (int)size);
+        }
+
+        return result;
+    }
+
+    // A general text packet is a count of blocks, 4 bytes, the block sizes, then the blocks: the bytes of a small document.
+    private static byte[]? ReadTextPacket(byte[] data, (int Offset, int Size) packet)
+    {
+        if (packet.Size < 6) return null;
+        var n = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(packet.Offset));
+        var p = packet.Offset + 6;
+        var sizes = new List<int>();
+        for (var i = 0; i < n; i++, p += 4)
+        {
+            if (p + 4 > packet.Offset + packet.Size) return null;
+            sizes.Add((int)BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(p)));
+        }
+
+        var all = new List<byte>();
+        foreach (var size in sizes)
+        {
+            if (size < 0 || p + size > packet.Offset + packet.Size) return null;
+            all.AddRange(data.AsSpan(p, size).ToArray());
+            p += size;
+        }
+
+        return all.ToArray();
+    }
+
+    private static void ReadHeaderFooter(byte[] data, (int Offset, int Size) packet, int sub, Dictionary<int, string> fonts, WpDocument doc)
+    {
+        var bytes = ReadTextPacket(data, packet);
+        if (bytes is null) return;
+        var items = new List<Element>();
+        var was = inSubDocument;
+        inSubDocument = true;
+        try { DecodeBody(bytes, 0, items, fonts, new WpDocument()); }
+        finally { inSubDocument = was; }
+        var text = new System.Text.StringBuilder();
+        var alignment = Justification.Left;
+        foreach (var e in items)
+        {
+            switch (e.Kind)
+            {
+                case CodeKind.Char when e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF): text.Append(char.ConvertFromUtf32(e.Value)); break;
+                case CodeKind.HardReturn: text.Append('\n'); break;
+                case CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth: text.Append(' '); break;
+                case CodeKind.Justification: alignment = (Justification)e.Value; break;
+            }
+        }
+
+        var trimmed = text.ToString().Trim('\n', ' ');
+        if (trimmed.Length == 0) return;
+        var hf = new HeaderFooter(trimmed, alignment is Justification.Left or Justification.Center or Justification.Right ? alignment : Justification.Left);
+        if (sub == 0) doc.Page.Header ??= hf;
+        else doc.Page.Footer ??= hf;
     }
 
     // ---- reading the body ------------------------------------------------------------------------------------------
@@ -275,6 +363,13 @@ public static class Wp6Format
 
         switch (id)
         {
+            case HeaderFooterGroupId when !inSubDocument && sub is 0 or 2 && prefix.Count > 0 && textPackets is { } packets
+                                          && packets.TryGetValue(prefix[0], out var packet) && currentData is { } whole:
+                ReadHeaderFooter(whole, packet, sub, fonts, doc);
+                return Unk(sub == 0 ? "Header A" : "Footer A");
+            // The page number inside a header or footer (display number reference, page number on).
+            case DisplayNumberGroupId when inSubDocument && sub == 0x04:
+                return Element.Char(HeaderFooter.PageNumber);
             case EolGroupId:
                 return sub switch
                 {

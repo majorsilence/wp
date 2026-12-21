@@ -218,6 +218,13 @@ public class DocumentView : Control
         Invalidate();
     }
 
+    /// <summary>Redraws the pages after a header or footer changed.</summary>
+    public void ApplyHeaderFooter()
+    {
+        document.Modified = true;
+        Invalidate();
+    }
+
     /// <summary>Gets the position of the caret in this control's coordinates, and the line height in pixels.</summary>
     public (double X, double Y, double Height) CaretPoint()
     {
@@ -291,6 +298,7 @@ public class DocumentView : Control
                     left + width - document.Page.Right * 72 * PxPerPoint, top + height - document.Page.Bottom * 72 * PxPerPoint);
             }
 
+            if (Mode == ViewMode.Page) PaintHeaderFooters(g, left, top, pi + 1);
             var tl = TextLeft(pi);
             var tt = TextTop(pi);
             foreach (var line in pages[pi].Lines)
@@ -304,6 +312,19 @@ public class DocumentView : Control
         }
 
         if (caretOn && Focused) PaintCaret(g);
+    }
+
+    private void PaintHeaderFooters(Graphics g, double pageLeft, double pageTop, int pageNumber)
+    {
+        var font = GetFont("Times New Roman", HeaderFooterPlacement.FontSize * PxPerPoint, FontStyle.Regular);
+        using var brush = new SolidBrush(Color.FromArgb(0x30, 0x30, 0x30));
+        double Width(string t) => g.MeasureRunWidth(t, font) / PxPerPoint;
+        foreach (var (hf, isHeader) in new[] { (document.Page.Header, true), (document.Page.Footer, false) })
+        {
+            if (hf is null) continue;
+            foreach (var l in HeaderFooterPlacement.Place(hf, isHeader, document.Page, pageNumber, Width))
+                g.DrawRun(l.Text, font, brush, (float)(pageLeft + l.X * PxPerPoint), (float)(pageTop + l.Baseline * PxPerPoint));
+        }
     }
 
     private static void DrawCornerMarks(Graphics g, Pen pen, double l, double t, double r, double b)

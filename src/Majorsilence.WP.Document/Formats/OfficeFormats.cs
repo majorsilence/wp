@@ -31,21 +31,103 @@ public static class DocxFormat
 
         var pg = doc.Page;
         Func<double, int> tw = inches => (int)Math.Round(inches * 1440);
-        body.Add(new XElement(W + "sectPr",
+        XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        var sect = new XElement(W + "sectPr");
+        if (pg.Header is not null) sect.Add(new XElement(W + "headerReference", new XAttribute(W + "type", "default"), new XAttribute(r + "id", "rIdHdr")));
+        if (pg.Footer is not null) sect.Add(new XElement(W + "footerReference", new XAttribute(W + "type", "default"), new XAttribute(r + "id", "rIdFtr")));
+        body.Add(sect);
+        sect.Add(
             new XElement(W + "pgSz", new XAttribute(W + "w", tw(pg.Width)), new XAttribute(W + "h", tw(pg.Height))),
             new XElement(W + "pgMar", new XAttribute(W + "top", tw(pg.Top)), new XAttribute(W + "right", tw(pg.Right)), new XAttribute(W + "bottom", tw(pg.Bottom)),
-                new XAttribute(W + "left", tw(pg.Left)), new XAttribute(W + "header", 720), new XAttribute(W + "footer", 720), new XAttribute(W + "gutter", 0))));
+                new XAttribute(W + "left", tw(pg.Left)), new XAttribute(W + "header", 720), new XAttribute(W + "footer", 720), new XAttribute(W + "gutter", 0)));
 
-        var document = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), new XElement(W + "document", new XAttribute(XNamespace.Xmlns + "w", W), body));
+        var document = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), new XElement(W + "document", new XAttribute(XNamespace.Xmlns + "w", W), new XAttribute(XNamespace.Xmlns + "r", r), body));
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
         {
-            Add(zip, "[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>");
+            Add(zip, "[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" + (pg.Header is null ? "" : "<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>") + (pg.Footer is null ? "" : "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") + "</Types>");
             Add(zip, "_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>");
             Add(zip, "word/document.xml", document.Declaration + Environment.NewLine + document.Root);
+            if (pg.Header is not null || pg.Footer is not null)
+            {
+                Add(zip, "word/_rels/document.xml.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                    + (pg.Header is null ? "" : "<Relationship Id=\"rIdHdr\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>")
+                    + (pg.Footer is null ? "" : "<Relationship Id=\"rIdFtr\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>") + "</Relationships>");
+                if (pg.Header is not null) Add(zip, "word/header1.xml", HeaderFooterPart("hdr", pg.Header));
+                if (pg.Footer is not null) Add(zip, "word/footer1.xml", HeaderFooterPart("ftr", pg.Footer));
+            }
         }
 
         return ms.ToArray();
+    }
+
+    private static string HeaderFooterPart(string root, HeaderFooter hf)
+    {
+        var jc = hf.Alignment switch { Justification.Center => "center", Justification.Right => "right", _ => "left" };
+        var element = new XElement(W + root, new XAttribute(XNamespace.Xmlns + "w", W));
+        foreach (var line in hf.Text.Split('\n'))
+        {
+            var p = new XElement(W + "p", new XElement(W + "pPr", new XElement(W + "jc", new XAttribute(W + "val", jc))));
+            var parts = line.Split(HeaderFooter.PageNumber);
+            for (var i = 0; i < parts.Length; i++)
+            {
+                if (i > 0) p.Add(new XElement(W + "fldSimple", new XAttribute(W + "instr", "PAGE"), new XElement(W + "r", new XElement(W + "t", "1"))));
+                if (parts[i].Length > 0) p.Add(new XElement(W + "r", new XElement(W + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), Clean(parts[i]))));
+            }
+
+            element.Add(p);
+        }
+
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" + element;
+    }
+
+    private static HeaderFooter? ReadHeaderFooterPart(ZipArchive zip, XElement sect, string referenceName)
+    {
+        XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        var id = sect.Element(W + referenceName)?.Attribute(r + "id")?.Value;
+        if (id is null) return null;
+        var rels = zip.GetEntry("word/_rels/document.xml.rels");
+        if (rels is null) return null;
+        XDocument relDoc;
+        using (var s = rels.Open()) relDoc = XDocument.Load(s);
+        var target = relDoc.Descendants().FirstOrDefault(e => e.Attribute("Id")?.Value == id)?.Attribute("Target")?.Value;
+        var entry = target is null ? null : zip.GetEntry("word/" + target.TrimStart('/').Replace("word/", "", StringComparison.Ordinal));
+        if (entry is null) return null;
+        XDocument part;
+        using (var s = entry.Open()) part = XDocument.Load(s);
+        var lines = new List<string>();
+        var alignment = Justification.Left;
+        foreach (var p in part.Root!.Elements(W + "p"))
+        {
+            var sb = new StringBuilder();
+            var inField = false;
+            var pageSeen = false;
+            foreach (var e in p.Descendants())
+            {
+                if (e.Name == W + "fldSimple")
+                {
+                    if (e.Attribute(W + "instr")?.Value.Contains("PAGE", StringComparison.OrdinalIgnoreCase) == true) sb.Append(HeaderFooter.PageNumber);
+                }
+                else if (e.Name == W + "fldChar")
+                {
+                    var t = e.Attribute(W + "fldCharType")?.Value;
+                    if (t == "begin") { inField = true; pageSeen = false; }
+                    else if (t == "end") inField = false;
+                }
+                else if (e.Name == W + "instrText")
+                {
+                    if (e.Value.Contains("PAGE", StringComparison.OrdinalIgnoreCase) && !pageSeen) { sb.Append(HeaderFooter.PageNumber); pageSeen = true; }
+                }
+                else if (e.Name == W + "t" && !inField && !e.Ancestors(W + "fldSimple").Any()) sb.Append(e.Value);
+                else if (e.Name == W + "tab") sb.Append(' ');
+            }
+
+            lines.Add(sb.ToString());
+            alignment = p.Element(W + "pPr")?.Element(W + "jc")?.Attribute(W + "val")?.Value switch { "center" => Justification.Center, "right" => Justification.Right, _ => Justification.Left };
+        }
+
+        var text = string.Join("\n", lines).Trim('\n', ' ');
+        return text.Length == 0 ? null : new HeaderFooter(text, alignment);
     }
 
     private static void AddRun(XElement para, ExportRun run)
@@ -172,6 +254,8 @@ public static class DocxFormat
             doc.Page.Right = Inches(mar, "right", 1);
             doc.Page.Top = Inches(mar, "top", 1);
             doc.Page.Bottom = Inches(mar, "bottom", 1);
+            doc.Page.Header = ReadHeaderFooterPart(zip, sect, "headerReference");
+            doc.Page.Footer = ReadHeaderFooterPart(zip, sect, "footerReference");
         }
 
         doc.Load(items);
@@ -288,7 +372,28 @@ public static class OdtFormat
         var pg = doc.Page;
         string In(double v) => v.ToString("0.####", inv) + "in";
         var content = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"{Office}\" xmlns:text=\"{Text}\" xmlns:style=\"{Style}\" xmlns:fo=\"{Fo}\" xmlns:svg=\"{Svg}\" office:version=\"1.2\"><office:automatic-styles>{string.Concat(styles)}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>";
-        var stylesXml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"{Office}\" xmlns:style=\"{Style}\" xmlns:fo=\"{Fo}\" office:version=\"1.2\"><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{In(pg.Width)}\" fo:page-height=\"{In(pg.Height)}\" fo:margin-top=\"{In(pg.Top)}\" fo:margin-bottom=\"{In(pg.Bottom)}\" fo:margin-left=\"{In(pg.Left)}\" fo:margin-right=\"{In(pg.Right)}\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles></office:document-styles>";
+        string HeaderFooterXml(string tag, HeaderFooter? hf)
+        {
+            if (hf is null) return "";
+            var style = hf.Alignment switch { Justification.Center => "HFC", Justification.Right => "HFR", _ => "HFL" };
+            var sb = new StringBuilder("<style:" + tag + ">");
+            foreach (var line in hf.Text.Split('\n'))
+            {
+                sb.Append(CultureInfo.InvariantCulture, $"<text:p text:style-name=\"{style}\">");
+                var parts = line.Split(HeaderFooter.PageNumber);
+                for (var i = 0; i < parts.Length; i++)
+                {
+                    if (i > 0) sb.Append("<text:page-number text:select-page=\"current\">1</text:page-number>");
+                    sb.Append(SpaceEscape(Esc(DocxFormat.Clean(parts[i]))));
+                }
+
+                sb.Append("</text:p>");
+            }
+
+            return sb.Append("</style:" + tag + ">").ToString();
+        }
+
+        var stylesXml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"{Office}\" xmlns:style=\"{Style}\" xmlns:text=\"{Text}\" xmlns:fo=\"{Fo}\" office:version=\"1.2\"><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{In(pg.Width)}\" fo:page-height=\"{In(pg.Height)}\" fo:margin-top=\"{In(pg.Top)}\" fo:margin-bottom=\"{In(pg.Bottom)}\" fo:margin-left=\"{In(pg.Left)}\" fo:margin-right=\"{In(pg.Right)}\"/></style:page-layout><style:style style:name=\"HFL\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"start\"/></style:style><style:style style:name=\"HFC\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"center\"/></style:style><style:style style:name=\"HFR\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"end\"/></style:style></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{HeaderFooterXml("header", pg.Header)}{HeaderFooterXml("footer", pg.Footer)}</style:master-page></office:master-styles></office:document-styles>";
 
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
@@ -330,6 +435,33 @@ public static class OdtFormat
         var entry = zip.CreateEntry(name, CompressionLevel.Optimal);
         using var s = entry.Open();
         s.Write(new UTF8Encoding(false).GetBytes(content));
+    }
+
+    private static HeaderFooter? ReadOdtHeaderFooter(XDocument stylesDoc, XElement? container, XNamespace styleNs, XNamespace textNs, XNamespace foNs)
+    {
+        if (container is null) return null;
+        var lines = new List<string>();
+        var alignment = Justification.Left;
+        foreach (var p in container.Elements(textNs + "p"))
+        {
+            var sb = new StringBuilder();
+            foreach (var node in p.DescendantNodes())
+            {
+                if (node is XText t && t.Parent is { } parent && parent.Name != textNs + "page-number") sb.Append(t.Value);
+                else if (node is XElement e && e.Name == textNs + "page-number") sb.Append(HeaderFooter.PageNumber);
+                else if (node is XElement tab && tab.Name == textNs + "tab") sb.Append(' ');
+                else if (node is XElement sp && sp.Name == textNs + "s") sb.Append(' ', int.TryParse(sp.Attribute(textNs + "c")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 1);
+            }
+
+            lines.Add(sb.ToString());
+            var styleName = p.Attribute(textNs + "style-name")?.Value;
+            var align = stylesDoc.Descendants(styleNs + "style").FirstOrDefault(x => x.Attribute(styleNs + "name")?.Value == styleName)
+                ?.Element(styleNs + "paragraph-properties")?.Attribute(foNs + "text-align")?.Value;
+            alignment = align switch { "center" => Justification.Center, "end" or "right" => Justification.Right, _ => Justification.Left };
+        }
+
+        var text = string.Join("\n", lines).Trim('\n', ' ');
+        return text.Length == 0 ? null : new HeaderFooter(text, alignment);
     }
 
     /// <summary>Reads an .odt: paragraphs, spans with character formatting, tabs, justification and page setup.</summary>
@@ -450,6 +582,13 @@ public static class OdtFormat
             doc.Page.Right = Inches("margin-right", 1);
             doc.Page.Top = Inches("margin-top", 1);
             doc.Page.Bottom = Inches("margin-bottom", 1);
+        }
+
+        if (stylesDoc is not null)
+        {
+            var master = stylesDoc.Descendants(styleNs + "master-page").FirstOrDefault();
+            doc.Page.Header = ReadOdtHeaderFooter(stylesDoc, master?.Element(styleNs + "header"), styleNs, textNs, foNs);
+            doc.Page.Footer = ReadOdtHeaderFooter(stylesDoc, master?.Element(styleNs + "footer"), styleNs, textNs, foNs);
         }
 
         doc.Load(items);
