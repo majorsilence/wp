@@ -7,9 +7,9 @@ internal sealed class FootnoteDialog : Form
 {
     private readonly TextBox text = new() { Left = 12, Top = 12, Width = 340, Height = 90, Multiline = true };
 
-    public FootnoteDialog()
+    public FootnoteDialog(bool endnote = false)
     {
-        Text = "Create Footnote";
+        Text = endnote ? "Create Endnote" : "Create Footnote";
         Width = 380;
         Height = 190;
         FormBorderStyle = FormBorderStyle.FixedDialog;

@@ -274,4 +274,21 @@ public class LayoutTests
         Assert.Single(ruleLine.Atoms);                                   // the rule has a line to itself
         Assert.Equal(468, ruleLine.Atoms[0].Width, 3);
     }
+
+    [Fact]
+    public void Endnotes_are_numbered_in_roman_and_listed_after_the_last_text()
+    {
+        var d = WpDocument.FromText("one two three");
+        var layout = new DocumentLayout(d, new FixedWidthMeasurer());
+        d.Insert(3, new Element(CodeKind.Footnote, 1, "First endnote"));
+        d.Insert(d.Count, new Element(CodeKind.Footnote, 1, "Second endnote"));
+        d.Insert(1, new Element(CodeKind.Footnote, 0, "A footnote"));
+        var page = layout.Pages[^1];
+        Assert.Equal(["1 A footnote"], page.FootnoteLines);                        // endnotes do not count as footnotes
+        Assert.Equal(["Endnotes", "i. First endnote", "ii. Second endnote"], page.EndnoteLines.Select(l => l.Text));
+        var refs = page.Lines.SelectMany(l => l.Atoms).Where(a => a.State.Has(Attr.Superscript)).Select(a => a.Text).ToArray();
+        Assert.Equal(["1", "i", "ii"], refs);
+        var lastTextBottom = page.Lines.Max(l => l.Top + l.Height);
+        Assert.True(page.EndnoteLines[0].Top > lastTextBottom);
+    }
 }

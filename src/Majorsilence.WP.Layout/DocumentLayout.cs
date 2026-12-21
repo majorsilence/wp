@@ -563,6 +563,7 @@ public sealed class DocumentLayout
         var colWidth = ColumnWidth;
         var step = colWidth + Math.Clamp(doc.Page.ColumnGap, 0, 2) * 72;
         var column = 0;
+        var endnotes = new List<string>();
         for (var pi = 0; pi < paragraphs.Count; pi++)
         {
             var p = paragraphs[pi];
@@ -578,7 +579,11 @@ public sealed class DocumentLayout
                 foreach (var rp in rowParas) cells[rp.Cell % cols].AddRange(rp.Lines);
                 var rowHeight = cells.Max(c => c.Sum(l => l.Height)) + 4;
                 var rowNotes = new List<List<string>>();
-                foreach (var l in cells.SelectMany(c => c)) rowNotes.AddRange(NotesOn(l, noteNumber + rowNotes.Count));
+                foreach (var l in cells.SelectMany(c => c))
+                {
+                    NumberEndnotes(l, endnotes);
+                    rowNotes.AddRange(NotesOn(l, noteNumber + rowNotes.Count));
+                }
                 var rowNoteHeight = rowNotes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && rowNotes.Count > 0 ? NoteSeparator : 0);
                 if (top + rowHeight + page.FootnoteHeight + rowNoteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
                 {
@@ -618,6 +623,7 @@ public sealed class DocumentLayout
 
             foreach (var line in p.Lines)
             {
+                NumberEndnotes(line, endnotes);
                 var notes = NotesOn(line, noteNumber);
                 var noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && notes.Count > 0 ? NoteSeparator : 0);
                 if (top + line.Height + page.FootnoteHeight + noteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
@@ -657,6 +663,29 @@ public sealed class DocumentLayout
             }
         }
 
+        if (endnotes.Count > 0)
+        {
+            var lines = new List<string> { "Endnotes" };
+            for (var n = 0; n < endnotes.Count; n++) lines.AddRange(WrapNote(ToRoman(n + 1) + ". " + endnotes[n], doc.Page.TextWidth * 72));
+            var last = pages[^1];
+            var y = 0.0;
+            foreach (var l in last.Lines) y = Math.Max(y, l.Top + l.Height);
+            foreach (var r in last.TableRows) y = Math.Max(y, r.Top + r.Height);
+            if (last.Lines.Count > 0) y += 12;
+            foreach (var text in lines)
+            {
+                if (y + NoteLineHeight + last.FootnoteHeight > avail + 0.001 && (last.EndnoteLines.Count > 0 || last.Lines.Count > 0))
+                {
+                    last = new PageLayout();
+                    pages.Add(last);
+                    y = 0;
+                }
+
+                last.EndnoteLines.Add(new EndnoteLine(text, y));
+                y += NoteLineHeight;
+            }
+        }
+
         // A trailing empty page created by a page break after the last line stays: that is where the caret goes.
         dirtyPages = false;
     }
@@ -676,7 +705,7 @@ public sealed class DocumentLayout
         var result = new List<List<string>>();
         for (var i = line.Start; i < line.End && i < doc.Count; i++)
         {
-            if (doc[i].Kind != CodeKind.Footnote) continue;
+            if (doc[i].Kind != CodeKind.Footnote || doc[i].Value == 1) continue;
             var number = firstNumber + result.Count + 1;
             foreach (var a in line.Atoms)
                 if (a.Start == i && a.Kind == AtomKind.Word) a.Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -684,6 +713,26 @@ public sealed class DocumentLayout
         }
 
         return result;
+    }
+
+    // Numbers the endnote references on a line i, ii, iii... in document order and collects their text.
+    private void NumberEndnotes(Line line, List<string> endnotes)
+    {
+        for (var i = line.Start; i < line.End && i < doc.Count; i++)
+        {
+            if (doc[i].Kind != CodeKind.Footnote || doc[i].Value != 1) continue;
+            endnotes.Add(doc[i].Data as string ?? "");
+            foreach (var a in line.Atoms)
+                if (a.Start == i && a.Kind == AtomKind.Word) a.Text = ToRoman(endnotes.Count);
+        }
+    }
+
+    private static string ToRoman(int n)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var (value, symbol) in new[] { (1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i") })
+            while (n >= value) { sb.Append(symbol); n -= value; }
+        return sb.ToString();
     }
 
     private List<string> WrapNote(string text, double width)

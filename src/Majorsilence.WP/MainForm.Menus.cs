@@ -134,7 +134,8 @@ public sealed partial class MainForm
             Sep(),
             Item("Header &A...", () => EditHeaderFooter(true)),
             Item("&Footer A...", () => EditHeaderFooter(false)),
-            Item("&Footnote...", InsertFootnote),
+            Item("&Footnote...", () => InsertFootnote(false)),
+            Item("&Endnote...", () => InsertFootnote(true)),
             Item("&Bullets", () => view.ToggleList(false)),
             Item("&Numbering", () => view.ToggleList(true)),
             Item("Page &Number...", InsertPageNumber),
@@ -317,10 +318,10 @@ public sealed partial class MainForm
             MessageBox.Show(this, "The settings are in effect but could not be saved.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
-    private void InsertFootnote()
+    private void InsertFootnote(bool endnote)
     {
-        using var dialog = new FootnoteDialog();
-        if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertFootnote(dialog.Note);
+        using var dialog = new FootnoteDialog(endnote);
+        if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertFootnote(dialog.Note, endnote);
     }
 
     private void InsertPicture()

@@ -44,6 +44,15 @@ public static class DocumentPrinter
     {
         DrawHeaderFooters(g, doc, fonts, pageNumber);
         DrawFootnotes(g, doc, page, fonts);
+        if (page.EndnoteLines.Count > 0)
+        {
+            var nkey = ("Times New Roman", (int)(DocumentLayout.NoteFont.Size * 4), FontStyle.Regular);
+            if (!fonts.TryGetValue(nkey, out var nfont))
+                fonts[nkey] = nfont = new Font("Times New Roman", (float)(DocumentLayout.NoteFont.Size * Hundredths), FontStyle.Regular, GraphicsUnit.Pixel);
+            using var nbrush = new SolidBrush(Color.Black);
+            foreach (var l in page.EndnoteLines)
+                g.DrawRun(l.Text, nfont, nbrush, (float)(doc.Page.Left * 72 * Hundredths), (float)((doc.Page.Top * 72 + l.Top + 9) * Hundredths));
+        }
         using (var borderPen = new Pen(Color.Black, 1))
         {
             foreach (var r in page.TableRows)

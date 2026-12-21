@@ -364,7 +364,7 @@ public class DocumentView : Control
                     left + width - document.Page.Right * 72 * PxPerPoint, top + height - document.Page.Bottom * 72 * PxPerPoint);
             }
 
-            if (Mode != ViewMode.Draft) { PaintHeaderFooters(g, left, top, pi + 1); PaintFootnotes(g, pages[pi], left, top); }
+            if (Mode != ViewMode.Draft) { PaintHeaderFooters(g, left, top, pi + 1); PaintFootnotes(g, pages[pi], left, top); PaintEndnotes(g, pages[pi], left, top); }
             var tl = TextLeft(pi);
             var tt = TextTop(pi);
             PaintTableRows(g, pages[pi], tl, tt, PxPerPoint);
@@ -379,6 +379,16 @@ public class DocumentView : Control
         }
 
         if (caretOn && Focused) PaintCaret(g);
+    }
+
+    private void PaintEndnotes(Graphics g, PageLayout page, double pageLeft, double pageTop)
+    {
+        if (page.EndnoteLines.Count == 0) return;
+        var font = GetFont("Times New Roman", DocumentLayout.NoteFont.Size * PxPerPoint, FontStyle.Regular);
+        using var brush = new SolidBrush(Color.Black);
+        var x = pageLeft + document.Page.Left * 72 * PxPerPoint;
+        foreach (var l in page.EndnoteLines)
+            g.DrawRun(l.Text, font, brush, (float)x, (float)(pageTop + (document.Page.Top * 72 + l.Top + 9) * PxPerPoint));
     }
 
     private void PaintFootnotes(Graphics g, PageLayout page, double pageLeft, double pageTop)
@@ -592,15 +602,15 @@ public class DocumentView : Control
     public void InsertHorizontalLine() => TypeElements([new Element(CodeKind.HorizontalLine)]);
 
     /// <summary>Inserts a footnote reference at the caret.</summary>
-    public void InsertFootnote(string text)
+    public void InsertFootnote(string text, bool endnote = false)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         var (s, e) = Selection;
-        document.BeginGroup("Footnote");
+        document.BeginGroup(endnote ? "Endnote" : "Footnote");
         try
         {
             if (e > s) document.Delete(s, e - s);
-            document.Insert(s, new Element(CodeKind.Footnote, 0, text.Trim()));
+            document.Insert(s, new Element(CodeKind.Footnote, endnote ? 1 : 0, text.Trim()));
             MoveCaret(s + 1, false);
         }
         finally { document.EndGroup(); }

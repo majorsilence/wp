@@ -323,12 +323,13 @@ public class OfficeFormatTests
         items.Add(new Element(CodeKind.Footnote, 0, "Source: the report"));
         items.AddRange(WpDocument.ToElements(" and a second claim"));
         items.Add(new Element(CodeKind.Footnote, 0, "Another source"));
+        items.Add(new Element(CodeKind.Footnote, 1, "An endnote"));
         d.Load(items);
         foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
         {
             Assert.Equal("First claim and a second claim", back.GetText());
-            var notes = Enumerable.Range(0, back.Count).Where(i => back[i].Kind == CodeKind.Footnote).Select(i => (string)back[i].Data!).ToArray();
-            Assert.Equal(["Source: the report", "Another source"], notes);
+            var notes = Enumerable.Range(0, back.Count).Where(i => back[i].Kind == CodeKind.Footnote).Select(i => (back[i].Value, (string)back[i].Data!)).ToArray();
+            Assert.Equal([(0, "Source: the report"), (0, "Another source"), (1, "An endnote")], notes);
         }
     }
 

@@ -149,6 +149,9 @@ public sealed class PageLayout
     /// <summary>Gets the lines on the page.</summary>
     public List<Line> Lines { get; } = [];
 
+    /// <summary>Gets the endnote text placed on this page (after the last of the document's text), already wrapped.</summary>
+    public List<EndnoteLine> EndnoteLines { get; } = [];
+
     /// <summary>Gets the table rows on this page, for drawing their borders.</summary>
     public List<TableRowBox> TableRows { get; } = [];
 
@@ -180,3 +183,8 @@ public readonly record struct TableCell(int Start, int Cols, int Rows, int Cell)
     /// <summary>Gets the column, from 0.</summary>
     public int Column => Cell % Math.Max(1, Cols);
 }
+
+/// <summary>One line of the endnotes list on the last page(s): its text and where it sits.</summary>
+/// <param name="Text">The line.</param>
+/// <param name="Top">The top of the line, in points from the top of the text area.</param>
+public readonly record struct EndnoteLine(string Text, double Top);
