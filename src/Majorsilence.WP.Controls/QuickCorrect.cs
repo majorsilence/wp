@@ -37,7 +37,7 @@ public static class QuickCorrect
         if (start == end) return null;
         var word = string.Create(end - start, (doc, start), static (span, st) => { for (var i = 0; i < span.Length; i++) span[i] = Char(st.doc, st.start + i); });
         var replacement = word;
-        if (Replacements.TryGetValue(word.ToLowerInvariant(), out var fix) && (word == word.ToLowerInvariant() || char.IsUpper(word[0]) && word[1..] == word[1..].ToLowerInvariant()))
+        if (Replacements.TryGetValue(word.ToLowerInvariant(), out var fix) && !word[1..].Any(char.IsUpper))
             replacement = char.IsUpper(word[0]) ? char.ToUpperInvariant(fix[0]) + fix[1..] : fix;
         else if (word.Length >= 3 && char.IsUpper(word[0]) && char.IsUpper(word[1]) && word[2..].All(char.IsLower))
             replacement = word[0] + word[1..].ToLowerInvariant();   // TWo -> Two
