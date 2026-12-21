@@ -278,4 +278,43 @@ public class DocumentViewTests
         view.Undo();
         Assert.Equal("1.one\n2.two\n3.three", view.Document.GetText());
     }
+
+    // The element index of the nth character (text indices ignore codes).
+    private static int ElementIndex(DocumentView view, int textIndex)
+    {
+        var seen = 0;
+        for (var i = 0; i < view.Document.Count; i++)
+        {
+            if (!view.Document[i].IsChar) continue;
+            if (seen == textIndex) return i;
+            seen++;
+        }
+
+        return view.Document.Count;
+    }
+
+    [Fact]
+    public void QuickFormat_copies_attributes_and_applies_them_to_other_text()
+    {
+        var (_, view) = Open("Bold word and plain text and mixed");
+        view.Select(0, 4);
+        view.ToggleAttribute(Attr.Bold);
+        view.ToggleAttribute(Attr.Italic);
+        view.CopyFormat();
+        Assert.True(view.HasCopiedFormat);
+        var plain = ElementIndex(view, view.Document.GetText().IndexOf("plain", StringComparison.Ordinal));
+        view.Select(plain, plain + 5);
+        view.ApplyFormat();
+        var at = view.Document.StateAt(ElementIndex(view, view.Document.GetText().IndexOf("plain", StringComparison.Ordinal) + 2));
+        Assert.True(at.Has(Attr.Bold), "bold not applied");
+        Assert.True(at.Has(Attr.Italic));
+        Assert.False(view.Document.StateAt(ElementIndex(view, view.Document.GetText().IndexOf("plain", StringComparison.Ordinal) + 8)).Has(Attr.Bold));   // " text" after the selection is untouched
+
+        // Copy plain format from "and": applying it removes bold and italic again, even over mixed text.
+        view.Select(ElementIndex(view, 9), ElementIndex(view, 12));
+        view.CopyFormat();
+        view.Select(0, ElementIndex(view, 20));
+        view.ApplyFormat();
+        for (var i = 0; i < ElementIndex(view, 20); i++) Assert.False(view.Document.StateAt(i).Has(Attr.Bold) || view.Document.StateAt(i).Has(Attr.Italic), "index " + i);
+    }
 }

@@ -762,6 +762,72 @@ public class DocumentView : Control
         _ = delta;
     }
 
+    private TextState? copiedFormat;
+
+    /// <summary>Gets whether a format has been copied with <see cref="CopyFormat"/>.</summary>
+    public bool HasCopiedFormat => copiedFormat is not null;
+
+    /// <summary>Remembers the formatting at the start of the selection (or the caret): font, size, colour, attributes, justification and spacing.</summary>
+    public void CopyFormat()
+    {
+        // Codes at the very start of a selection (a bold-on just before the text) are not yet in force: read the state at the first character.
+        var (s, e) = Selection;
+        var at = s;
+        while (at < e && at < document.Count && !document[at].IsChar) at++;
+        copiedFormat = document.StateAt(at < e ? at : s).Clone();
+    }
+
+    /// <summary>Applies the formatting remembered by <see cref="CopyFormat"/> to the selection (QuickFormat). Does nothing without a selection or copied format.</summary>
+    public void ApplyFormat()
+    {
+        if (copiedFormat is not { } f || !HasSelection) return;
+        document.BeginGroup("QuickFormat");
+        try
+        {
+            bool Uniform(Func<TextState, bool> matches)
+            {
+                var (s0, e0) = Selection;
+                for (var i = s0; i < e0; i++)
+                    if (document[i].IsChar && !matches(document.StateAt(i))) return false;
+                return true;
+            }
+
+            var (s, e) = Selection;
+            if (!Uniform(x => x.FontName == f.FontName)) Formatting.SetFont(document, s, e, f.FontName);
+            (s, e) = Selection;
+            if (!Uniform(x => Math.Abs(x.FontSize - f.FontSize) < 0.01)) Formatting.SetFontSize(document, s, e, f.FontSize);
+            (s, e) = Selection;
+            if (!Uniform(x => x.Color == f.Color)) Formatting.SetColor(document, s, e, f.Color);
+            (s, e) = Selection;
+            if (!Uniform(x => x.Justification == f.Justification)) Formatting.SetJustification(document, s, e, f.Justification);
+            (s, e) = Selection;
+            if (!Uniform(x => Math.Abs(x.LineSpacing - f.LineSpacing) < 0.001)) Formatting.SetLineSpacing(document, s, e, f.LineSpacing);
+            for (var attr = 0; attr <= Attr.Blink; attr++)
+            {
+                (s, e) = Selection;
+                var all = true;
+                var any = false;
+                for (var i = s; i < e; i++)
+                {
+                    if (!document[i].IsChar) continue;
+                    var on = document.StateAt(i).Has(attr);
+                    all &= on;
+                    any |= on;
+                }
+
+                // A toggle turns the attribute on throughout unless it is already on throughout, when it turns it off.
+                var toggles = f.Has(attr) ? (all ? 0 : 1) : (all ? 1 : any ? 2 : 0);
+                for (var t = 0; t < toggles; t++)
+                {
+                    (s, e) = Selection;
+                    var r = Formatting.ToggleAttribute(document, s, e, attr);
+                    Select(r.Start, r.End);
+                }
+            }
+        }
+        finally { document.EndGroup(); }
+    }
+
     /// <summary>Undoes the last step.</summary>
     public void Undo()
     {

@@ -165,6 +165,8 @@ public sealed partial class MainForm
                 Item("Su&bscript", () => view.ToggleAttribute(Attr.Subscript)),
                 Item("S&mall Caps", () => view.ToggleAttribute(Attr.SmallCaps)),
                 Item("&Redline", () => view.ToggleAttribute(Attr.Redline))),
+            Item("&QuickFormat: Copy Format", view.CopyFormat),
+            Item("QuickFormat: &Apply Format", view.ApplyFormat),
             SubMenu("&Justification", [.. justifyItems]),
             SubMenu("Line &Spacing",
                 Item("&Single", () => SetSpacing(1)),
