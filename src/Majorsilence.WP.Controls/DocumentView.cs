@@ -16,6 +16,8 @@ public enum ViewMode
     Page,
     /// <summary>Text only, filling the width, without page edges (WordPerfect's Draft view).</summary>
     Draft,
+    /// <summary>Pages side by side in pairs, as they will print (WordPerfect's Two Pages view).</summary>
+    TwoPages,
 }
 
 /// <summary>
@@ -157,9 +159,18 @@ public class DocumentView : Control
 
     private int ViewWidth => Math.Max(10, ClientSize.Width - (vscroll.Visible ? vscroll.Width : 0));
 
-    private double PageLeft(int _) => Mode == ViewMode.Draft ? 12 : Math.Max(12, (ViewWidth - PageWidthPx) / 2);
+    private double PageLeft(int page)
+    {
+        if (Mode == ViewMode.Draft) return 12;
+        if (Mode != ViewMode.TwoPages) return Math.Max(12, (ViewWidth - PageWidthPx) / 2);
+        var start = Math.Max(12, (ViewWidth - (2 * PageWidthPx + Gap)) / 2);
+        return start + (page % 2) * (PageWidthPx + Gap);
+    }
 
-    private double PageTop(int page) => Gap + page * ((Mode == ViewMode.Draft ? DraftPageHeightPx(page) : PageHeightPx) + Gap) - scrollY;
+    private double PageTop(int page)
+        => Mode == ViewMode.TwoPages
+            ? Gap + (page / 2) * (PageHeightPx + Gap) - scrollY
+            : Gap + page * ((Mode == ViewMode.Draft ? DraftPageHeightPx(page) : PageHeightPx) + Gap) - scrollY;
 
     private double DraftPageHeightPx(int page)
     {
@@ -175,6 +186,7 @@ public class DocumentView : Control
     {
         var pages = layout.Pages;
         var total = Gap;
+        if (Mode == ViewMode.TwoPages) return total + (pages.Count + 1) / 2 * ((int)PageHeightPx + Gap);
         for (var i = 0; i < pages.Count; i++) total += (int)(Mode == ViewMode.Draft ? DraftPageHeightPx(i) : PageHeightPx) + Gap;
         return total;
     }
@@ -288,9 +300,9 @@ public class DocumentView : Control
             if (top + height < 0) continue;
             var left = PageLeft(pi);
             var width = Mode == ViewMode.Draft ? Math.Max(0, ViewWidth - 24) : PageWidthPx;
-            if (Mode == ViewMode.Page) g.FillRectangle(shadow, (float)left + 4, (float)top + 4, (float)width, (float)height);
+            if (Mode != ViewMode.Draft) g.FillRectangle(shadow, (float)left + 4, (float)top + 4, (float)width, (float)height);
             g.FillRectangle(white, (float)left, (float)top, (float)width, (float)height);
-            if (Mode == ViewMode.Page)
+            if (Mode != ViewMode.Draft)
             {
                 g.DrawRectangle(edge, (float)left, (float)top, (float)width, (float)height);
                 // Faint corner marks show the text area.
@@ -298,7 +310,7 @@ public class DocumentView : Control
                     left + width - document.Page.Right * 72 * PxPerPoint, top + height - document.Page.Bottom * 72 * PxPerPoint);
             }
 
-            if (Mode == ViewMode.Page) PaintHeaderFooters(g, left, top, pi + 1);
+            if (Mode != ViewMode.Draft) PaintHeaderFooters(g, left, top, pi + 1);
             var tl = TextLeft(pi);
             var tt = TextTop(pi);
             foreach (var line in pages[pi].Lines)
@@ -718,6 +730,7 @@ public class DocumentView : Control
             if (py < PageTop(i) + h + Gap / 2.0) { page = i; break; }
         }
 
+        if (Mode == ViewMode.TwoPages && page + 1 < pages.Count && px >= PageLeft(page + 1) - Gap / 2.0) page++;
         return (page, (px - TextLeft(page)) / PxPerPoint, (py - TextTop(page)) / PxPerPoint);
     }
 

@@ -173,4 +173,24 @@ public class DocumentViewTests
         HeadlessRenderer.TextInput(form, "XY");
         Assert.Equal("aXYd", view.Document.GetText());
     }
+
+    [Fact]
+    public void Two_pages_view_puts_pages_side_by_side_and_clicks_land_on_the_right_page()
+    {
+        var (form, view) = Open("first page");
+        view.Document.Insert(view.Document.Count, Element.HPg);
+        view.Document.InsertText(view.Document.Count, "second page");
+        view.Zoom = 0.4;
+        view.Mode = ViewMode.TwoPages;
+        var secondStart = view.Document.GetText().IndexOf("second", StringComparison.Ordinal);
+        view.CaretIndex = 0;
+        var (x1, y1, _) = view.CaretPoint();
+        view.CaretIndex = secondStart + 3;
+        var (x2, y2, _) = view.CaretPoint();
+        Assert.True(x2 > x1 + 100, $"second page should be to the right ({x1} vs {x2})");
+        Assert.Equal(y1, y2, 1);   // same row
+        view.CaretIndex = 0;
+        HeadlessRenderer.Click(form, (int)x2 + 4, (int)y2 + 4);
+        Assert.InRange(view.CaretIndex, secondStart, secondStart + "second page".Length);
+    }
 }

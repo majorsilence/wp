@@ -94,6 +94,21 @@ public class MainFormTests
     }
 
     [Fact]
+    public void Page_numbering_adds_and_removes_the_number()
+    {
+        HeadlessRenderer.Use();
+        var page = new PageSetup();
+        var dialog = new PageNumberDialog();
+        dialog.Apply(page);
+        Assert.Equal(HeaderFooter.PageNumber.ToString(), page.Footer!.Text);
+        page.Footer = new HeaderFooter("Confidential", Justification.Left);
+        dialog.Apply(page);
+        Assert.Equal("Confidential\n" + HeaderFooter.PageNumber, page.Footer!.Text);
+        dialog.Apply(page);   // applying again must not add a second number
+        Assert.Equal("Confidential\n" + HeaderFooter.PageNumber, page.Footer!.Text);
+    }
+
+    [Fact]
     public void Header_and_footer_are_drawn_on_the_page_and_in_the_pdf()
     {
         var form = Open();

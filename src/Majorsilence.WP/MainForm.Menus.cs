@@ -12,6 +12,7 @@ public sealed partial class MainForm
     private ToolStripMenuItem? rulerItem;
     private ToolStripMenuItem? draftItem;
     private ToolStripMenuItem? pageItem;
+    private ToolStripMenuItem? twoPagesItem;
     private readonly List<ToolStripMenuItem> justifyItems = [];
     private ToolStripMenuItem? boldItem;
     private ToolStripMenuItem? italicItem;
@@ -89,6 +90,7 @@ public sealed partial class MainForm
 
         draftItem = Item("&Draft", () => SetViewMode(ViewMode.Draft), Keys.Control | Keys.F5);
         pageItem = Item("&Page", () => SetViewMode(ViewMode.Page), Keys.Alt | Keys.F5);
+        twoPagesItem = Item("&Two Pages", () => SetViewMode(ViewMode.TwoPages));
         revealItem = Item("Reveal &Codes", () => SetRevealCodes(!revealVisible), Keys.Alt | Keys.F3);
         rulerItem = Item("&Ruler", () => ruler.Visible = !ruler.Visible, Keys.Alt | Keys.Shift | Keys.F3);
         foreach (var (text, pos) in new[] { ("&Bottom", RevealCodesPosition.Bottom), ("&Left", RevealCodesPosition.Left), ("&Right", RevealCodesPosition.Right) })
@@ -100,7 +102,7 @@ public sealed partial class MainForm
         menu.Items.Add(SubMenu("&View",
             draftItem,
             pageItem,
-            Item("&Two Page", null),
+            twoPagesItem,
             Sep(),
             SubMenu("&Zoom",
                 Item("&50%", () => view.Zoom = 0.5),
@@ -127,7 +129,7 @@ public sealed partial class MainForm
             Item("Header &A...", () => EditHeaderFooter(true)),
             Item("&Footer A...", () => EditHeaderFooter(false)),
             Item("&Footnote / Endnote...", null),
-            Item("Page &Number...", null),
+            Item("Page &Number...", InsertPageNumber),
             Item("&Table...", null, shortcutText: "F12"),
             Item("&Image / Text Box...", null),
             Item("&Line / Shape...", null)));
@@ -284,6 +286,14 @@ public sealed partial class MainForm
             Formatting.SetFontSize(doc, s, e, f.SizeInPoints);
         }
         finally { doc.EndGroup(); }
+    }
+
+    private void InsertPageNumber()
+    {
+        using var dialog = new PageNumberDialog();
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        dialog.Apply(view.Document.Page);
+        view.ApplyHeaderFooter();
     }
 
     private void EditHeaderFooter(bool header)

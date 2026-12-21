@@ -17,12 +17,13 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Window | Menu bar, toolbar, property bar, application bar | 3 | partial | Unbuilt menu items are disabled. Toolbar buttons are text, not icons (no artwork copied) |
 | Window | Ruler with draggable margins | 3 | partial | Margins only; tab stops are not draggable |
 | Window | Guidelines, shadow cursor | 6 | todo | |
-| Views | Draft, Page, zoom | 2 | done | Two Pages: todo |
+| Views | Draft, Page, Two Pages, zoom | 2 | done | |
 | Codes | Reveal Codes, docked bottom/left/right, drag out to delete | 3 | done | Alt+F3; double-click raises an event, no code dialogs yet |
 | Editing | Undo/redo, clipboard (text), Typeover | 2 | done | RTF/HTML clipboard needs a Forms change |
 | Editing | Find and replace text | 4 | done | Finding and replacing codes: todo |
 | Format | Attributes, font, size, justification, line spacing, margins, tabs, indent | 2 | done | |
-| Format | Styles, QuickFormat, columns, page numbering | 5 | todo | |
+| Format | Page numbering | 5 | done | Insert > Page Number puts `#` in the header or footer, left, centre or right |
+| Format | Styles, QuickFormat, columns | 5 | todo | |
 | Insert | Header A and Footer A | 5 | partial | Insert menu dialog (text, alignment, page number). Plain text, every page, drawn centred in the top or bottom margin (WordPerfect instead shrinks the text area), on screen, in print and PDF. Read from WP5 and WP6 files (page-number codes found by inspection) and DOCX/ODT; written to DOCX/ODT. Not written to `.wpd` (the app warns before a save would lose one). Header/Footer B, odd/even pages and formatting inside them are not supported |
 | Insert | Footnotes/endnotes, tables | 5 | todo | Preserved on a read-save, not shown |
 | Insert | Pictures, text boxes, lines | 6 | todo | WPG needs a libwpg port |
