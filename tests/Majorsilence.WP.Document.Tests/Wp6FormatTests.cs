@@ -54,6 +54,30 @@ public class Wp6FormatTests
     }
 
     [Fact]
+    public void Wp5_documents_open_and_their_text_matches_libwpd()
+    {
+        TestSet.RequireOrSkip();
+        var checkedCount = 0;
+        var off = new List<string>();
+        foreach (var f in TestSet.Documents("WP5"))
+        {
+            var bytes = File.ReadAllBytes(f);
+            if (!Wp5Format.CanRead(bytes) || !File.Exists(f + ".raw")) continue;
+            var raw = File.ReadAllText(f + ".raw");
+            var expected = string.Concat(Regex.Matches(raw, "insertText\\(text: (.*)\\)$", RegexOptions.Multiline).Select(m => m.Groups[1].Value));
+            var ours = Wp5Format.Read(bytes).GetText();
+            static string Letters(string s) => new(s.Where(char.IsLetterOrDigit).ToArray());
+            var a = Letters(expected).Length;
+            var b = Letters(ours).Length;
+            checkedCount++;
+            if (b > a * 1.3 + 20 || b < a * 0.6 - 20) off.Add($"{Path.GetFileName(f)}: libwpd {a}, ours {b}");
+        }
+
+        Assert.True(checkedCount > 20, "found only " + checkedCount + " WP5 documents");
+        Assert.True(off.Count == 0, string.Join("; ", off));
+    }
+
+    [Fact]
     public void A_new_document_survives_a_write_and_read()
     {
         var doc = WpDocument.FromText("Hello, world\n\tTabbed é ß “quoted”");

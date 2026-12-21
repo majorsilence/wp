@@ -10,16 +10,17 @@ namespace Majorsilence.WP.Tests;
 public class RealDocumentTests
 {
     [Fact]
-    public void Every_readable_wp6_document_opens_lays_out_and_renders()
+    public void Every_readable_wp5_and_wp6_document_opens_lays_out_and_renders()
     {
         TestSet.RequireOrSkip();
         HeadlessRenderer.Use();
         var shots = Environment.GetEnvironmentVariable("WP_SHOT_DIR");
         var opened = 0;
         var slow = new List<string>();
-        foreach (var path in TestSet.Documents("WP6"))
+        foreach (var path in TestSet.Documents("WP6").Concat(TestSet.Documents("WP5")))
         {
-            if (!Wp6Format.CanRead(File.ReadAllBytes(path))) continue;
+            var head = File.ReadAllBytes(path);
+            if (!Wp6Format.CanRead(head) && !Wp5Format.CanRead(head)) continue;
             var form = new MainForm { Width = 1100, Height = 780 };
             form.Show();
             var sw = Stopwatch.StartNew();
@@ -37,7 +38,7 @@ public class RealDocumentTests
             opened++;
         }
 
-        Assert.True(opened > 30, "only " + opened + " documents were opened");
+        Assert.True(opened > 50, "only " + opened + " documents were opened");
         Assert.True(slow.Count == 0, string.Join("; ", slow));
     }
 }

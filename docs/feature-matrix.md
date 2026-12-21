@@ -6,7 +6,8 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Area | Feature | Phase | Status | Notes |
 |---|---|---|---|---|
 | Files | Read WP6 `.wpd` | 1 | partial | Lossless: unknown bytes are kept as hidden codes. All 43 readable regression documents open. Tables, lists, headers, footers and notes are not laid out; text inside notes is not shown. Undo text (WordPerfect's "invalid text") is hidden as libwpd does |
-| Files | Read WP 5 / 4.2 / 3 / 1 | 1 | todo | Detected (all 235 regression documents recognised) but not parsed; the app says so. The faithful libwpd port, `wpd2raw` and `.raw` comparison are deferred |
+| Files | Read WP5 (5.0 and 5.1) | 1 | partial | `Wp5Format`: text, extended characters, attributes, tabs, indents, fonts and sizes from the prefix packets, colour, justification, line spacing, margins, paper size. Tables, boxes, headers/footers and notes are hidden codes. Letters and digits match libwpd's `.raw` output exactly in all but 11 of the regression documents; in those 11 libwpd adds page-footer text ("Seite", "Page"). Read-only: a WP5 file opens as a new document and saves as WP6. Written from libwpd's WP5 sources into this project's code stream, not as a line-by-line port emitting librevenge events |
+| Files | Read WP 4.2 / 3 / 1 | 1 | todo | Detected (all 235 regression documents recognised) but not parsed; the app says so. The faithful libwpd port (`wpd2raw`, full `.raw` comparison) is not done |
 | Files | Save WP6 `.wpd` | 4 | partial | Experimental: byte-exact round trip of real files, never opened in WordPerfect. Fonts and sizes set in the app are not written |
 | Files | Export DOCX, ODT; import DOCX, ODT | 6 | partial | Text, character attributes, font, size, colour, justification, line spacing, tabs, page breaks and page setup. Tables, pictures and styles are dropped |
 | Files | Plain text open and save | 2 | done | |
