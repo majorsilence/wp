@@ -407,6 +407,7 @@ public class OfficeFormatTests
         d.Load(items);
         d.Page.Header = new HeaderFooter("Sample header");
         d.Page.Footer = new HeaderFooter("Page " + HeaderFooter.PageNumber);
+        d.Page.HeaderB = new HeaderFooter("Even page header");
         File.WriteAllBytes(Path.Combine(dir, "sample.docx"), DocxFormat.Write(d));
         File.WriteAllBytes(Path.Combine(dir, "sample.odt"), OdtFormat.Write(d));
         var styled = new List<Element> { new(CodeKind.Font, 0, "Courier New"), new(CodeKind.FontSize, 2000) };
@@ -451,6 +452,10 @@ public class OfficeFormatTests
         var cols = WpDocument.FromText(string.Join(" ", Enumerable.Repeat("Newspaper column text flows from one column to the next.", 40)));
         cols.Page.Columns = 2;
         File.WriteAllBytes(Path.Combine(dir, "cols.wpd"), Wp6Format.Write(cols));
+        var longDoc = WpDocument.FromText(string.Join("\n", Enumerable.Range(1, 130).Select(n => "Line " + n)));
+        longDoc.Page.Header = new HeaderFooter("Odd header");
+        longDoc.Page.HeaderB = new HeaderFooter("Even header");
+        File.WriteAllBytes(Path.Combine(dir, "oddeven.docx"), DocxFormat.Write(longDoc));
         var plain = WpDocument.FromText("Plain document\nSecond line");
         File.WriteAllBytes(Path.Combine(dir, "plain.wpd"), Wp6Format.Write(plain));
         d.Page.Columns = 2;
@@ -582,6 +587,21 @@ public class OfficeFormatTests
         Assert.Equal(180, page.NextTabStop(72));
         Assert.Equal(180 + 36, page.NextTabStop(181));         // past the last one, every half inch from it
         Assert.Equal(180 + 72, page.NextTabStop(180 + 37));
+    }
+
+    [Fact]
+    public void Header_and_footer_B_round_trip_through_docx()
+    {
+        var d = WpDocument.FromText("body");
+        d.Page.Header = new HeaderFooter("Odd header");
+        d.Page.HeaderB = new HeaderFooter("Even header", Justification.Right);
+        d.Page.FooterB = new HeaderFooter("Even footer " + HeaderFooter.PageNumber);
+        var back = DocxFormat.Read(DocxFormat.Write(d));
+        Assert.Equal("Odd header", back.Page.Header!.Text);
+        Assert.Equal("Even header", back.Page.HeaderB!.Text);
+        Assert.Equal(Justification.Right, back.Page.HeaderB.Alignment);
+        Assert.Equal("Even footer " + HeaderFooter.PageNumber, back.Page.FooterB!.Text);
+        Assert.Null(back.Page.Footer);
     }
 
     [Fact]
