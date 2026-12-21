@@ -122,12 +122,10 @@ internal static class FileOperations
     }
 
     /// <summary>
-    /// Returns whether saving as WordPerfect 6 would lose the header or footer: the writer does not write them, so they survive
-    /// only when the document was read from a WordPerfect 6 file and they were not changed.
+    /// Returns whether saving as WordPerfect 6 would lose the headers and footers: the writer adds them as prefix packets, which
+    /// it cannot do when the file's index is spread over several blocks.
     /// </summary>
-    public static bool WouldLoseHeaderFooter(WpDocument doc)
-        => (doc.Page.Header is not null || doc.Page.Footer is not null || doc.Page.HeaderB is not null || doc.Page.FooterB is not null || doc.Page.HeaderFooterEdited)
-           && (doc.Preserved is null || doc.Page.HeaderFooterEdited);
+    public static bool WouldLoseHeaderFooter(WpDocument doc) => Wp6Format.WouldLoseHeaders(doc);
 
     /// <summary>Returns whether the document holds footnotes, tables or columns, which the WordPerfect 6 writer and the DOCX/ODT exporters do not write yet.</summary>
     public static bool HasFootnotes(WpDocument doc)

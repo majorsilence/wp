@@ -172,8 +172,13 @@ public static class Wp6Format
         var trimmed = text.ToString().Trim('\n', ' ');
         if (trimmed.Length == 0) return;
         var hf = new HeaderFooter(trimmed, alignment is Justification.Left or Justification.Center or Justification.Right ? alignment : Justification.Left);
-        if (sub == 0) doc.Page.Header ??= hf;
-        else doc.Page.Footer ??= hf;
+        switch (sub)
+        {
+            case 0: doc.Page.Header ??= hf; break;
+            case 1: doc.Page.HeaderB ??= hf; break;
+            case 2: doc.Page.Footer ??= hf; break;
+            default: doc.Page.FooterB ??= hf; break;
+        }
     }
 
     // ---- reading the body ------------------------------------------------------------------------------------------
@@ -363,10 +368,10 @@ public static class Wp6Format
 
         switch (id)
         {
-            case HeaderFooterGroupId when !inSubDocument && sub is 0 or 2 && prefix.Count > 0 && textPackets is { } packets
+            case HeaderFooterGroupId when !inSubDocument && sub is 0 or 1 or 2 or 3 && prefix.Count > 0 && textPackets is { } packets
                                           && packets.TryGetValue(prefix[0], out var packet) && currentData is { } whole:
                 ReadHeaderFooter(whole, packet, sub, fonts, doc);
-                return Unk(sub == 0 ? "Header A" : "Footer A");
+                return Unk(sub switch { 0 => "Header A", 1 => "Header B", 2 => "Footer A", _ => "Footer B" });
             // The page number inside a header or footer (display number reference, page number on).
             case DisplayNumberGroupId when inSubDocument && sub == 0x04:
                 return Element.Char(HeaderFooter.PageNumber);
@@ -445,26 +450,16 @@ public static class Wp6Format
 
     // ---- writing ---------------------------------------------------------------------------------------------------
 
-    /// <summary>Writes a document as WordPerfect 6.0. A document that was read from a file keeps that file's header and packets.</summary>
+    /// <summary>
+    /// Writes a document as WordPerfect 6.0. A document that was read from a file keeps that file's header and packets; fonts, sizes and
+    /// headers or footers made in the editor are added as new prefix packets after the existing ones.
+    /// </summary>
     public static byte[] Write(WpDocument doc)
     {
-        using var ms = new MemoryStream();
-        var minor61 = false;
-        if (doc.Preserved is { Length: > 30 } pre && pre[0] == 0xFF)
-        {
-            ms.Write(pre);
-            minor61 = pre[11] != 0;
-        }
-        else
-        {
-            Span<byte> header = stackalloc byte[30];
-            header.Clear();
-            header[0] = 0xFF; header[1] = (byte)'W'; header[2] = (byte)'P'; header[3] = (byte)'C';
-            BinaryPrimitives.WriteUInt32LittleEndian(header[4..], 30);   // the body starts after the index header
-            header[8] = 1; header[9] = 0x0A; header[10] = 2; header[11] = 0;
-            BinaryPrimitives.WriteUInt16LittleEndian(header[14..], 16);  // index header right after the 16-byte header
-            ms.Write(header);
-        }
+        var pre = doc.Preserved is { Length: > 30 } kept && kept[0] == 0xFF ? kept : FreshHeader();
+        var minor61 = pre[11] != 0;
+        var plan = new PacketPlan(pre);
+        using var body = new MemoryStream();
 
         var skipMargins = doc.Page.Edited;
         if (skipMargins)
@@ -475,30 +470,215 @@ public static class Wp6Format
             form.AddRange(BitConverter.GetBytes(Wpu(doc.Page.Height)));
             form.AddRange(BitConverter.GetBytes(Wpu(doc.Page.Width)));
             form.AddRange([0, 0]);   // type, portrait
-            Group(ms, PageGroupId, 0x11, 0, [], form.ToArray());
-            Group(ms, PageGroupId, 0, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Top)));
-            Group(ms, PageGroupId, 1, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Bottom)));
-            Group(ms, ColumnGroupId, 0, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Left)));
-            Group(ms, ColumnGroupId, 1, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Right)));
+            Group(body, PageGroupId, 0x11, 0, [], form.ToArray());
+            Group(body, PageGroupId, 0, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Top)));
+            Group(body, PageGroupId, 1, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Bottom)));
+            Group(body, ColumnGroupId, 0, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Left)));
+            Group(body, ColumnGroupId, 1, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Right)));
         }
 
+        var rewriteHeaders = NeedsHeaderRewrite(doc);
+        if (rewriteHeaders)
+        {
+            var a = doc.Page.HeaderB is null ? (byte)3 : (byte)1;
+            var fa = doc.Page.FooterB is null ? (byte)3 : (byte)1;
+            WriteHeaderFooter(body, plan, doc.Page.Header, 0, a);
+            WriteHeaderFooter(body, plan, doc.Page.HeaderB, 1, 2);
+            WriteHeaderFooter(body, plan, doc.Page.Footer, 2, fa);
+            WriteHeaderFooter(body, plan, doc.Page.FooterB, 3, 2);
+        }
+
+        var font = new CurrentFont(doc.InitialFontName, doc.InitialFontSize * 100, -1);
         var seenText = false;
         for (var i = 0; i < doc.Count; i++)
         {
             var e = doc[i];
             if (e.IsChar) seenText = true;
             if (skipMargins && !seenText && e.Data is RawCode { Label: "Top Mar" or "Bot Mar" or "Lft Mar" or "Rgt Mar" or "Paper Sz/Typ" }) continue;
-            WriteElement(ms, e);
+            if (rewriteHeaders && e.Data is RawCode { Label: "Header A" or "Header B" or "Footer A" or "Footer B" }) continue;
+            WriteElement(body, e, plan, font);
         }
 
-        var bytes = ms.ToArray();
+        var bytes = plan.Assemble(body.ToArray());
         if (minor61 && bytes.Length > 24) BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(20), (uint)bytes.Length);
         return bytes;
     }
 
-    private static void WriteElement(MemoryStream o, in Element e)
+    private static bool NeedsHeaderRewrite(WpDocument doc)
+        => doc.Page.HeaderFooterEdited
+           || (doc.Preserved is null && (doc.Page.Header is not null || doc.Page.Footer is not null || doc.Page.HeaderB is not null || doc.Page.FooterB is not null));
+
+    /// <summary>Gets whether <see cref="Write"/> would lose this document's headers and footers: it has them to write but the file's index cannot take new packets.</summary>
+    public static bool WouldLoseHeaders(WpDocument doc)
+        => NeedsHeaderRewrite(doc) && doc.Preserved is { Length: > 30 } kept && kept[0] == 0xFF && !new PacketPlan(kept).CanAdd;
+
+    private static byte[] FreshHeader()
     {
-        if (e.Original is { } raw) { o.Write(raw); return; }
+        var header = new byte[30];
+        header[0] = 0xFF; header[1] = (byte)'W'; header[2] = (byte)'P'; header[3] = (byte)'C';
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(4), 30);   // the body starts after the index header
+        header[8] = 1; header[9] = 0x0A; header[10] = 2; header[11] = 0;
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(14), 16);  // index header right after the 16-byte header
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(18), 1);   // the number of prefix indices, counting from 1
+        return header;
+    }
+
+    /// <summary>The font and size in force while writing, with the prefix packet of the font (-1 until one is needed).</summary>
+    private sealed class CurrentFont(string name, double size, int pid)
+    {
+        public string Name { get; set; } = name;
+        public double Size { get; set; } = size;
+        public int Pid { get; set; } = pid;
+    }
+
+    /// <summary>The prefix packets to add to a file, and the work of putting them in its index.</summary>
+    private sealed class PacketPlan
+    {
+        private readonly byte[] pre;
+        private readonly int indexHeader;
+        private readonly int count;
+        private readonly Dictionary<string, int> fontIds = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<(byte Type, byte[] Data)> added = [];
+
+        public PacketPlan(byte[] pre)
+        {
+            this.pre = pre;
+            indexHeader = BinaryPrimitives.ReadUInt16LittleEndian(pre.AsSpan(14));
+            if (indexHeader < 16 || indexHeader + 14 > pre.Length) { count = -1; return; }
+            count = Math.Max(1, (int)BinaryPrimitives.ReadUInt16LittleEndian(pre.AsSpan(indexHeader + 2)));
+            foreach (var (id, name) in ReadFontNames(pre)) fontIds.TryAdd(name, id);
+        }
+
+        /// <summary>Gets whether new packets can be put in this file's index.</summary>
+        public bool CanAdd => count > 0 && IndexIsSingleBlock();
+
+        private bool IndexIsSingleBlock()
+        {
+            for (var k = 4; k < 14; k++) if (pre[indexHeader + k] != 0) return false;
+            return true;
+        }
+
+        /// <summary>Returns the prefix id of the font packet for a name, adding the packet when the file has none; -1 when packets cannot be added.</summary>
+        public int FontId(string name)
+        {
+            if (fontIds.TryGetValue(name, out var id)) return id;
+            if (!CanAdd) return -1;
+            id = Add(0x55, FontDescriptor(name));
+            fontIds[name] = id;
+            return id;
+        }
+
+        /// <summary>Adds a general text packet and returns its id, or -1 when packets cannot be added.</summary>
+        public int AddText(byte[] block)
+        {
+            if (!CanAdd) return -1;
+            var data = new byte[10 + block.Length];
+            data[0] = 1;                                         // one text block
+            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(6), (uint)block.Length);
+            block.CopyTo(data, 10);
+            return Add(GeneralTextPacketType, data);
+        }
+
+        private int Add(byte type, byte[] data)
+        {
+            added.Add((type, data));
+            return count + added.Count - 1;
+        }
+
+        /// <summary>Returns the file: the preserved header and packets (shifted to make room in the index), the new packets and the body.</summary>
+        public byte[] Assemble(byte[] body)
+        {
+            if (added.Count == 0) return [.. pre, .. body];
+            var n = count - 1;
+            var entriesEnd = indexHeader + 14 + n * 14;
+            var shift = added.Count * 14;
+            var head = new List<byte>(pre.AsSpan(0, entriesEnd).ToArray());
+            for (var i = 0; i < n; i++)
+            {
+                var at = indexHeader + 14 + i * 14 + 10;
+                var offset = BinaryPrimitives.ReadUInt32LittleEndian(pre.AsSpan(at));
+                if (offset >= entriesEnd) BinaryPrimitives.WriteUInt32LittleEndian(CollectionsMarshalSpan(head, at), offset + (uint)shift);
+            }
+
+            var tail = pre.AsSpan(entriesEnd).ToArray();
+            var packetStart = entriesEnd + shift + tail.Length;
+            var packets = new List<byte>();
+            foreach (var (type, data) in added)
+            {
+                var e = new byte[14];
+                e[1] = type;
+                BinaryPrimitives.WriteUInt16LittleEndian(e.AsSpan(2), 1);                 // use count
+                BinaryPrimitives.WriteUInt32LittleEndian(e.AsSpan(6), (uint)data.Length);
+                BinaryPrimitives.WriteUInt32LittleEndian(e.AsSpan(10), (uint)(packetStart + packets.Count));
+                head.AddRange(e);
+                packets.AddRange(data);
+            }
+
+            head.AddRange(tail);
+            head.AddRange(packets);
+            var all = head.ToArray();
+            BinaryPrimitives.WriteUInt16LittleEndian(all.AsSpan(indexHeader + 2), (ushort)(count + added.Count));
+            BinaryPrimitives.WriteUInt32LittleEndian(all.AsSpan(4), (uint)all.Length);   // the body starts after the packets
+            return [.. all, .. body];
+        }
+
+        private static Span<byte> CollectionsMarshalSpan(List<byte> list, int at) => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list)[at..];
+    }
+
+    private static byte[] FontDescriptor(string name)
+    {
+        var chars = new List<byte>();
+        foreach (var rune in name.EnumerateRunes())
+        {
+            if (rune.Value is > 0x20 and <= 0x7E or 0x20) chars.AddRange([(byte)rune.Value, 0]);
+            else if (Wp6Charsets.FromUnicode(rune.Value) is { } ext) chars.AddRange([ext.Character, ext.Set]);
+        }
+
+        chars.AddRange([0, 0]);
+        var d = new byte[24 + chars.Count];
+        BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(22), (ushort)chars.Count);
+        chars.CopyTo(d, 24);
+        return d;
+    }
+
+    private static void WriteHeaderFooter(MemoryStream body, PacketPlan plan, HeaderFooter? hf, byte sub, byte occurrence)
+    {
+        if (hf is null) return;
+        using var text = new MemoryStream();
+        if (hf.Alignment != Justification.Left) Group(text, ParagraphGroupId, 0x05, 0, [], [(byte)hf.Alignment]);
+        foreach (var rune in hf.Text.EnumerateRunes())
+        {
+            if (rune.Value == '\n') text.WriteByte(0xCC);
+            else if (rune.Value == HeaderFooter.PageNumber)
+            {
+                Group(text, DisplayNumberGroupId, 0x04, 0, [], [0]);
+                Group(text, DisplayNumberGroupId, 0x05, 0, [], []);
+            }
+            else WriteChar(text, rune.Value);
+        }
+
+        text.WriteByte(0xCC);
+        var pid = plan.AddText(text.ToArray());
+        if (pid < 0) return;
+        Group(body, HeaderFooterGroupId, sub, 0x80, [(ushort)pid], [occurrence], [0, 0, 0, 0, 0, 0xFF, 0xFF]);
+    }
+
+    private static void WriteElement(MemoryStream o, in Element e, PacketPlan plan, CurrentFont font)
+    {
+        if (e.Original is { } raw)
+        {
+            o.Write(raw);
+            if (e.Kind == CodeKind.Font)
+            {
+                // Track the font so that later size codes made in the editor name its packet.
+                font.Name = (e.Data as RawCode)?.Label ?? font.Name;
+                font.Pid = raw.Length >= 8 && (raw[4] & 0x80) != 0 ? raw[6] | (raw[7] << 8) : -1;
+                if (e.Value > 0) font.Size = e.Value;
+            }
+            else if (e.Kind == CodeKind.FontSize) font.Size = e.Value;
+            return;
+        }
+
         switch (e.Kind)
         {
             case CodeKind.Char: WriteChar(o, e.Value); break;
@@ -520,7 +700,30 @@ public static class Wp6Format
                 break;
             }
             case CodeKind.Color: Group(o, CharacterGroupId, 0x18, 0, [], [(byte)(e.Value >> 16), (byte)(e.Value >> 8), (byte)e.Value]); break;
-            // Font and Font Size need prefix packets this writer does not produce yet: codes made in the editor are not saved.
+            case CodeKind.Font when e.Data is string name:
+            {
+                var pid = plan.FontId(name);
+                if (pid < 0) break;
+                font.Name = name;
+                font.Pid = pid;
+                if (e.Value > 0) font.Size = e.Value;
+                // Old matched point size, hash, matched font index and matched point size, in 1/50 point.
+                var units = (ushort)Math.Clamp(Math.Round(font.Size / 2), 1, ushort.MaxValue);
+                var content = new byte[8];
+                BinaryPrimitives.WriteUInt16LittleEndian(content, units);
+                BinaryPrimitives.WriteUInt16LittleEndian(content.AsSpan(4), (ushort)pid);
+                BinaryPrimitives.WriteUInt16LittleEndian(content.AsSpan(6), units);
+                Group(o, CharacterGroupId, 0x1A, 0x80, [(ushort)pid], content);
+                break;
+            }
+            case CodeKind.FontSize:
+            {
+                font.Size = e.Value;
+                if (font.Pid < 0) font.Pid = plan.FontId(font.Name);
+                if (font.Pid < 0) break;
+                Group(o, CharacterGroupId, 0x1B, 0x80, [(ushort)font.Pid], BitConverter.GetBytes((ushort)Math.Clamp(Math.Round(e.Value / 2.0), 1, ushort.MaxValue)));
+                break;
+            }
         }
     }
 
@@ -533,7 +736,7 @@ public static class Wp6Format
         else o.WriteByte((byte)'?');
     }
 
-    private static void Group(MemoryStream o, byte id, byte sub, byte flags, ushort[] prefixIds, byte[] nonDeletable)
+    private static void Group(MemoryStream o, byte id, byte sub, byte flags, ushort[] prefixIds, byte[] nonDeletable, byte[]? deletable = null)
     {
         var body = new List<byte> { sub, 0, 0, flags };
         if ((flags & 0x80) != 0)
@@ -545,6 +748,7 @@ public static class Wp6Format
         body.Add((byte)nonDeletable.Length);
         body.Add((byte)(nonDeletable.Length >> 8));
         body.AddRange(nonDeletable);
+        if (deletable is not null) body.AddRange(deletable);
         var size = body.Count + 4;   // the ID in front, and the trailing size and ID
         body[1] = (byte)size;
         body[2] = (byte)(size >> 8);

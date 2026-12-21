@@ -84,13 +84,14 @@ public class MainFormTests
     }
 
     [Fact]
-    public void Saving_as_wp6_warns_only_when_a_header_would_be_lost()
+    public void Saving_as_wp6_keeps_headers_so_there_is_no_warning()
     {
         var doc = new WpDocument();
         Assert.False(FileOperations.WouldLoseHeaderFooter(doc));
         doc.Page.Header = new HeaderFooter("Title");
-        Assert.True(FileOperations.WouldLoseHeaderFooter(doc));
+        Assert.False(FileOperations.WouldLoseHeaderFooter(doc));
         var fromWp6 = Wp6Format.Read(Wp6Format.Write(doc));
+        Assert.Equal("Title", fromWp6.Page.Header!.Text);
         Assert.False(FileOperations.WouldLoseHeaderFooter(new WpDocument { Preserved = fromWp6.Preserved }));
     }
 

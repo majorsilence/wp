@@ -24,8 +24,8 @@ first instead, so the port's remaining parts are deferred.
 documents, but nothing has opened a written file in WordPerfect. A plain two-line file written by the app does open in
 LibreOffice 26.8 (which imports WordPerfect through libwpd), but that is only a sanity check, not proof for formatted files.
 DOCX and ODT output (text, bold, header, footer, footnote, endnote, outline numbers, a table) was opened and rendered
-correctly by the same LibreOffice (set `WP_EXPORT_DIR` and run the `Writes_sample_files...` test to produce the samples). Fonts and sizes chosen in the app are not
-written to `.wpd` yet. The first save over an existing file keeps a `.bak` copy.
+correctly by the same LibreOffice (set `WP_EXPORT_DIR` and run the `Writes_sample_files...` test to produce the samples). Fonts, sizes, headers and footers chosen in the app are
+written to `.wpd` (LibreOffice reads them back, including in a real file edited this way); footnotes, tables, columns, pictures and styles are not. The first save over an existing file keeps a `.bak` copy.
 
 ## Build
 

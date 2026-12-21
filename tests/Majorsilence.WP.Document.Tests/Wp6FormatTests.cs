@@ -6,7 +6,7 @@ namespace Majorsilence.WP.Document.Tests;
 
 public class Wp6FormatTests
 {
-    private static IEnumerable<string> Readable()
+    internal static IEnumerable<string> Readable()
         => TestSet.Documents("WP6").Where(f => Wp6Format.CanRead(File.ReadAllBytes(f)));
 
     [Fact]
@@ -15,7 +15,7 @@ public class Wp6FormatTests
         TestSet.RequireOrSkip();
         var count = 0;
         var bad = new List<string>();
-        foreach (var f in Readable())
+        foreach (var f in Wp6FormatTests.Readable())
         {
             var bytes = File.ReadAllBytes(f);
             var doc = Wp6Format.Read(bytes);
@@ -407,10 +407,79 @@ public class OfficeFormatTests
         d.Page.Footer = new HeaderFooter("Page " + HeaderFooter.PageNumber);
         File.WriteAllBytes(Path.Combine(dir, "sample.docx"), DocxFormat.Write(d));
         File.WriteAllBytes(Path.Combine(dir, "sample.odt"), OdtFormat.Write(d));
+        var styled = new List<Element> { new(CodeKind.Font, 0, "Courier New"), new(CodeKind.FontSize, 2000) };
+        styled.AddRange(WpDocument.ToElements("Large Courier text\n"));
+        styled.Add(new Element(CodeKind.Font, 0, "Arial"));
+        styled.Add(new Element(CodeKind.FontSize, 900));
+        styled.AddRange(WpDocument.ToElements("Small Arial text"));
+        var fonts = new WpDocument();
+        fonts.Load(styled);
+        fonts.Page.Header = new HeaderFooter("Fresh header", Justification.Right);
+        fonts.Page.Footer = new HeaderFooter("Footer page " + HeaderFooter.PageNumber);
+        fonts.Page.HeaderFooterEdited = true;
+        File.WriteAllBytes(Path.Combine(dir, "fonts.wpd"), Wp6Format.Write(fonts));
+        if (TestSet.Root is not null)
+        {
+            var real = Wp6Format.Read(File.ReadAllBytes(Path.Combine(TestSet.Root, "WP6", "header_footer.wpd")));
+            var more = Enumerable.Range(0, real.Count).Select(i => real[i]).Prepend(new Element(CodeKind.Font, 0, "Courier New")).ToList();
+            var edited = new WpDocument { Preserved = real.Preserved };
+            edited.Load(more);
+            edited.Page.Header = new HeaderFooter("Replaced header");
+            edited.Page.Footer = real.Page.Footer;
+            edited.Page.HeaderFooterEdited = true;
+            File.WriteAllBytes(Path.Combine(dir, "edited.wpd"), Wp6Format.Write(edited));
+        }
+
         var plain = WpDocument.FromText("Plain document\nSecond line");
         File.WriteAllBytes(Path.Combine(dir, "plain.wpd"), Wp6Format.Write(plain));
         d.Page.Columns = 2;
         File.WriteAllBytes(Path.Combine(dir, "columns.docx"), DocxFormat.Write(d));
+    }
+
+    [Fact]
+    public void Fonts_sizes_and_headers_made_in_the_editor_are_written_to_wpd_and_read_back()
+    {
+        var items = new List<Element> { new(CodeKind.Font, 0, "Arial"), new(CodeKind.FontSize, 1600) };
+        items.AddRange(WpDocument.ToElements("Big Arial "));
+        items.Add(new Element(CodeKind.Font, 0, "Courier New"));
+        items.AddRange(WpDocument.ToElements("typewriter"));
+        var d = new WpDocument();
+        d.Load(items);
+        d.Page.Header = new HeaderFooter("Top line", Justification.Right);
+        d.Page.Footer = new HeaderFooter("Page " + HeaderFooter.PageNumber);
+        d.Page.FooterB = new HeaderFooter("Even footer");
+        d.Page.HeaderFooterEdited = true;
+        var back = Wp6Format.Read(Wp6Format.Write(d));
+        Assert.Equal("Big Arial typewriter", back.GetText());
+        Assert.Equal(["Arial", "Courier New"], Enumerable.Range(0, back.Count).Where(i => back[i].Kind == CodeKind.Font).Select(i => ((RawCode)back[i].Data!).Label));
+        var size = Enumerable.Range(0, back.Count).Single(i => back[i].Kind == CodeKind.FontSize);
+        Assert.Equal(1600, back[size].Value);
+        Assert.Equal(("Top line", Justification.Right), (back.Page.Header!.Text, back.Page.Header.Alignment));
+        Assert.Equal("Page " + HeaderFooter.PageNumber, back.Page.Footer!.Text);
+        Assert.Equal("Even footer", back.Page.FooterB!.Text);
+        Assert.Null(back.Page.HeaderB);
+    }
+
+    [Fact]
+    public void Adding_a_font_and_header_to_a_real_file_keeps_its_text_and_packets()
+    {
+        TestSet.RequireOrSkip();
+        foreach (var path in Wp6FormatTests.Readable())
+        {
+            var original = Wp6Format.Read(File.ReadAllBytes(path));
+            var items = new List<Element> { new(CodeKind.Font, 0, "Liberation Mono") };
+            items.AddRange(Enumerable.Range(0, original.Count).Select(i => original[i]));
+            var d = new WpDocument { Preserved = original.Preserved };
+            d.Load(items);
+            d.Page.Header = new HeaderFooter("Added header");
+            d.Page.HeaderFooterEdited = true;
+            var bytes = Wp6Format.Write(d);
+            var back = Wp6Format.Read(bytes);
+            Assert.Equal(original.GetText(), back.GetText());
+            if (back.Page.Header is null) continue;     // an index that cannot take new packets leaves the file as it was
+            Assert.Equal("Added header", back.Page.Header.Text);
+            Assert.Contains(Enumerable.Range(0, back.Count), i => back[i].Kind == CodeKind.Font && ((RawCode)back[i].Data!).Label == "Liberation Mono");
+        }
     }
 
     [Fact]
