@@ -408,6 +408,7 @@ public class OfficeFormatTests
         d.Page.Header = new HeaderFooter("Sample header");
         d.Page.Footer = new HeaderFooter("Page " + HeaderFooter.PageNumber);
         d.Page.HeaderB = new HeaderFooter("Even page header");
+        d.Page.TabStops.AddRange([1, 3]);
         File.WriteAllBytes(Path.Combine(dir, "sample.docx"), DocxFormat.Write(d));
         File.WriteAllBytes(Path.Combine(dir, "sample.odt"), OdtFormat.Write(d));
         var styled = new List<Element> { new(CodeKind.Font, 0, "Courier New"), new(CodeKind.FontSize, 2000) };
@@ -605,6 +606,16 @@ public class OfficeFormatTests
             Assert.Equal("Even footer " + HeaderFooter.PageNumber, back.Page.FooterB!.Text);
             Assert.Null(back.Page.Footer);
         }
+    }
+
+    [Fact]
+    public void Custom_tab_stops_round_trip_through_docx_and_odt()
+    {
+        var d = WpDocument.FromText("a\tb");
+        d.Page.TabStops.AddRange([1, 2.5]);
+        foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
+            Assert.Equal([1, 2.5], back.Page.TabStops.Select(t => Math.Round(t, 2)));
+        Assert.Empty(DocxFormat.Read(DocxFormat.Write(WpDocument.FromText("x"))).Page.TabStops);
     }
 
     [Fact]

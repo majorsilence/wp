@@ -23,6 +23,8 @@ public static class DocxFormat
             var pPr = new XElement(W + "pPr");
             if (p.PageBreakBefore) pPr.Add(new XElement(W + "pageBreakBefore"));
             if (p.Rule) pPr.Add(new XElement(W + "pBdr", new XElement(W + "bottom", new XAttribute(W + "val", "single"), new XAttribute(W + "sz", 6), new XAttribute(W + "space", 1), new XAttribute(W + "color", "000000"))));
+            if (doc.Page.TabStops.Count > 0)
+                pPr.Add(new XElement(W + "tabs", doc.Page.TabStops.Select(t => new XElement(W + "tab", new XAttribute(W + "val", "left"), new XAttribute(W + "pos", (int)Math.Round(t * 1440))))));
             if (Math.Abs(p.LineSpacing - 1) > 0.001)
                 pPr.Add(new XElement(W + "spacing", new XAttribute(W + "line", (int)Math.Round(p.LineSpacing * 240)), new XAttribute(W + "lineRule", "auto")));
             var jc = p.Justification switch { Justification.Center => "center", Justification.Right => "right", Justification.Full or Justification.FullAllLines => "both", _ => null };
@@ -343,6 +345,13 @@ public static class DocxFormat
             var pPr = p.Element(W + "pPr");
             if (pPr?.Element(W + "pageBreakBefore") is not null && items.Count > 0 && items[^1].Kind == CodeKind.HardReturn) { items.RemoveAt(items.Count - 1); items.Add(Element.HPg); }
             if (pPr?.Element(W + "pBdr")?.Element(W + "bottom") is not null && !p.Elements(W + "r").Any()) items.Add(new Element(CodeKind.HorizontalLine));
+            if (doc.Page.TabStops.Count == 0 && pPr?.Element(W + "tabs") is { } tabsEl)
+            {
+                foreach (var t in tabsEl.Elements(W + "tab").Where(t => t.Attribute(W + "val")?.Value is "left" or "start" or null))
+                    if (int.TryParse(t.Attribute(W + "pos")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var twips) && twips > 0) doc.Page.TabStops.Add(twips / 1440.0);
+                doc.Page.TabStops.Sort();
+            }
+
             var jc = pPr?.Element(W + "jc")?.Attribute(W + "val")?.Value;
             var just = jc switch { "center" => Justification.Center, "right" => Justification.Right, "both" => Justification.Full, _ => Justification.Left };
             if (just != state.Justification)
@@ -553,6 +562,7 @@ public static class OdtFormat
         }
 
         var paraStyles = new Dictionary<string, string>();
+        var tabStopsXml = doc.Page.TabStops.Count == 0 ? "" : "<style:tab-stops>" + string.Concat(doc.Page.TabStops.Select(t => $"<style:tab-stop style:position=\"{In(t)}\"/>")) + "</style:tab-stops>";
         string ParaStyle(ExportParagraph p)
         {
             var align = p.Justification switch { Justification.Center => "center", Justification.Right => "end", Justification.Full or Justification.FullAllLines => "justify", _ => "start" };
@@ -561,7 +571,7 @@ public static class OdtFormat
             {
                 name = "P" + (paraStyles.Count + 1);
                 paraStyles[attrs] = name;
-                styles.Add($"<style:style style:name=\"{name}\" style:family=\"paragraph\"><style:paragraph-properties{attrs}/></style:style>");
+                styles.Add($"<style:style style:name=\"{name}\" style:family=\"paragraph\"><style:paragraph-properties{attrs}>{tabStopsXml}</style:paragraph-properties></style:style>");
             }
 
             return name;
@@ -750,6 +760,16 @@ public static class OdtFormat
         XNamespace officeNs = Office, textNs = Text, styleNs = Style, foNs = Fo;
         var textStyles = new Dictionary<string, (uint Attrs, double Size, string? Font, int Color)>();
         var paraStyles = new Dictionary<string, (Justification J, double Spacing, bool Break, bool Rule)>();
+        var odtTabStops = new List<double>();
+        static bool TryInches(string? v, out double inches)
+        {
+            inches = 0;
+            if (v is null) return false;
+            var unit = v.EndsWith("in", StringComparison.Ordinal) ? 1.0 : v.EndsWith("cm", StringComparison.Ordinal) ? 1 / 2.54 : v.EndsWith("mm", StringComparison.Ordinal) ? 1 / 25.4 : 0;
+            if (unit <= 0 || !double.TryParse(v[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) return false;
+            inches = d * unit;
+            return true;
+        }
         foreach (var st in content.Descendants(styleNs + "style"))
         {
             var name = st.Attribute(styleNs + "name")?.Value;
@@ -781,11 +801,19 @@ public static class OdtFormat
                 var sp = 1.0;
                 var lh = pp.Attribute(foNs + "line-height")?.Value;
                 if (lh is not null && lh.EndsWith('%')) double.TryParse(lh[..^1], NumberStyles.Float, CultureInfo.InvariantCulture, out sp);
+                if (odtTabStops.Count == 0 && pp.Element(styleNs + "tab-stops") is { } stopsEl)
+                {
+                    foreach (var ts in stopsEl.Elements(styleNs + "tab-stop").Where(t => t.Attribute(styleNs + "type")?.Value is null or "left"))
+                        if (TryInches(ts.Attribute(styleNs + "position")?.Value, out var inches) && inches > 0) odtTabStops.Add(Math.Round(inches, 3));
+                    odtTabStops.Sort();
+                }
+
                 paraStyles[name] = (j, sp is > 0 ? sp / 100 : 1, pp.Attribute(foNs + "break-before")?.Value == "page", pp.Attribute(foNs + "border-bottom")?.Value is { } bb && !bb.StartsWith("none", StringComparison.Ordinal));
             }
         }
 
         var doc = new WpDocument();
+        doc.Page.TabStops.AddRange(odtTabStops);
         var items = new List<Element>();
         var state = new TextState();
         var textEl = content.Descendants(officeNs + "text").FirstOrDefault() ?? throw new InvalidDataException("The document has no text.");
