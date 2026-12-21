@@ -18,6 +18,7 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Window | Ruler with draggable margins | 3 | partial | Margins only; tab stops are not draggable |
 | Window | Guidelines, shadow cursor | 6 | todo | |
 | Views | Draft, Page, Two Pages, zoom | 2 | done | |
+| Views | Guidelines | 6 | partial | View > Guidelines: blue outline of the text area and a line in each column gap, not saved. WordPerfect's draggable guidelines are not built |
 | Codes | Reveal Codes, docked bottom/left/right, drag out to delete | 3 | done | Alt+F3; double-click raises an event, no code dialogs yet |
 | Editing | Undo/redo, clipboard (text), Typeover | 2 | done | RTF/HTML clipboard needs a Forms change |
 | Editing | Find and replace text | 4 | done | |

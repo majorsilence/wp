@@ -450,4 +450,16 @@ public class DocumentViewTests
         Assert.Equal("one two three", view.Document.GetText());
         Assert.DoesNotContain(Enumerable.Range(0, view.Document.Count), i => !view.Document[i].IsChar);
     }
+
+    [Fact]
+    public void Guidelines_change_what_is_drawn()
+    {
+        var (form, view) = Open("text");
+        var plain = HeadlessRenderer.CapturePng(form, 900, 700);
+        view.ShowGuidelines = true;
+        view.Document.Page.Columns = 2;
+        view.ApplyPageSetup();
+        var guided = HeadlessRenderer.CapturePng(form, 900, 700);
+        Assert.False(plain.AsSpan().SequenceEqual(guided));
+    }
 }

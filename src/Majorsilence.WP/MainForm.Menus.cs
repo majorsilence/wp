@@ -10,6 +10,7 @@ public sealed partial class MainForm
     private ToolStripMenuItem? windowMenu;
     private ToolStripMenuItem? revealItem;
     private ToolStripMenuItem? rulerItem;
+    private ToolStripMenuItem? guidelinesItem;
     private ToolStripMenuItem? draftItem;
     private ToolStripMenuItem? pageItem;
     private ToolStripMenuItem? twoPagesItem;
@@ -100,6 +101,7 @@ public sealed partial class MainForm
         spellItem.Checked = true;
         twoPagesItem = Item("&Two Pages", () => SetViewMode(ViewMode.TwoPages));
         revealItem = Item("Reveal &Codes", () => SetRevealCodes(!revealVisible), Keys.Alt | Keys.F3);
+        guidelinesItem = Item("&Guidelines", () => view.ShowGuidelines = !view.ShowGuidelines);
         rulerItem = Item("&Ruler", () => ruler.Visible = !ruler.Visible, Keys.Alt | Keys.Shift | Keys.F3);
         foreach (var (text, pos) in new[] { ("&Bottom", RevealCodesPosition.Bottom), ("&Left", RevealCodesPosition.Left), ("&Right", RevealCodesPosition.Right) })
         {
@@ -124,6 +126,7 @@ public sealed partial class MainForm
             revealItem,
             SubMenu("Reveal Codes &Position", [.. revealPositionItems]),
             rulerItem,
+            guidelinesItem,
             Item("&Toolbars...", null),
             Item("&Guidelines", null),
             Item("&Shadow Cursor", null),

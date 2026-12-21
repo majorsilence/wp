@@ -146,6 +146,11 @@ public class DocumentView : Control
     /// <summary>Gets or sets whether typing replaces the character after the caret (Typeover) instead of inserting.</summary>
     public bool Typeover { get; set; }
 
+    /// <summary>Gets or sets whether guidelines show the text area's edges and the gaps between columns.</summary>
+    public bool ShowGuidelines { get => showGuidelines; set { showGuidelines = value; Invalidate(); } }
+
+    private bool showGuidelines;
+
     /// <summary>Gets the formatting at the caret.</summary>
     public TextState StateAtCaret => document.StateAt(caret);
 
@@ -359,6 +364,22 @@ public class DocumentView : Control
             if (Mode != ViewMode.Draft)
             {
                 g.DrawRectangle(edge, (float)left, (float)top, (float)width, (float)height);
+                if (ShowGuidelines)
+                {
+                    // Guidelines: the text area's edges and the gaps between columns, in blue.
+                    using var guide = new Pen(Color.FromArgb(0x30, 0x80, 0xE0), 1);
+                    var gl = (float)(left + document.Page.Left * 72 * PxPerPoint);
+                    var gt = (float)(top + document.Page.Top * 72 * PxPerPoint);
+                    var gw = (float)(document.Page.TextWidth * 72 * PxPerPoint);
+                    var gh = (float)(document.Page.TextHeight * 72 * PxPerPoint);
+                    g.DrawRectangle(guide, gl, gt, gw, gh);
+                    for (var c = 1; c < Math.Clamp(document.Page.Columns, 1, 6); c++)
+                    {
+                        var x = (float)(gl + (c * layout.ColumnWidth + (c - 0.5) * Math.Clamp(document.Page.ColumnGap, 0, 2) * 72) * PxPerPoint);
+                        g.DrawLine(guide, x, gt, x, gt + gh);
+                    }
+                }
+
                 // Faint corner marks show the text area.
                 DrawCornerMarks(g, marginPen, left + document.Page.Left * 72 * PxPerPoint, top + document.Page.Top * 72 * PxPerPoint,
                     left + width - document.Page.Right * 72 * PxPerPoint, top + height - document.Page.Bottom * 72 * PxPerPoint);
