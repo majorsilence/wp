@@ -25,6 +25,9 @@ public sealed class ExportParagraph
     /// <summary>Gets or sets whether a page break comes before the paragraph.</summary>
     public bool PageBreakBefore { get; set; }
 
+    /// <summary>Gets or sets the left and right indent, in inches, of a paragraph that is a line of a text box (null outside text boxes).</summary>
+    public (double Left, double Right)? Box { get; set; }
+
     /// <summary>Gets or sets whether the paragraph is drawn with a rule (a horizontal line) under it.</summary>
     public bool Rule { get; set; }
 
@@ -107,6 +110,26 @@ public static class ExportModel
                     FlushRun();
                     current.Runs.Add(new ExportRun(new string('\t', Math.Clamp(e.Value, 1, Outline.MaxLevel) - 1) + outline.Next(e.Value) + "\t", state.Clone()));
                     break;
+                case CodeKind.TextBox:
+                {
+                    // Each line of the box is a paragraph with a border all round, indented so that the box has its width; Word and
+                    // LibreOffice draw the neighbouring bordered paragraphs as one box.
+                    FlushRun();
+                    if (current.Runs.Count > 0) EndParagraph();
+                    var data = e.Data as TextBoxData ?? new TextBoxData("", 2);
+                    var room = doc.Page.TextWidth;
+                    var w = Math.Clamp(data.Width, 0.5, room);
+                    var left = e.Value == 2 ? room - w : e.Value == 1 ? (room - w) / 2 : 0;
+                    var lines = data.Text.Split('\n');
+                    for (var k = 0; k < lines.Length; k++)
+                    {
+                        current.Box = (left, room - w - left);
+                        current.Runs.Add(new ExportRun(lines[k], state.Clone()));
+                        EndParagraph();
+                    }
+
+                    break;
+                }
                 case CodeKind.HorizontalLine:
                     // A horizontal line becomes a paragraph of its own with a border under it.
                     FlushRun();

@@ -6,6 +6,9 @@ reading code that started from libwpd.
 
 ## Status
 
+![The editor with a document open](docs/screenshots/showcase.png)
+![The same document with Reveal Codes](docs/screenshots/showcase-reveal-codes.png)
+
 Working: open and edit WordPerfect 6 (`.wpd`), `.docx`, `.odt` and text files; save `.wpd` (experimental), `.docx`, `.odt`
 and `.txt`; export PDF; print and print preview; Reveal Codes (three dock positions, drag a code out to delete it); Page, Two
 Pages and Draft views, zoom, guidelines; attributes, fonts, sizes, colours, justification, line spacing, margins and tabs (ruler
@@ -20,7 +23,7 @@ tables (no joined cells) and footnotes and endnotes from a WP6 file open as such
 headers and footers are shown.
 See `docs/feature-matrix.md` for each feature and what it leaves out.
 
-Not done: the faithful libwpd port (`wpd2raw`, event-for-event `.raw` comparison), text boxes, Header/Footer in DOCX/ODT beyond
+Not done: the faithful libwpd port (`wpd2raw`, event-for-event `.raw` comparison), floating text boxes (a text box sits on a line of its own and is not saved to .wpd), Header/Footer in DOCX/ODT beyond
 A, pictures, lines and styles in `.wpd`, table column widths, joins and borders, RTF/HTML clipboard and IME (need changes in
 Majorsilence.Forms), and the backlog in the matrix (macros, merge, PDF forms, and so on).
 

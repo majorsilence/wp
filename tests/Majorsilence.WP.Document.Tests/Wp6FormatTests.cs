@@ -698,6 +698,20 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Text_boxes_are_exported_as_bordered_indented_paragraphs()
+    {
+        var items = WpDocument.ToElements("Intro\n").ToList();
+        items.Add(new Element(CodeKind.TextBox, 1, new TextBoxData("line one\nline two", 3)));
+        items.AddRange(WpDocument.ToElements("After"));
+        var d = new WpDocument();
+        d.Load(items);
+        var paras = ExportModel.Build(d);
+        Assert.Equal(["Intro", "line one", "line two", "After"], paras.Select(p => string.Concat(p.Runs.Select(r => r.Text))));
+        Assert.Equal([false, true, true, false], paras.Select(p => p.Box is not null));
+        Assert.Equal((d.Page.TextWidth - 3) / 2, paras[1].Box!.Value.Left, 3);                // centred
+    }
+
+    [Fact]
     public void Header_B_serves_even_pages_and_A_the_rest()
     {
         var page = new PageSetup { Header = new HeaderFooter("A"), FooterB = new HeaderFooter("FB") };

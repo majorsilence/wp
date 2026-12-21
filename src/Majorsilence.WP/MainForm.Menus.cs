@@ -155,7 +155,8 @@ public sealed partial class MainForm
             Item("Page &Number...", InsertPageNumber),
             Item("&Table...", CreateTable),
             Item("&Image...", InsertPicture),
-            Item("&Horizontal Line", () => view.InsertHorizontalLine())));
+            Item("&Horizontal Line", () => view.InsertHorizontalLine()),
+            Item("Text &Box...", InsertTextBox)));
 
         justifyItems.Clear();
         foreach (var (text, j, key) in new[]
@@ -301,6 +302,18 @@ public sealed partial class MainForm
         {
             MessageBox.Show(this, "The template could not be saved: " + e.Message, "Save as Template", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+    }
+
+    private void InsertTextBox()
+    {
+        // With the caret next to a text box, the dialog changes that box.
+        var at = view.TextBoxNearCaret();
+        var existing = at >= 0 ? view.Document[at].Data as TextBoxData : null;
+        var alignment = at >= 0 ? view.Document[at].Value switch { 1 => Justification.Center, 2 => Justification.Right, _ => Justification.Left } : Justification.Left;
+        using var dialog = new TextBoxDialog(existing?.Text ?? "", existing?.Width ?? 3, alignment);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (at >= 0) view.EditTextBox(at, dialog.BoxText, dialog.BoxWidth, dialog.Alignment);
+        else view.InsertTextBox(dialog.BoxText, dialog.BoxWidth, dialog.Alignment);
     }
 
     private void ShowFindCode()

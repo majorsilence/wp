@@ -291,4 +291,21 @@ public class LayoutTests
         var lastTextBottom = page.Lines.Max(l => l.Top + l.Height);
         Assert.True(page.EndnoteLines[0].Top > lastTextBottom);
     }
+
+    [Fact]
+    public void A_text_box_has_a_line_of_its_own_with_wrapped_text_and_a_position()
+    {
+        var d = WpDocument.FromText("before after");
+        var layout = new DocumentLayout(d, new FixedWidthMeasurer());
+        d.Insert(7, new Element(CodeKind.TextBox, 2, new TextBoxData("one two three four five six seven eight nine ten", 1.5)));
+        var lines = layout.Pages[0].Lines;
+        var line = lines.Single(l => l.Atoms.Any(a => a.Kind == AtomKind.Box));
+        var box = line.Atoms.Single(a => a.Kind == AtomKind.Box);
+        Assert.Single(line.Atoms);                                   // nothing else on its line
+        Assert.Equal(1.5 * 72, box.BoxWidth, 3);
+        Assert.True(box.BoxLines!.Count > 1);                       // wrapped at the box's width
+        Assert.Equal(box.Width - box.BoxWidth, box.BoxOffset, 3);   // right-aligned
+        Assert.True(box.PictureHeight > box.BoxLines.Count * 10);
+        Assert.True(lines.Count >= 3);                              // text before and after are on other lines
+    }
 }

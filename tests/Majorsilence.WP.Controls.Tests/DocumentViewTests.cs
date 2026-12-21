@@ -507,4 +507,17 @@ public class DocumentViewTests
         Send("OnMouseUp", x2, 80);                 // released below the ruler: removed
         Assert.Empty(view.Document.Page.TabStops);
     }
+
+    [Fact]
+    public void A_text_box_is_inserted_found_at_the_caret_and_edited()
+    {
+        var (_, view) = Open("Some text");
+        view.CaretIndex = 4;
+        view.InsertTextBox("Boxed words", 2, Justification.Center);
+        var at = view.TextBoxNearCaret();
+        Assert.True(at >= 0 && view.Document[at].Kind == CodeKind.TextBox);
+        view.EditTextBox(at, "New words", 3, Justification.Right);
+        var data = (TextBoxData)view.Document[at].Data!;
+        Assert.Equal(("New words", 3.0, 2), (data.Text, data.Width, view.Document[at].Value));
+    }
 }

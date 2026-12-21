@@ -340,6 +340,34 @@ public sealed class DocumentLayout
                     i++;
                     continue;
                 }
+                case CodeKind.TextBox:
+                {
+                    // A text box has a line to itself: bordered, with its text wrapped to the box's width.
+                    EndWord(i);
+                    if (spaceStart >= 0) EndSpace(i);
+                    CloseTokens(i);
+                    CommitPending();
+                    if (line.Atoms.Count > 0) { Flush(false, false, i); StartNext(i); }
+                    var room = Math.Max(36, avail - indent - rightIndent);
+                    var data = e.Data as TextBoxData ?? new TextBoxData("", 2);
+                    var boxWidth = Math.Clamp(data.Width * 72, 36, room);
+                    var font = FontOf(state);
+                    var lines = WrapText(data.Text, boxWidth - 2 * Atom.BoxPad, font);
+                    var lineHeight = font.Size * 1.2;
+                    var offset = e.Value == 2 ? room - boxWidth : e.Value == 1 ? (room - boxWidth) / 2 : 0;
+                    var box = new Atom
+                    {
+                        Start = i, Count = 1, Kind = AtomKind.Box, Font = font, State = state.Clone(), Width = room, BoxWidth = boxWidth, BoxOffset = offset,
+                        BoxLines = lines, PictureHeight = lines.Count * lineHeight + 2 * Atom.BoxPad,
+                    };
+                    pending.Add(box);
+                    pendingWidth += box.Width;
+                    CommitPending();
+                    i++;
+                    Flush(false, false, i);
+                    StartNext(i);
+                    continue;
+                }
                 case CodeKind.Picture or CodeKind.HorizontalLine:
                 {
                     EndWord(i);
@@ -773,14 +801,24 @@ public sealed class DocumentLayout
         return sb.ToString();
     }
 
-    private List<string> WrapNote(string text, double width)
+    private List<string> WrapNote(string text, double width) => WrapText(text, width, NoteFont);
+
+    // Wraps text at a width; a line break in the text starts a new line.
+    private List<string> WrapText(string text, double width, FontSpec font)
+    {
+        var all = new List<string>();
+        foreach (var para in text.Split('\n')) all.AddRange(WrapOne(para, width, font));
+        return all;
+    }
+
+    private List<string> WrapOne(string text, double width, FontSpec font)
     {
         var lines = new List<string>();
         var current = new System.Text.StringBuilder();
         foreach (var word in text.Replace('\n', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             var candidate = current.Length == 0 ? word : current + " " + word;
-            if (current.Length > 0 && measurer.Width(candidate, NoteFont) > width)
+            if (current.Length > 0 && measurer.Width(candidate, font) > width)
             {
                 lines.Add(current.ToString());
                 current.Clear().Append(word);

@@ -86,6 +86,22 @@ public static class DocumentPrinter
                     continue;
                 }
 
+                if (a.Kind == AtomKind.Box)
+                {
+                    var bx = (float)(x + a.BoxOffset * Hundredths);
+                    var bh = (float)(a.PictureHeight * Hundredths);
+                    var by = (float)(baseline - bh);
+                    using (var boxPen = new Pen(Color.Black, 1)) g.DrawRectangle(boxPen, bx, by, (float)(a.BoxWidth * Hundredths), bh);
+                    var bkey = (a.Font.Name, (int)Math.Round(a.Font.Size * 4), FontStyle.Regular);
+                    if (!fonts.TryGetValue(bkey, out var boxFont))
+                        fonts[bkey] = boxFont = new Font(a.Font.Name, (float)(a.Font.Size * Hundredths), FontStyle.Regular, GraphicsUnit.Pixel);
+                    using var boxBrush = new SolidBrush(Color.Black);
+                    var lh = a.Font.Size * 1.2;
+                    for (var k = 0; k < a.BoxLines!.Count; k++)
+                        g.DrawRun(a.BoxLines[k], boxFont, boxBrush, (float)(bx + Atom.BoxPad * Hundredths), (float)(by + (Atom.BoxPad + k * lh + a.Font.Size) * Hundredths));
+                    continue;
+                }
+
                 if (a.Kind == AtomKind.Picture)
                 {
                     if (a.Picture is not null && Picture(a.Picture) is { } img)

@@ -723,6 +723,26 @@ public class DocumentView : Control
     /// <summary>Inserts a horizontal rule at the caret.</summary>
     public void InsertHorizontalLine() => TypeElements([new Element(CodeKind.HorizontalLine)]);
 
+    /// <summary>Inserts a text box at the caret: bordered text of the given width in inches, on a line of its own.</summary>
+    public void InsertTextBox(string text, double widthInches, Justification alignment)
+        => TypeElements([new Element(CodeKind.TextBox, alignment == Justification.Center ? 1 : alignment == Justification.Right ? 2 : 0, new TextBoxData(text.Replace("\r", "", StringComparison.Ordinal), Math.Clamp(widthInches, 0.5, 12)))]);
+
+    /// <summary>Returns the index of the text box just before or after the caret, or -1.</summary>
+    public int TextBoxNearCaret()
+    {
+        var (s, e) = Selection;
+        foreach (var i in new[] { s, s - 1, e - 1 })
+            if (i >= 0 && i < document.Count && document[i].Kind == CodeKind.TextBox) return i;
+        return -1;
+    }
+
+    /// <summary>Changes the text, width and alignment of the text box at an element index.</summary>
+    public void EditTextBox(int index, string text, double widthInches, Justification alignment)
+    {
+        if (index < 0 || index >= document.Count || document[index].Kind != CodeKind.TextBox) return;
+        document.Replace(index, 1, [new Element(CodeKind.TextBox, alignment == Justification.Center ? 1 : alignment == Justification.Right ? 2 : 0, new TextBoxData(text.Replace("\r", "", StringComparison.Ordinal), Math.Clamp(widthInches, 0.5, 12)))], "Text box", false);
+    }
+
     /// <summary>Inserts a footnote reference at the caret.</summary>
     public void InsertFootnote(string text, bool endnote = false)
     {
@@ -796,6 +816,20 @@ public class DocumentView : Control
                 using var rulePen = new Pen(Color.Black, 1);
                 var ry = (float)(baseline - a.PictureHeight / 2 * PxPerPoint);
                 g.DrawLine(rulePen, (float)x, ry, (float)(x + a.Width * PxPerPoint), ry);
+                continue;
+            }
+
+            if (a.Kind == AtomKind.Box)
+            {
+                var bx = (float)(x + a.BoxOffset * PxPerPoint);
+                var bh = (float)(a.PictureHeight * PxPerPoint);
+                var by = (float)(baseline - bh);
+                using (var boxPen = new Pen(Color.Black, 1)) g.DrawRectangle(boxPen, bx, by, (float)(a.BoxWidth * PxPerPoint), bh);
+                var boxFont = GetFont(a.Font.Name, a.Font.Size * PxPerPoint, FontStyle.Regular);
+                using var boxBrush = new SolidBrush(Color.Black);
+                var lh = a.Font.Size * 1.2;
+                for (var k = 0; k < a.BoxLines!.Count; k++)
+                    g.DrawRun(a.BoxLines[k], boxFont, boxBrush, (float)(bx + Atom.BoxPad * PxPerPoint), (float)(by + (Atom.BoxPad + k * lh + a.Font.Size) * PxPerPoint));
                 continue;
             }
 

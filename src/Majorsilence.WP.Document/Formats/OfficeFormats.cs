@@ -22,6 +22,13 @@ public static class DocxFormat
         {
             var pPr = new XElement(W + "pPr");
             if (p.PageBreakBefore) pPr.Add(new XElement(W + "pageBreakBefore"));
+            if (p.Box is { } box)
+            {
+                var edge = new Func<string, XElement>(n => new XElement(W + n, new XAttribute(W + "val", "single"), new XAttribute(W + "sz", 6), new XAttribute(W + "space", 4), new XAttribute(W + "color", "000000")));
+                pPr.Add(new XElement(W + "pBdr", edge("top"), edge("left"), edge("bottom"), edge("right")));
+                pPr.Add(new XElement(W + "ind", new XAttribute(W + "left", (int)Math.Round(box.Left * 1440)), new XAttribute(W + "right", (int)Math.Round(box.Right * 1440))));
+            }
+
             if (p.Rule) pPr.Add(new XElement(W + "pBdr", new XElement(W + "bottom", new XAttribute(W + "val", "single"), new XAttribute(W + "sz", 6), new XAttribute(W + "space", 1), new XAttribute(W + "color", "000000"))));
             if (doc.Page.TabStops.Count > 0)
                 pPr.Add(new XElement(W + "tabs", doc.Page.TabStops.Select(t => new XElement(W + "tab", new XAttribute(W + "val", "left"), new XAttribute(W + "pos", (int)Math.Round(t * 1440))))));
@@ -566,7 +573,7 @@ public static class OdtFormat
         string ParaStyle(ExportParagraph p)
         {
             var align = p.Justification switch { Justification.Center => "center", Justification.Right => "end", Justification.Full or Justification.FullAllLines => "justify", _ => "start" };
-            var attrs = $" fo:text-align=\"{align}\" fo:line-height=\"{(p.LineSpacing * 100).ToString("0.##", inv)}%\"" + (p.PageBreakBefore ? " fo:break-before=\"page\"" : "") + (p.Rule ? " fo:border-bottom=\"0.5pt solid #000000\"" : "");
+            var attrs = $" fo:text-align=\"{align}\" fo:line-height=\"{(p.LineSpacing * 100).ToString("0.##", inv)}%\"" + (p.PageBreakBefore ? " fo:break-before=\"page\"" : "") + (p.Rule ? " fo:border-bottom=\"0.5pt solid #000000\"" : "") + (p.Box is { } bx ? $" fo:border=\"0.5pt solid #000000\" fo:padding=\"0.04in\" fo:margin-left=\"{In(bx.Left)}\" fo:margin-right=\"{In(bx.Right)}\"" : "");
             if (!paraStyles.TryGetValue(attrs, out var name))
             {
                 name = "P" + (paraStyles.Count + 1);

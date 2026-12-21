@@ -46,6 +46,8 @@ public enum CodeKind : byte
     HorizontalLine,
     /// <summary>[Para Num] an outline number at the start of a paragraph; Value is the level (1 to 5). Layout works out the number.</summary>
     ParaNumber,
+    /// <summary>[Text Box] a bordered box of text on a line of its own; Value is the alignment (0 left, 1 centre, 2 right) and Data is a <see cref="TextBoxData"/>.</summary>
+    TextBox,
 }
 
 /// <summary>Paragraph justification, numbered as WordPerfect numbers it.</summary>
@@ -128,6 +130,9 @@ public sealed record TableData(int Rows, byte[]? Raw);
 /// <summary>The data of a note code read from a file: the note's text and the file's own bytes for the code.</summary>
 public sealed record NoteData(string Text, byte[] Raw);
 
+/// <summary>The text of a text box and its width in inches.</summary>
+public sealed record TextBoxData(string Text, double Width);
+
 /// <summary>
 /// One item of the document: a character or a code. The document is a flat list of these, as in WordPerfect, so Reveal
 /// Codes is just another way of looking at it.
@@ -202,6 +207,7 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
         CodeKind.Picture => "Image",
         CodeKind.HorizontalLine => "HLine",
         CodeKind.ParaNumber => "Para Num:" + Value,
+        CodeKind.TextBox => "TextBox",
         _ => (Data as RawCode)?.Label ?? (Data is byte[] b ? $"Code:{b.Length}b" : "Code"),
     };
 }

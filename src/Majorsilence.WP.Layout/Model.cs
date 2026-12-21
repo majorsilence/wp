@@ -15,6 +15,8 @@ public enum AtomKind : byte
     Picture,
     /// <summary>A horizontal rule.</summary>
     Rule,
+    /// <summary>A text box; <see cref="Atom.BoxLines"/> holds its text.</summary>
+    Box,
 }
 
 /// <summary>The smallest drawn piece of a line: a word fragment, spaces or a tab gap, in one style.</summary>
@@ -50,6 +52,18 @@ public sealed class Atom
 
     /// <summary>Gets the picture shown, for <see cref="AtomKind.Picture"/>.</summary>
     public PictureData? Picture { get; init; }
+
+    /// <summary>Gets the wrapped lines of a text box.</summary>
+    public IReadOnlyList<string>? BoxLines { get; init; }
+
+    /// <summary>Gets the width of a text box, in points; <see cref="Width"/> is the whole line.</summary>
+    public double BoxWidth { get; init; }
+
+    /// <summary>Gets how far a text box starts from the left of the line, in points.</summary>
+    public double BoxOffset { get; init; }
+
+    /// <summary>Gets the distance from the box's edge to its text, and the height of a text line, in points.</summary>
+    public const double BoxPad = 4;
 
     /// <summary>Gets the height of a picture or rule above the baseline, in points.</summary>
     public double PictureHeight { get; init; }

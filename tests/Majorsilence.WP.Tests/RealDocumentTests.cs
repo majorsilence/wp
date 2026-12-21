@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Headless;
+using Majorsilence.WP.Document;
 using Majorsilence.WP.Document.Formats;
 using Xunit;
 
@@ -40,5 +41,61 @@ public class RealDocumentTests
 
         Assert.True(opened > 90, "only " + opened + " documents were opened");
         Assert.True(slow.Count == 0, string.Join("; ", slow));
+    }
+
+    /// <summary>Builds a document that uses most features and captures the window (set WP_SHOT_DIR to keep the images).</summary>
+    [Fact]
+    public void A_showcase_document_renders_with_and_without_reveal_codes()
+    {
+        HeadlessRenderer.Use();
+        var shots = Environment.GetEnvironmentVariable("WP_SHOT_DIR");
+        var items = new List<Element>();
+        void Text(string t) => items.AddRange(WpDocument.ToElements(t));
+        items.Add(new Element(CodeKind.Justification, (int)Justification.Center));
+        items.Add(new Element(CodeKind.FontSize, 2200));
+        items.Add(Element.On(Attr.Bold));
+        Text("Quarterly Report");
+        items.Add(Element.Off(Attr.Bold));
+        items.Add(new Element(CodeKind.FontSize, 1200));
+        Text("\n");
+        items.Add(new Element(CodeKind.Justification, (int)Justification.Left));
+        Text("\n");
+        items.Add(new Element(CodeKind.ParaNumber, 1));
+        Text("Summary\n");
+        items.Add(new Element(CodeKind.ParaNumber, 2));
+        Text("Sales grew in every region");
+        items.Add(new Element(CodeKind.Footnote, 0, "Source: internal sales ledger, October."));
+        Text(", led by the ");
+        items.Add(Element.On(Attr.Italic));
+        Text("northern");
+        items.Add(Element.Off(Attr.Italic));
+        Text(" territories.\n");
+        items.Add(new Element(CodeKind.TextBox, 1, new TextBoxData("Highlight: revenue up 12% on the quarter.", 3.5)));
+        Text("\n");
+        items.Add(new Element(CodeKind.TableStart, 3, 3));
+        foreach (var cell in new[] { "Region", "Q2", "Q3", "North", "410", "462", "South", "380", "401" })
+        {
+            items.AddRange(WpDocument.ToElements(cell));
+            items.Add(new Element(CodeKind.Cell));
+        }
+
+        Text("The table above shows the figures.");
+        var doc = new WpDocument();
+        doc.Load(items);
+        doc.Page.Header = new HeaderFooter("Acme Ltd - Confidential", Justification.Right);
+        doc.Page.Footer = new HeaderFooter("Page " + HeaderFooter.PageNumber);
+        var form = new MainForm { Width = 1100, Height = 780 };
+        form.Show();
+        form.OpenDocument(doc, "Quarterly report");
+        var plain = HeadlessRenderer.CapturePng(form, 1100, 780);
+        form.SetRevealCodes(true);
+        var revealed = HeadlessRenderer.CapturePng(form, 1100, 780);
+        form.Close();
+        Assert.True(plain.Length > 5000 && revealed.Length > 5000 && !plain.AsSpan().SequenceEqual(revealed));
+        if (shots is not null)
+        {
+            File.WriteAllBytes(Path.Combine(shots, "showcase.png"), plain);
+            File.WriteAllBytes(Path.Combine(shots, "showcase-reveal-codes.png"), revealed);
+        }
     }
 }
