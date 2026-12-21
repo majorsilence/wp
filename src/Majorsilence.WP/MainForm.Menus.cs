@@ -175,6 +175,7 @@ public sealed partial class MainForm
             Sep(),
             Item("&Margins / Page Setup...", ShowPageSetup, Keys.Control | Keys.F8),
             Item("Make It &Fit...", ShowMakeItFit),
+            Item("&Tab Set...", ShowTabSet),
             Item("&Indent", () => InsertCode(new Element(CodeKind.Indent)), Keys.F7),
             Item("&Columns...", null),
             Item("&Styles...", null, shortcutText: "Alt+F8"),
@@ -318,6 +319,14 @@ public sealed partial class MainForm
     {
         using var dialog = new FootnoteDialog();
         if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertFootnote(dialog.Note);
+    }
+
+    private void ShowTabSet()
+    {
+        using var dialog = new TabSetDialog(view.Document.Page.TabInterval);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        view.Document.Page.TabInterval = dialog.Interval;
+        view.ApplyPageSetup();
     }
 
     private void ShowMakeItFit()

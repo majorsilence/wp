@@ -36,6 +36,7 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Tools | QuickCorrect | 6 | partial | Built-in typo list, sentence capital, TWo INitial CApitals, curly quotes; toggle in Tools. No editable list dialog, no abbreviation handling ("e.g. foo" gets a capital) |
 | Tools | Settings | 6 | partial | Tools > Settings (Alt+F12): recovery-copy interval, spell as you go, QuickCorrect and the default view, kept as JSON in the user's application data folder. WordPerfect's many other options (display, environment, files, summary, conversion) are not built |
 | Format | Make It Fit | 6 | partial | Format > Make It Fit: shrinks all four margins (to 0.5" minimum), then single-spaces; restores the margins if it still cannot fit. WordPerfect also shrinks font size; not done |
+| Format | Tab Set (even interval) | 5 | partial | Format > Tab Set: one distance between left tab stops for the whole document. Not saved in any file format; no per-paragraph stops, no centre/right/decimal tabs, no dragging on the ruler |
 
 Backlog (not planned): macros, merge, PDF forms/import, eBook, legal tools, redaction, Grammatik, thesaurus,
 Classic 5.1 and Word workspace modes, equation editor, WP6 encryption.

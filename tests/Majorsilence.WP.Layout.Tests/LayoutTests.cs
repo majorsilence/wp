@@ -176,4 +176,16 @@ public class LayoutTests
         Assert.True(layout.Pages[0].FootnoteLines.Count >= 3);
         Assert.All(layout.Pages[0].FootnoteLines, t => Assert.True(t.Length * 4.5 <= 468 + 0.001));
     }
+
+    [Fact]
+    public void Tab_stops_follow_the_page_setups_interval()
+    {
+        var d = WpDocument.FromText("a\tb");
+        var layout = new DocumentLayout(d, new FixedWidthMeasurer());
+        double B() => layout.Pages[0].Lines[0].Atoms.Last(a => a.Kind == AtomKind.Word).X;
+        Assert.Equal(36, B(), 3);
+        d.Page.TabInterval = 1.0;
+        layout.Rebuild();
+        Assert.Equal(72, B(), 3);
+    }
 }

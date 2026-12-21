@@ -11,7 +11,6 @@ public readonly record struct Caret(int Index, int Page, double X, double Top, d
 /// </summary>
 public sealed class DocumentLayout
 {
-    private const double DefaultTabStop = 36;   // 0.5 inch
     private readonly WpDocument doc;
     private readonly ITextMeasurer measurer;
     private readonly List<ParagraphLayout> paragraphs = [];
@@ -156,7 +155,7 @@ public sealed class DocumentLayout
         var p = new ParagraphLayout { Start = start, StartState = startState.Clone() };
         var state = startState.Clone();
         var avail = doc.Page.TextWidth * 72;
-        var tabs = DefaultTabStop;
+        var tabs = Math.Clamp(doc.Page.TabInterval, 0.1, 4) * 72;
         var i = start;
         var indent = 0.0;
         var rightIndent = 0.0;
