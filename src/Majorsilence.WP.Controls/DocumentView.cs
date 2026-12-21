@@ -553,6 +553,13 @@ public class DocumentView : Control
     public void TypeText(string text)
     {
         if (string.IsNullOrEmpty(text)) return;
+        var single = text.Length == 1 && Selection.End == Selection.Start && !Typeover;
+        if (single && QuickCorrectEnabled && text[0] is '"' or '\'')
+        {
+            var at = Selection.Start;
+            text = QuickCorrect.Quote(text[0], at > 0 && document[at - 1].IsChar ? (char)Math.Min(document[at - 1].Value, 0xFFFF) : null);
+        }
+
         var elements = WpDocument.ToElements(text).ToArray();
         if (elements.Length == 0) return;
         document.BeginGroup("Typing");
@@ -568,9 +575,17 @@ public class DocumentView : Control
             }
             document.Insert(s, elements, typing: elements.Length == 1 && e == s);
             MoveCaret(s + elements.Length, false);
+            if (single && QuickCorrectEnabled && (text[0] is ' ' or '.' or ',' or ';' or ':' or '!' or '?' or ')' || text[0] == '\n') && QuickCorrect.Correct(document, s) is var (ws, wl, repl))
+            {
+                document.Replace(ws, wl, WpDocument.ToElements(repl).ToArray(), "QuickCorrect");
+                MoveCaret(s + 1 + repl.Length - wl, false);
+            }
         }
         finally { document.EndGroup(); }
     }
+
+    /// <summary>Gets or sets whether typing is corrected as it goes (typos, sentence capitals, curly quotes).</summary>
+    public bool QuickCorrectEnabled { get; set; } = true;
 
     /// <summary>Deletes the selection, or the character before the caret.</summary>
     public void Backspace()

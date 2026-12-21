@@ -30,7 +30,8 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Output | Print, print preview, PDF | 4 | done | Uses the screen layout |
 | Files | Autosave, backup | 4 | done | `.bak` of the original on first save; every two minutes a recovery copy of each modified document is written to the local app-data folder, deleted on save or close, and offered back after a crash |
 | Tools | Spell as you go, Spell Check dialog | 6 | done | Uses the Forms en_US word list: red wavy underline, Tools > Spell Check (replace, skip, skip all, add; add and skip-all last for the session), toggle in Tools. English only; no grammar or thesaurus |
-| Tools | QuickCorrect, Make It Fit | 6 | todo | |
+| Tools | QuickCorrect | 6 | partial | Built-in typo list, sentence capital, TWo INitial CApitals, curly quotes; toggle in Tools. No editable list dialog, no abbreviation handling ("e.g. foo" gets a capital) |
+| Tools | Make It Fit | 6 | todo | |
 
 Backlog (not planned): macros, merge, PDF forms/import, eBook, legal tools, redaction, Grammatik, thesaurus,
 Classic 5.1 and Word workspace modes, equation editor, WP6 encryption.

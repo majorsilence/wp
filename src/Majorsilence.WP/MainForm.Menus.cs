@@ -14,6 +14,7 @@ public sealed partial class MainForm
     private ToolStripMenuItem? pageItem;
     private ToolStripMenuItem? twoPagesItem;
     private ToolStripMenuItem? spellItem;
+    private ToolStripMenuItem? quickCorrectItem;
     private readonly List<ToolStripMenuItem> justifyItems = [];
     private ToolStripMenuItem? boldItem;
     private ToolStripMenuItem? italicItem;
@@ -91,6 +92,8 @@ public sealed partial class MainForm
 
         draftItem = Item("&Draft", () => SetViewMode(ViewMode.Draft), Keys.Control | Keys.F5);
         pageItem = Item("&Page", () => SetViewMode(ViewMode.Page), Keys.Alt | Keys.F5);
+        quickCorrectItem = Item("&QuickCorrect", () => view.QuickCorrectEnabled = !view.QuickCorrectEnabled);
+        quickCorrectItem.Checked = true;
         spellItem = Item("Spell &as You Go", () => view.SpellCheckAsYouGo = !view.SpellCheckAsYouGo);
         spellItem.Checked = true;
         twoPagesItem = Item("&Two Pages", () => SetViewMode(ViewMode.TwoPages));
@@ -184,7 +187,7 @@ public sealed partial class MainForm
             spellItem,
             Item("&Thesaurus...", null, shortcutText: "Alt+F1"),
             Item("&Grammatik", null),
-            Item("&QuickCorrect...", null),
+            quickCorrectItem,
             Sep(),
             Item("&Word Count", ShowWordCount),
             Item("&Sort...", null, shortcutText: "Alt+F9"),

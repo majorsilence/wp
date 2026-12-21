@@ -218,4 +218,31 @@ public class DocumentViewTests
         view.SpellCheckAsYouGo = false;
         Assert.Empty(view.MisspelledWords);
     }
+
+    private static void TypeKeys(Form form, string text)
+    {
+        foreach (var c in text) HeadlessRenderer.TextInput(form, c.ToString());
+    }
+
+    [Fact]
+    public void QuickCorrect_fixes_typos_capitals_and_quotes_as_you_type()
+    {
+        var (form, view) = Open();
+        TypeKeys(form, "teh cat. i said \"hi\" and it's TWo dont ");
+        Assert.Equal("The cat. I said \u201Chi\u201D and it\u2019s Two don't ", view.Document.GetText());
+        Assert.Equal(view.Document.Count, view.CaretIndex);
+        view.Undo();
+        Assert.DoesNotContain("don't", view.Document.GetText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void QuickCorrect_can_be_turned_off_and_leaves_pasted_text_alone()
+    {
+        var (form, view) = Open();
+        HeadlessRenderer.TextInput(form, "teh ");
+        Assert.Equal("teh ", view.Document.GetText());
+        view.QuickCorrectEnabled = false;
+        TypeKeys(form, "teh ");
+        Assert.Equal("teh teh ", view.Document.GetText());
+    }
 }
