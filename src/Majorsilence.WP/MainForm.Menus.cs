@@ -134,7 +134,7 @@ public sealed partial class MainForm
             Sep(),
             Item("Header &A...", () => EditHeaderFooter(true)),
             Item("&Footer A...", () => EditHeaderFooter(false)),
-            Item("&Footnote / Endnote...", null),
+            Item("&Footnote...", InsertFootnote),
             Item("Page &Number...", InsertPageNumber),
             Item("&Table...", null, shortcutText: "F12"),
             Item("&Image / Text Box...", null),
@@ -294,6 +294,12 @@ public sealed partial class MainForm
             Formatting.SetFontSize(doc, s, e, f.SizeInPoints);
         }
         finally { doc.EndGroup(); }
+    }
+
+    private void InsertFootnote()
+    {
+        using var dialog = new FootnoteDialog();
+        if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertFootnote(dialog.Note);
     }
 
     private void ShowMakeItFit()

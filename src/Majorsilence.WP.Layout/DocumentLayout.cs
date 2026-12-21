@@ -267,6 +267,20 @@ public sealed class DocumentLayout
                     if (wordStart < 0) { wordStart = i; wordState = state.Clone(); }
                     wordText.Append(char.ConvertFromUtf32(e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) ? e.Value : 0xFFFD));
                     break;
+                case CodeKind.Footnote:
+                {
+                    // The reference is a superscript number, a word of its own. Pagination renumbers it.
+                    EndWord(i);
+                    if (spaceStart >= 0) EndSpace(i);
+                    var refState = state.Clone();
+                    refState.Apply(new Element(CodeKind.AttrOn, Attr.Superscript));
+                    wordStart = i;
+                    wordState = refState;
+                    wordText.Append('1');
+                    EndWord(i + 1);
+                    i++;
+                    continue;
+                }
                 case CodeKind.SoftReturn:
                     // A soft return was a space the formatter turned into a line break: treat it as a space.
                     EndWord(i);
@@ -447,17 +461,24 @@ public sealed class DocumentLayout
         pages.Add(page);
         var avail = doc.Page.TextHeight * 72;
         var top = 0.0;
+        var noteNumber = 0;
         foreach (var p in paragraphs)
         {
             foreach (var line in p.Lines)
             {
-                if (top + line.Height > avail + 0.001 && page.Lines.Count > 0)
+                var notes = NotesOn(line, noteNumber);
+                var noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && notes.Count > 0 ? NoteSeparator : 0);
+                if (top + line.Height + page.FootnoteHeight + noteHeight > avail + 0.001 && page.Lines.Count > 0)
                 {
                     page = new PageLayout();
                     pages.Add(page);
                     top = 0;
+                    noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (notes.Count > 0 ? NoteSeparator : 0);
                 }
 
+                foreach (var n in notes) page.FootnoteLines.AddRange(n);
+                page.FootnoteHeight += noteHeight;
+                noteNumber += notes.Count;
                 line.Top = top;
                 line.Page = pages.Count - 1;
                 page.Lines.Add(line);
@@ -474,6 +495,53 @@ public sealed class DocumentLayout
 
         // A trailing empty page created by a page break after the last line stays: that is where the caret goes.
         dirtyPages = false;
+    }
+
+    /// <summary>The height of one line of footnote text, in points.</summary>
+    public const double NoteLineHeight = 11;
+
+    /// <summary>The height reserved above the first footnote of a page for the separator rule, in points.</summary>
+    public const double NoteSeparator = 10;
+
+    /// <summary>The font footnotes are set in.</summary>
+    public static readonly FontSpec NoteFont = new("Times New Roman", 9, false, false);
+
+    // The footnotes referenced on a line, numbered from firstNumber + 1, each as its wrapped lines. Also renumbers the reference atoms.
+    private List<List<string>> NotesOn(Line line, int firstNumber)
+    {
+        var result = new List<List<string>>();
+        for (var i = line.Start; i < line.End && i < doc.Count; i++)
+        {
+            if (doc[i].Kind != CodeKind.Footnote) continue;
+            var number = firstNumber + result.Count + 1;
+            foreach (var a in line.Atoms)
+                if (a.Start == i && a.Kind == AtomKind.Word) a.Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            result.Add(WrapNote(number + " " + (doc[i].Data as string ?? ""), doc.Page.TextWidth * 72));
+        }
+
+        return result;
+    }
+
+    private List<string> WrapNote(string text, double width)
+    {
+        var lines = new List<string>();
+        var current = new System.Text.StringBuilder();
+        foreach (var word in text.Replace('\n', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = current.Length == 0 ? word : current + " " + word;
+            if (current.Length > 0 && measurer.Width(candidate, NoteFont) > width)
+            {
+                lines.Add(current.ToString());
+                current.Clear().Append(word);
+            }
+            else
+            {
+                current.Clear().Append(candidate);
+            }
+        }
+
+        lines.Add(current.ToString());
+        return lines;
     }
 
     // ---- positions -------------------------------------------------------------------------------------------------

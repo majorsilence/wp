@@ -129,6 +129,13 @@ internal static class FileOperations
         => (doc.Page.Header is not null || doc.Page.Footer is not null || doc.Page.HeaderFooterEdited)
            && (doc.Preserved is null || doc.Page.HeaderFooterEdited);
 
+    /// <summary>Returns whether the document holds footnotes, which the WordPerfect 6 writer and the DOCX/ODT exporters do not write yet.</summary>
+    public static bool HasFootnotes(WpDocument doc)
+    {
+        for (var i = 0; i < doc.Count; i++) if (doc[i].Kind == CodeKind.Footnote) return true;
+        return false;
+    }
+
     // ---- autosave ------------------------------------------------------------------------------------------------------
 
     /// <summary>Gets or sets the folder autosave files go in (a test can point it elsewhere).</summary>

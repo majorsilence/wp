@@ -30,7 +30,7 @@ public sealed class Atom
     public AtomKind Kind { get; init; }
 
     /// <summary>Gets the text to draw (empty for gaps).</summary>
-    public string Text { get; init; } = "";
+    public string Text { get; set; } = "";
 
     /// <summary>Gets the font.</summary>
     public FontSpec Font { get; init; }
@@ -114,4 +114,10 @@ public sealed class PageLayout
 {
     /// <summary>Gets the lines on the page.</summary>
     public List<Line> Lines { get; } = [];
+
+    /// <summary>Gets the footnote text on this page, already wrapped to the text width; the first line of each note starts with its number.</summary>
+    public List<string> FootnoteLines { get; } = [];
+
+    /// <summary>Gets the height taken from the bottom of the text area by footnotes, separator included, in points. Zero when there are none.</summary>
+    public double FootnoteHeight { get; set; }
 }

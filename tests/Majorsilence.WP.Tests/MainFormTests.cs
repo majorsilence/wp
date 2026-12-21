@@ -131,6 +131,26 @@ public class MainFormTests
     }
 
     [Fact]
+    public void A_footnote_is_drawn_on_the_page_and_printed_to_the_pdf()
+    {
+        var form = Open();
+        HeadlessRenderer.TextInput(form, "Body text");
+        form.View.InsertFootnote("Source: the annual report");
+        Assert.True(FileOperations.HasFootnotes(form.View.Document));
+        Assert.True(HeadlessRenderer.CapturePng(form, 1100, 780).Length > 1000);
+        var path = Path.Combine(Path.GetTempPath(), "wp-fn-" + Guid.NewGuid().ToString("N") + ".pdf");
+        try
+        {
+            form.WritePdf(path);
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("pdftotext", [path, "-"]) { RedirectStandardOutput = true })!;
+            var text = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            Assert.Contains("1 Source: the annual report", text, StringComparison.Ordinal);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Alt_F3_toggles_Reveal_Codes()
     {
         var form = Open();

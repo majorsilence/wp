@@ -364,7 +364,7 @@ public class DocumentView : Control
                     left + width - document.Page.Right * 72 * PxPerPoint, top + height - document.Page.Bottom * 72 * PxPerPoint);
             }
 
-            if (Mode != ViewMode.Draft) PaintHeaderFooters(g, left, top, pi + 1);
+            if (Mode != ViewMode.Draft) { PaintHeaderFooters(g, left, top, pi + 1); PaintFootnotes(g, pages[pi], left, top); }
             var tl = TextLeft(pi);
             var tt = TextTop(pi);
             foreach (var line in pages[pi].Lines)
@@ -378,6 +378,34 @@ public class DocumentView : Control
         }
 
         if (caretOn && Focused) PaintCaret(g);
+    }
+
+    private void PaintFootnotes(Graphics g, PageLayout page, double pageLeft, double pageTop)
+    {
+        if (page.FootnoteLines.Count == 0) return;
+        var font = GetFont("Times New Roman", DocumentLayout.NoteFont.Size * PxPerPoint, FontStyle.Regular);
+        using var brush = new SolidBrush(Color.Black);
+        using var pen = new Pen(Color.Black, 1);
+        var (rule, baselines) = FootnotePlacement.Place(page, document.Page);
+        var x = pageLeft + document.Page.Left * 72 * PxPerPoint;
+        g.DrawLine(pen, (float)x, (float)(pageTop + rule * PxPerPoint), (float)(x + 144 * PxPerPoint), (float)(pageTop + rule * PxPerPoint));
+        for (var i = 0; i < baselines.Count; i++)
+            g.DrawRun(page.FootnoteLines[i], font, brush, (float)x, (float)(pageTop + baselines[i] * PxPerPoint));
+    }
+
+    /// <summary>Inserts a footnote reference at the caret.</summary>
+    public void InsertFootnote(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        var (s, e) = Selection;
+        document.BeginGroup("Footnote");
+        try
+        {
+            if (e > s) document.Delete(s, e - s);
+            document.Insert(s, new Element(CodeKind.Footnote, 0, text.Trim()));
+            MoveCaret(s + 1, false);
+        }
+        finally { document.EndGroup(); }
     }
 
     private void PaintHeaderFooters(Graphics g, double pageLeft, double pageTop, int pageNumber)

@@ -34,6 +34,8 @@ public enum CodeKind : byte
     Color,
     /// <summary>A code this program does not interpret. It is kept, shown in Reveal Codes and written back unchanged.</summary>
     Unknown,
+    /// <summary>[Footnote] a footnote reference; Data is the note's text. The number is worked out by layout.</summary>
+    Footnote,
 }
 
 /// <summary>Paragraph justification, numbered as WordPerfect numbers it.</summary>
@@ -169,6 +171,7 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
         CodeKind.Font => "Font:" + (Data as string ?? (Data as RawCode)?.Label),
         CodeKind.FontSize => "Font Size:" + (Value / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "pt",
         CodeKind.Color => "Color:" + Value.ToString("X6", System.Globalization.CultureInfo.InvariantCulture),
+        CodeKind.Footnote => "Footnote:" + (Data as string),
         _ => (Data as RawCode)?.Label ?? (Data is byte[] b ? $"Code:{b.Length}b" : "Code"),
     };
 }

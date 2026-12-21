@@ -145,4 +145,35 @@ public class LayoutTests
             Assert.Equal(fresh.Pages.Count, l.Pages.Count);
         }
     }
+
+    [Fact]
+    public void Footnotes_are_numbered_collected_on_their_page_and_take_room_from_the_text()
+    {
+        var d = WpDocument.FromText("one\ntwo\nthree");
+        var layout = new DocumentLayout(d, new FixedWidthMeasurer());
+        d.Insert(d.Count, new Element(CodeKind.Footnote, 0, "Second note"));
+        d.Insert(3, new Element(CodeKind.Footnote, 0, "First note"));
+        var page = layout.Pages[0];
+        Assert.Equal(["1 First note", "2 Second note"], page.FootnoteLines);
+        Assert.Equal(DocumentLayout.NoteSeparator + 2 * DocumentLayout.NoteLineHeight, page.FootnoteHeight, 3);
+        var refs = page.Lines.SelectMany(l => l.Atoms).Where(a => a.State.Has(Attr.Superscript)).Select(a => a.Text).ToArray();
+        Assert.Equal(["1", "2"], refs);
+
+        // Enough lines to fill the page: the notes' room pushes the last lines onto page 2.
+        var full = WpDocument.FromText(string.Join("\n", Enumerable.Range(0, 53).Select(i => "l" + i)));
+        var fl = new DocumentLayout(full, new FixedWidthMeasurer());
+        var perPage = fl.Pages[0].Lines.Count;
+        full.Insert(1, new Element(CodeKind.Footnote, 0, "A note"));
+        Assert.True(fl.Pages[0].Lines.Count < perPage);
+    }
+
+    [Fact]
+    public void A_long_footnote_wraps_to_the_text_width()
+    {
+        var d = WpDocument.FromText("x");
+        var layout = new DocumentLayout(d, new FixedWidthMeasurer());
+        d.Insert(1, new Element(CodeKind.Footnote, 0, string.Join(' ', Enumerable.Repeat("word", 60))));
+        Assert.True(layout.Pages[0].FootnoteLines.Count >= 3);
+        Assert.All(layout.Pages[0].FootnoteLines, t => Assert.True(t.Length * 4.5 <= 468 + 0.001));
+    }
 }

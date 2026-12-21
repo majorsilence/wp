@@ -43,6 +43,7 @@ public static class DocumentPrinter
     private static void DrawPage(Graphics g, WpDocument doc, PageLayout page, Dictionary<(string, int, FontStyle), Font> fonts, int pageNumber)
     {
         DrawHeaderFooters(g, doc, fonts, pageNumber);
+        DrawFootnotes(g, doc, page, fonts);
         var left = doc.Page.Left * 72;
         var top = doc.Page.Top * 72;
         foreach (var line in page.Lines)
@@ -78,6 +79,20 @@ public static class DocumentPrinter
                 }
             }
         }
+    }
+
+    private static void DrawFootnotes(Graphics g, WpDocument doc, PageLayout page, Dictionary<(string, int, FontStyle), Font> fonts)
+    {
+        if (page.FootnoteLines.Count == 0) return;
+        var key = ("Times New Roman", (int)(DocumentLayout.NoteFont.Size * 4), FontStyle.Regular);
+        if (!fonts.TryGetValue(key, out var font))
+            fonts[key] = font = new Font("Times New Roman", (float)(DocumentLayout.NoteFont.Size * Hundredths), FontStyle.Regular, GraphicsUnit.Pixel);
+        using var brush = new SolidBrush(Color.Black);
+        using var pen = new Pen(Color.Black, 1);
+        var (rule, baselines) = FootnotePlacement.Place(page, doc.Page);
+        var x = (float)(doc.Page.Left * 72 * Hundredths);
+        g.DrawLine(pen, x, (float)(rule * Hundredths), x + (float)(144 * Hundredths), (float)(rule * Hundredths));
+        for (var i = 0; i < baselines.Count; i++) g.DrawRun(page.FootnoteLines[i], font, brush, x, (float)(baselines[i] * Hundredths));
     }
 
     private static void DrawHeaderFooters(Graphics g, WpDocument doc, Dictionary<(string, int, FontStyle), Font> fonts, int pageNumber)

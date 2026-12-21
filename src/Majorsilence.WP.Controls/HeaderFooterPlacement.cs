@@ -39,3 +39,17 @@ internal static class HeaderFooterPlacement
         return result;
     }
 }
+
+/// <summary>Works out where a page's footnotes are drawn: at the bottom of the text area, under a short rule.</summary>
+internal static class FootnotePlacement
+{
+    /// <summary>Gets the y of the separator rule and the baselines of the footnote lines, in points from the page's top.</summary>
+    public static (double Rule, List<double> Baselines) Place(Majorsilence.WP.Layout.PageLayout page, PageSetup setup)
+    {
+        var top = (setup.Height - setup.Bottom) * 72 - page.FootnoteHeight;
+        var baselines = new List<double>(page.FootnoteLines.Count);
+        for (var i = 0; i < page.FootnoteLines.Count; i++)
+            baselines.Add(top + Majorsilence.WP.Layout.DocumentLayout.NoteSeparator + (i + 1) * Majorsilence.WP.Layout.DocumentLayout.NoteLineHeight - 3);
+        return (top + 4, baselines);
+    }
+}

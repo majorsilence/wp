@@ -231,8 +231,8 @@ public sealed partial class MainForm : Form
             if (!Path.HasExtension(path)) path += ".wpd";
         }
 
-        if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && FileOperations.WouldLoseHeaderFooter(current.Document)
-            && MessageBox.Show(this, "WordPerfect 6 files saved by this program do not keep headers and footers yet, so they would be lost. Save anyway?\n\n(Export to DOCX or ODT keeps them.)",
+        if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && (FileOperations.WouldLoseHeaderFooter(current.Document) || FileOperations.HasFootnotes(current.Document))
+            && MessageBox.Show(this, "WordPerfect 6 files saved by this program do not keep headers, footers or footnotes yet, so they would be lost. Save anyway?\n\n(Export to DOCX or ODT keeps them.)",
                 "Save", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return false;
 
