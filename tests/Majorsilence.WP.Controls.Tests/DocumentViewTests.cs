@@ -261,4 +261,21 @@ public class DocumentViewTests
         Assert.False(tooMany.MakeItFit(1));
         Assert.Equal(margin, tooMany.Document.Page.Top);
     }
+
+    [Fact]
+    public void Bullets_and_numbering_mark_each_selected_paragraph_and_toggle_off()
+    {
+        var (_, view) = Open("one\ntwo\nthree");
+        view.SelectAll();
+        view.ToggleList(false);
+        Assert.Equal("\u2022one\n\u2022two\n\u2022three", view.Document.GetText());
+        Assert.Equal(3, Enumerable.Range(0, view.Document.Count).Count(i => view.Document[i].Kind == CodeKind.Indent));
+        view.ToggleList(true);   // bullets -> numbers
+        Assert.Equal("1.one\n2.two\n3.three", view.Document.GetText());
+        view.ToggleList(true);   // numbers -> plain
+        Assert.Equal("one\ntwo\nthree", view.Document.GetText());
+        Assert.DoesNotContain(Enumerable.Range(0, view.Document.Count), i => view.Document[i].Kind == CodeKind.Indent);
+        view.Undo();
+        Assert.Equal("1.one\n2.two\n3.three", view.Document.GetText());
+    }
 }

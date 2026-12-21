@@ -135,6 +135,8 @@ public sealed partial class MainForm
             Item("Header &A...", () => EditHeaderFooter(true)),
             Item("&Footer A...", () => EditHeaderFooter(false)),
             Item("&Footnote...", InsertFootnote),
+            Item("&Bullets", () => view.ToggleList(false)),
+            Item("&Numbering", () => view.ToggleList(true)),
             Item("Page &Number...", InsertPageNumber),
             Item("&Table...", null, shortcutText: "F12"),
             Item("&Image / Text Box...", null),

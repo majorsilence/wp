@@ -393,6 +393,68 @@ public class DocumentView : Control
             g.DrawRun(page.FootnoteLines[i], font, brush, (float)x, (float)(pageTop + baselines[i] * PxPerPoint));
     }
 
+    /// <summary>Returns the length of a list marker ("• " or "12. ", then an [-&gt;Indent]) at the start of a paragraph, or 0 when there is none.</summary>
+    private int MarkerLength(int paragraphStart)
+    {
+        var i = paragraphStart;
+        if (i < document.Count && document[i].IsChar && document[i].Value == '\u2022') i++;
+        else
+        {
+            var digits = 0;
+            while (i < document.Count && document[i].IsChar && document[i].Value is >= '0' and <= '9') { i++; digits++; }
+            if (digits == 0 || i >= document.Count || !document[i].IsChar || document[i].Value != '.') return 0;
+            i++;
+        }
+
+        return i < document.Count && document[i].Kind == CodeKind.Indent ? i + 1 - paragraphStart : 0;
+    }
+
+    /// <summary>
+    /// Turns the paragraphs of the selection into a bulleted or numbered list: a marker and an [-&gt;Indent] at the start of each, so wrapped
+    /// lines hang. Applied to a list of the same kind it takes the markers off again; a bulleted list becomes numbered and back.
+    /// </summary>
+    public void ToggleList(bool numbered)
+    {
+        var (s, e) = Selection;
+        var starts = new List<int>();
+        for (var ps = document.ParagraphStart(s); ps <= Math.Max(s, e > s ? e - 1 : s); ps = document.ParagraphEnd(ps) + 1)
+        {
+            starts.Add(ps);
+            if (document.ParagraphEnd(ps) >= document.Count) break;
+        }
+
+        bool Is(int ps, bool wantNumbered)
+        {
+            var len = MarkerLength(ps);
+            return len > 0 && (document[ps].Value == '\u2022') != wantNumbered;
+        }
+
+        var remove = starts.All(ps => Is(ps, numbered));
+        document.BeginGroup(numbered ? "Numbering" : "Bullets");
+        try
+        {
+            for (var k = starts.Count - 1; k >= 0; k--)
+            {
+                var ps = starts[k];
+                var old = MarkerLength(ps);
+                if (old > 0) document.Delete(ps, old);
+                if (!remove)
+                {
+                    var marker = WpDocument.ToElements(numbered ? (k + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + "." : "\u2022").Append(new Element(CodeKind.Indent)).ToArray();
+                    document.Insert(ps, marker);
+                }
+            }
+        }
+        finally { document.EndGroup(); }
+        if (e > s)
+        {
+            var last = starts[0];
+            for (var k = 1; k < starts.Count; k++) last = document.ParagraphEnd(last) + 1;
+            Select(starts[0], Math.Min(document.Count, document.ParagraphEnd(last)));
+        }
+        else MoveCaret(Math.Clamp(document.ParagraphStart(caret) + MarkerLength(document.ParagraphStart(caret)), 0, document.Count), false);
+    }
+
     /// <summary>Inserts a footnote reference at the caret.</summary>
     public void InsertFootnote(string text)
     {
