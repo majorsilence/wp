@@ -16,6 +16,7 @@ public static class DocxFormat
     {
         var body = new XElement(W + "body");
         var notes = new List<string>();
+        var images = new List<PictureData>();
         XElement MakePara(ExportParagraph p)
         {
             var pPr = new XElement(W + "pPr");
@@ -28,6 +29,7 @@ public static class DocxFormat
             if (pPr.HasElements) para.Add(pPr);
             foreach (var run in p.Runs)
             {
+                if (run.Picture is { } picture) { images.Add(picture); para.Add(DrawingRun(picture, images.Count)); continue; }
                 if (run.Note is null) { AddRun(para, run); continue; }
                 notes.Add(run.Note);
                 para.Add(new XElement(W + "r", new XElement(W + "rPr", new XElement(W + "vertAlign", new XAttribute(W + "val", "superscript"))),
@@ -88,22 +90,57 @@ public static class DocxFormat
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
         {
-            Add(zip, "[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" + (pg.Header is null ? "" : "<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>") + (pg.Footer is null ? "" : "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") + "</Types>");
+            Add(zip, "[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>" + string.Concat(images.Select(x => ImageExtension(x.Bytes)).Distinct().Select(x => $"<Default Extension=\"{x}\" ContentType=\"{ImageMime(x)}\"/>")) + "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" + (pg.Header is null ? "" : "<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>") + (pg.Footer is null ? "" : "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") + "</Types>");
             Add(zip, "_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>");
             Add(zip, "word/document.xml", document.Declaration + Environment.NewLine + document.Root);
-            if (pg.Header is not null || pg.Footer is not null || notes.Count > 0)
+            if (pg.Header is not null || pg.Footer is not null || notes.Count > 0 || images.Count > 0)
             {
                 Add(zip, "word/_rels/document.xml.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
                     + (pg.Header is null ? "" : "<Relationship Id=\"rIdHdr\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>")
                     + (pg.Footer is null ? "" : "<Relationship Id=\"rIdFtr\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>")
+                    + string.Concat(images.Select((x, k) => $"<Relationship Id=\"rIdImg{k + 1}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/image{k + 1}.{ImageExtension(x.Bytes)}\"/>"))
                     + (notes.Count == 0 ? "" : "<Relationship Id=\"rIdFn\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes\" Target=\"footnotes.xml\"/>") + "</Relationships>");
                 if (pg.Header is not null) Add(zip, "word/header1.xml", HeaderFooterPart("hdr", pg.Header));
                 if (pg.Footer is not null) Add(zip, "word/footer1.xml", HeaderFooterPart("ftr", pg.Footer));
                 if (notes.Count > 0) Add(zip, "word/footnotes.xml", FootnotesPart(notes));
+                for (var k = 0; k < images.Count; k++) AddBytes(zip, $"word/media/image{k + 1}.{ImageExtension(images[k].Bytes)}", images[k].Bytes);
             }
         }
 
         return ms.ToArray();
+    }
+
+    internal static string ImageExtension(byte[] b)
+        => b.Length > 3 && b[0] == 0x89 ? "png" : b.Length > 3 && b[0] == 0xFF ? "jpeg" : b.Length > 3 && b[0] == 'G' ? "gif" : "bmp";
+
+    internal static string ImageMime(string ext) => ext switch { "png" => "image/png", "jpeg" => "image/jpeg", "gif" => "image/gif", _ => "image/bmp" };
+
+    private static void AddBytes(ZipArchive zip, string name, byte[] content)
+    {
+        var entry = zip.CreateEntry(name, CompressionLevel.Optimal);
+        using var s = entry.Open();
+        s.Write(content);
+    }
+
+    private static XElement DrawingRun(PictureData pic, int n)
+    {
+        XNamespace wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+        XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        XNamespace pc = "http://schemas.openxmlformats.org/drawingml/2006/picture";
+        XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        var cx = (long)Math.Round(pic.Width * 12700);
+        var cy = (long)Math.Round(pic.Height * 12700);
+        return new XElement(W + "r", new XElement(W + "drawing",
+            new XElement(wp + "inline", new XAttribute("distT", 0), new XAttribute("distB", 0), new XAttribute("distL", 0), new XAttribute("distR", 0),
+                new XElement(wp + "extent", new XAttribute("cx", cx), new XAttribute("cy", cy)),
+                new XElement(wp + "docPr", new XAttribute("id", n), new XAttribute("name", "Picture " + n)),
+                new XElement(a + "graphic", new XAttribute(XNamespace.Xmlns + "a", a),
+                    new XElement(a + "graphicData", new XAttribute("uri", pc.NamespaceName),
+                        new XElement(pc + "pic", new XAttribute(XNamespace.Xmlns + "pic", pc),
+                            new XElement(pc + "nvPicPr", new XElement(pc + "cNvPr", new XAttribute("id", n), new XAttribute("name", "img" + n)), new XElement(pc + "cNvPicPr")),
+                            new XElement(pc + "blipFill", new XElement(a + "blip", new XAttribute(r + "embed", "rIdImg" + n)), new XElement(a + "stretch", new XElement(a + "fillRect"))),
+                            new XElement(pc + "spPr", new XElement(a + "xfrm", new XElement(a + "off", new XAttribute("x", 0), new XAttribute("y", 0)), new XElement(a + "ext", new XAttribute("cx", cx), new XAttribute("cy", cy))),
+                                new XElement(a + "prstGeom", new XAttribute("prst", "rect"), new XElement(a + "avLst")))))))));
     }
 
     private static string FootnotesPart(List<string> notes)
@@ -263,6 +300,15 @@ public static class DocxFormat
             }
         }
 
+        var relTargets = new Dictionary<string, string>();
+        if (zip.GetEntry("word/_rels/document.xml.rels") is { } relEntry)
+        {
+            XDocument relDoc;
+            using (var s = relEntry.Open()) relDoc = XDocument.Load(s);
+            foreach (var rel in relDoc.Descendants())
+                if (rel.Attribute("Id")?.Value is { } rid && rel.Attribute("Target")?.Value is { } target) relTargets[rid] = target;
+        }
+
         void ReadPara(XElement p)
         {
             if (!first) items.Add(Element.HRt);
@@ -294,6 +340,27 @@ public static class DocxFormat
                 {
                     var key = fref.Attribute(W + "id")?.Value;
                     items.Add(new Element(CodeKind.Footnote, 0, key is not null && footnoteTexts.TryGetValue(key, out var note) ? note : ""));
+                    continue;
+                }
+
+                if (r.Descendants().FirstOrDefault(x => x.Name.LocalName == "blip") is { } blip)
+                {
+                    var embed = blip.Attributes().FirstOrDefault(x => x.Name.LocalName == "embed")?.Value;
+                    var extent = r.Descendants().FirstOrDefault(x => x.Name.LocalName == "extent");
+                    if (embed is not null && relTargets.TryGetValue(embed, out var mediaPath) && zip.GetEntry("word/" + mediaPath.TrimStart('/').Replace("word/", "", StringComparison.Ordinal)) is { } media)
+                    {
+                        using var ms = new MemoryStream();
+                        using (var s = media.Open()) s.CopyTo(ms);
+                        var bytes = ms.ToArray();
+                        double Pt(string attr) => double.TryParse(extent?.Attribute(attr)?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var emu) ? emu / 12700 : 0;
+                        var pic = PictureData.FromBytes(bytes, double.MaxValue);
+                        if (pic is not null)
+                        {
+                            if (Pt("cx") > 0 && Pt("cy") > 0) pic = pic with { Width = Pt("cx"), Height = Pt("cy") };
+                            items.Add(new Element(CodeKind.Picture, 0, pic));
+                        }
+                    }
+
                     continue;
                 }
 
@@ -413,6 +480,8 @@ public static class OdtFormat
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+    private const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    private const string XLink = "http://www.w3.org/1999/xlink";
 
     /// <summary>Writes a document as .odt.</summary>
     public static byte[] Write(WpDocument doc)
@@ -462,11 +531,19 @@ public static class OdtFormat
         }
 
         var noteNumber = 0;
+        var images = new List<PictureData>();
         void WriteParagraph(ExportParagraph p)
         {
             body.Append(CultureInfo.InvariantCulture, $"<text:p text:style-name=\"{ParaStyle(p)}\">");
             foreach (var run in p.Runs)
             {
+                if (run.Picture is { } picture)
+                {
+                    images.Add(picture);
+                    body.Append(CultureInfo.InvariantCulture, $"<draw:frame draw:name=\"Image{images.Count}\" text:anchor-type=\"as-char\" svg:width=\"{(picture.Width / 72).ToString("0.####", inv)}in\" svg:height=\"{(picture.Height / 72).ToString("0.####", inv)}in\"><draw:image xlink:href=\"Pictures/img{images.Count}.{DocxFormat.ImageExtension(picture.Bytes)}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>");
+                    continue;
+                }
+
                 if (run.Note is not null)
                 {
                     noteNumber++;
@@ -522,7 +599,7 @@ public static class OdtFormat
 
         var pg = doc.Page;
         string In(double v) => v.ToString("0.####", inv) + "in";
-        var content = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"{Office}\" xmlns:text=\"{Text}\" xmlns:style=\"{Style}\" xmlns:fo=\"{Fo}\" xmlns:svg=\"{Svg}\" xmlns:table=\"{Table}\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"TCell\" style:family=\"table-cell\"><style:table-cell-properties fo:border=\"0.5pt solid #000000\" fo:padding=\"0.04in\"/></style:style>{string.Concat(styles)}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>";
+        var content = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"{Office}\" xmlns:text=\"{Text}\" xmlns:style=\"{Style}\" xmlns:fo=\"{Fo}\" xmlns:svg=\"{Svg}\" xmlns:table=\"{Table}\" xmlns:draw=\"{Draw}\" xmlns:xlink=\"{XLink}\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"TCell\" style:family=\"table-cell\"><style:table-cell-properties fo:border=\"0.5pt solid #000000\" fo:padding=\"0.04in\"/></style:style>{string.Concat(styles)}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>";
         string HeaderFooterXml(string tag, HeaderFooter? hf)
         {
             if (hf is null) return "";
@@ -554,7 +631,13 @@ public static class OdtFormat
             using (var s = mime.Open()) s.Write(Encoding.ASCII.GetBytes("application/vnd.oasis.opendocument.text"));
             Add(zip, "content.xml", content);
             Add(zip, "styles.xml", stylesXml);
-            Add(zip, "META-INF/manifest.xml", $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.2\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>");
+            for (var k = 0; k < images.Count; k++)
+            {
+                var entry = zip.CreateEntry($"Pictures/img{k + 1}.{DocxFormat.ImageExtension(images[k].Bytes)}", CompressionLevel.Optimal);
+                using var es = entry.Open();
+                es.Write(images[k].Bytes);
+            }
+            Add(zip, "META-INF/manifest.xml", $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.2\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>" + string.Concat(images.Select((x, k) => $"<manifest:file-entry manifest:full-path=\"Pictures/img{k + 1}.{DocxFormat.ImageExtension(x.Bytes)}\" manifest:media-type=\"{DocxFormat.ImageMime(DocxFormat.ImageExtension(x.Bytes))}\"/>")) + "</manifest:manifest>");
         }
 
         return ms.ToArray();
@@ -695,6 +778,31 @@ public static class OdtFormat
                         var c = int.TryParse(e.Attribute(textNs + "c")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 1;
                         for (var i = 0; i < c; i++) items.Add(Element.Char(' '));
                         break;
+                    case XElement e when e.Name.NamespaceName == Draw && e.Name.LocalName == "frame":
+                    {
+                        var href = e.Descendants().FirstOrDefault(x => x.Name.LocalName == "image")?.Attributes().FirstOrDefault(x => x.Name.LocalName == "href")?.Value;
+                        if (href is not null && zip.GetEntry(href) is { } media)
+                        {
+                            using var ms = new MemoryStream();
+                            using (var s = media.Open()) s.CopyTo(ms);
+                            double Pt(string a)
+                            {
+                                var v = e.Attributes().FirstOrDefault(x => x.Name.LocalName == a)?.Value;
+                                if (v is null) return 0;
+                                var unit = v.EndsWith("in", StringComparison.Ordinal) ? 72.0 : v.EndsWith("cm", StringComparison.Ordinal) ? 72 / 2.54 : v.EndsWith("mm", StringComparison.Ordinal) ? 72 / 25.4 : v.EndsWith("pt", StringComparison.Ordinal) ? 1 : 0;
+                                return unit > 0 && double.TryParse(v[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d * unit : 0;
+                            }
+
+                            var pic = PictureData.FromBytes(ms.ToArray(), double.MaxValue);
+                            if (pic is not null)
+                            {
+                                if (Pt("width") > 0 && Pt("height") > 0) pic = pic with { Width = Pt("width"), Height = Pt("height") };
+                                items.Add(new Element(CodeKind.Picture, 0, pic));
+                            }
+                        }
+
+                        break;
+                    }
                     case XElement e when e.Name == textNs + "note":
                         items.Add(new Element(CodeKind.Footnote, 0, string.Join(" ", e.Descendants(textNs + "note-body").Descendants(textNs + "p").Select(x => x.Value)).Trim()));
                         break;

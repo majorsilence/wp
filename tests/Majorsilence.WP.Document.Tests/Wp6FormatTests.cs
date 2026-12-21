@@ -353,6 +353,28 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Pictures_round_trip_through_docx_and_odt()
+    {
+        var png = new byte[40];
+        new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }.CopyTo(png, 0);
+        png[19] = 200; png[23] = 100; png[30] = 7;
+        var items = WpDocument.ToElements("before ").ToList();
+        items.Add(new Element(CodeKind.Picture, 0, new PictureData(png, 144, 72)));
+        items.AddRange(WpDocument.ToElements(" after"));
+        var d = new WpDocument();
+        d.Load(items);
+        foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
+        {
+            Assert.Equal("before  after", back.GetText());
+            var at = Enumerable.Range(0, back.Count).Single(i => back[i].Kind == CodeKind.Picture);
+            var pic = Assert.IsType<PictureData>(back[at].Data);
+            Assert.Equal(png, pic.Bytes);
+            Assert.Equal(144, pic.Width, 1);
+            Assert.Equal(72, pic.Height, 1);
+        }
+    }
+
+    [Fact]
     public void Odt_has_its_mimetype_first_and_stored()
     {
         var bytes = OdtFormat.Write(WpDocument.FromText("x"));

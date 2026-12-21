@@ -5,8 +5,9 @@ namespace Majorsilence.WP.Document.Formats;
 /// <summary>A stretch of text in one style.</summary>
 /// <param name="Text">The text; a tab is <c>\t</c>.</param>
 /// <param name="State">The formatting it is in.</param>
+/// <param name="Picture">For an inline picture, the picture (and <paramref name="Text"/> is empty); otherwise null.</param>
 /// <param name="Note">For a footnote reference, the note's text (and <paramref name="Text"/> is empty); otherwise null.</param>
-public sealed record ExportRun(string Text, TextState State, string? Note = null);
+public sealed record ExportRun(string Text, TextState State, string? Note = null, PictureData? Picture = null);
 
 /// <summary>A paragraph as the office formats see it.</summary>
 public sealed class ExportParagraph
@@ -95,6 +96,10 @@ public static class ExportModel
                 case CodeKind.Footnote:
                     FlushRun();
                     current.Runs.Add(new ExportRun("", state.Clone(), e.Data as string ?? ""));
+                    break;
+                case CodeKind.Picture:
+                    FlushRun();
+                    if (e.Data is PictureData picture) current.Runs.Add(new ExportRun("", state.Clone(), null, picture));
                     break;
                 case CodeKind.TableStart:
                     FlushRun();
