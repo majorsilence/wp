@@ -478,6 +478,25 @@ public static class Wp6Format
             Group(body, ColumnGroupId, 1, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Right)));
         }
 
+        if (doc.Page.Columns > 1)
+        {
+            // Define Text Columns: type, line spacing in the text column definition (1.0), the count, then a width for each column and gap.
+            var n = Math.Min(doc.Page.Columns, 6);
+            var gap = (int)Math.Clamp(Math.Round(doc.Page.ColumnGap * 1200), 0, 6000);
+            var text = (int)Math.Clamp(Math.Round(doc.Page.TextWidth * 1200), 1200, 60000);
+            var each = Math.Max(1, (text - gap * (n - 1)) / n);
+            var nd = new List<byte> { 0 };
+            nd.AddRange(BitConverter.GetBytes(0x00010000u));
+            nd.Add((byte)n);
+            for (var k = 0; k < 2 * n - 1; k++)
+            {
+                nd.Add(1);   // a fixed width
+                nd.AddRange(BitConverter.GetBytes((ushort)(k % 2 == 0 ? each : gap)));
+            }
+
+            Group(body, ColumnGroupId, 0x02, 0, [], nd.ToArray());
+        }
+
         var rewriteHeaders = NeedsHeaderRewrite(doc);
         if (rewriteHeaders)
         {
@@ -535,6 +554,9 @@ public static class Wp6Format
         public int TableCols { get; set; }
         public int TableCells { get; set; }
         public int TableDone { get; set; }
+
+        /// <summary>Counts outline numbers, which are written as typed text.</summary>
+        public Outline Outline { get; } = new();
 
         /// <summary>The width of the text area in 1/1200 inch, shared out between a table's columns.</summary>
         public int TextWidth { get; set; } = 6 * 1200;
@@ -768,6 +790,14 @@ public static class Wp6Format
                 }
                 else WriteCellStart(o, font);
                 break;
+            case CodeKind.ParaNumber:
+            {
+                // WordPerfect's own outline needs style packets; the number is written as text after tabs for its level.
+                for (var k = 1; k < Math.Clamp(e.Value, 1, Outline.MaxLevel); k++) Group(o, TabGroupId, 0x02, 0, [], [0, 0]);
+                foreach (var ch in font.Outline.Next(e.Value)) WriteChar(o, ch);
+                Group(o, TabGroupId, 0x02, 0, [], [0, 0]);
+                break;
+            }
             case CodeKind.Footnote when e.Data is string note:
             {
                 // The note's text goes in its own text packet; the body holds an "on" code naming it and an "off" code.

@@ -446,6 +446,9 @@ public class OfficeFormatTests
         var tabled = new WpDocument();
         tabled.Load(grid);
         File.WriteAllBytes(Path.Combine(dir, "table.wpd"), Wp6Format.Write(tabled));
+        var cols = WpDocument.FromText(string.Join(" ", Enumerable.Repeat("Newspaper column text flows from one column to the next.", 40)));
+        cols.Page.Columns = 2;
+        File.WriteAllBytes(Path.Combine(dir, "cols.wpd"), Wp6Format.Write(cols));
         var plain = WpDocument.FromText("Plain document\nSecond line");
         File.WriteAllBytes(Path.Combine(dir, "plain.wpd"), Wp6Format.Write(plain));
         d.Page.Columns = 2;
@@ -496,6 +499,34 @@ public class OfficeFormatTests
         Assert.Equal("Before\na1b1a2b2\nsecond lineAfter", back.GetText());
         // The definition (1), the columns (2), its end (1), four cell codes and the table off code come back as hidden codes.
         Assert.True(Enumerable.Range(0, back.Count).Count(i => back[i].Data is RawCode) >= 9);
+    }
+
+    [Fact]
+    public void Columns_are_written_as_a_text_column_definition_and_the_text_reads_back()
+    {
+        var d = WpDocument.FromText("one two three");
+        d.Page.Columns = 3;
+        d.Page.ColumnGap = 0.25;
+        var bytes = Wp6Format.Write(d);
+        Assert.Equal("one two three", Wp6Format.Read(bytes).GetText());
+        // Define Text Columns (0xD2, sub 2) is in the body, with three columns.
+        var at = Array.FindIndex(bytes, 30, i => i == 0xD2);
+        Assert.True(at > 0 && bytes[at + 1] == 2);
+        Assert.Equal(3, bytes[at + 12]);
+    }
+
+    [Fact]
+    public void Outline_numbers_are_written_as_text()
+    {
+        var items = new List<Element> { new(CodeKind.ParaNumber, 1) };
+        items.AddRange(WpDocument.ToElements("Top\n"));
+        items.Add(new Element(CodeKind.ParaNumber, 2));
+        items.AddRange(WpDocument.ToElements("Child"));
+        var d = new WpDocument();
+        d.Load(items);
+        var text = Wp6Format.Read(Wp6Format.Write(d)).GetText();
+        Assert.Contains("I.", text, StringComparison.Ordinal);
+        Assert.Contains("A.", text, StringComparison.Ordinal);
     }
 
     [Fact]
