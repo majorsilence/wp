@@ -6,12 +6,13 @@ using Font = Majorsilence.Forms.Drawing.Font;
 
 namespace Majorsilence.WP.Controls;
 
-/// <summary>A horizontal ruler lined up with the page of a <see cref="DocumentView"/>. Drag the margin markers to change the margins.</summary>
+/// <summary>A horizontal ruler lined up with the page of a <see cref="DocumentView"/>. Drag the margin markers to change the margins; click to set a tab stop, drag a stop off the ruler to remove it.</summary>
 public class RulerControl : Control
 {
     private readonly DocumentView view;
     private readonly Font font = new("DejaVu Sans", 9f, FontStyle.Regular, GraphicsUnit.Pixel);
-    private int dragging;   // 0 none, 1 left margin, 2 right margin
+    private int dragging;   // 0 none, 1 left margin, 2 right margin, 3 a tab stop
+    private int dragStop;   // the index in the page's tab stops of the stop being dragged
 
     /// <summary>Creates a ruler for a document view.</summary>
     public RulerControl(DocumentView documentView)
@@ -62,6 +63,12 @@ public class RulerControl : Control
             if (major && i > 0) g.DrawRun(i / 8 + "", font, ink, x + 2, 15);
         }
 
+        foreach (var stop in page.TabStops)
+        {
+            var sx = (float)InchToX(l + stop);
+            g.FillPolygon(marker, [new PointF(sx, 9), new PointF(sx, 21), new PointF(sx + 5, 21)]);
+        }
+
         DrawMarker(g, marker, (float)InchToX(l), true);
         DrawMarker(g, marker, (float)InchToX(r), false);
     }
@@ -78,8 +85,24 @@ public class RulerControl : Control
     {
         base.OnMouseDown(e);
         var (_, _, l, r) = view.RulerMetrics();
+        var stops = view.Document.Page.TabStops;
         if (Math.Abs(e.X - InchToX(l)) <= 6) dragging = 1;
         else if (Math.Abs(e.X - InchToX(r)) <= 6) dragging = 2;
+        else if (stops.FindIndex(t => Math.Abs(e.X - InchToX(l + t)) <= 5) is var found and >= 0) { dragging = 3; dragStop = found; }
+        else if (e.Button == MouseButtons.Left && e.X > InchToX(l) && e.X < InchToX(r) && e.Y >= 8)
+        {
+            // A click on the ruler sets a tab stop there (to an eighth of an inch).
+            var inches = Math.Round((XToInch(e.X) - l) * 8) / 8;
+            if (inches > 0 && !stops.Contains(inches))
+            {
+                stops.Add(inches);
+                stops.Sort();
+                view.ApplyPageSetup();
+                Invalidate();
+                dragging = 3;
+                dragStop = stops.IndexOf(inches);
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -95,6 +118,23 @@ public class RulerControl : Control
         }
 
         // Snap to an eighth of an inch and keep at least one inch of text width.
+        if (dragging == 3)
+        {
+            var stops = page.TabStops;
+            var (_, _, ml, _) = view.RulerMetrics();
+            var at = Math.Round((XToInch(e.X) - ml) * 8) / 8;
+            if (at > 0 && dragStop < stops.Count && !stops.Where((_, i) => i != dragStop).Contains(at))
+            {
+                stops[dragStop] = at;
+                stops.Sort();
+                dragStop = stops.IndexOf(at);
+                view.ApplyPageSetup();
+                Invalidate();
+            }
+
+            return;
+        }
+
         var inches = Math.Round(XToInch(e.X) * 8) / 8;
         if (dragging == 1) page.Left = Math.Clamp(inches, 0, page.Width - page.Right - 1);
         else page.Right = Math.Clamp(page.Width - inches, 0, page.Width - page.Left - 1);
@@ -106,6 +146,14 @@ public class RulerControl : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (dragging == 3 && (e.Y < 0 || e.Y > Height) && dragStop < view.Document.Page.TabStops.Count)
+        {
+            // A stop dragged off the ruler is removed.
+            view.Document.Page.TabStops.RemoveAt(dragStop);
+            view.ApplyPageSetup();
+            Invalidate();
+        }
+
         dragging = 0;
     }
 

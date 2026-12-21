@@ -481,4 +481,30 @@ public class DocumentViewTests
         HeadlessRenderer.TextInput(form, "Y");
         Assert.EndsWith("XY", view.Document.GetText(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Clicking_the_ruler_sets_a_tab_stop_and_dragging_it_off_removes_it()
+    {
+        var (_, view) = Open("text");
+        var ruler = new RulerControl(view) { Width = 900 };
+        var (pageLeft, ppi, l, _) = view.RulerMetrics();
+        var x = (int)(pageLeft + (l + 1.5) * ppi);
+        void Send(string handler, int px, int py)
+        {
+            var args = new MouseEventArgs(MouseButtons.Left, 1, px, py, 0);
+            typeof(RulerControl).GetMethod(handler, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(ruler, [args]);
+        }
+
+        Send("OnMouseDown", x, 15);
+        Send("OnMouseUp", x, 15);
+        Assert.Equal([1.5], view.Document.Page.TabStops);
+        Send("OnMouseDown", x, 15);                // on the stop: drag it
+        Send("OnMouseMove", x + (int)(0.5 * ppi), 15);
+        Send("OnMouseUp", x + (int)(0.5 * ppi), 15);
+        Assert.Equal([2.0], view.Document.Page.TabStops);
+        var x2 = (int)(pageLeft + (l + 2.0) * ppi);
+        Send("OnMouseDown", x2, 15);
+        Send("OnMouseUp", x2, 80);                 // released below the ruler: removed
+        Assert.Empty(view.Document.Page.TabStops);
+    }
 }
