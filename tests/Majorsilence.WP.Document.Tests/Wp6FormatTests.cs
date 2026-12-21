@@ -333,6 +333,26 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Picture_sizes_are_read_from_png_jpeg_gif_and_bmp_headers()
+    {
+        var png = new byte[24];
+        new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }.CopyTo(png, 0);
+        png[19] = 200; png[23] = 100;                      // 200 x 100
+        Assert.Equal((200, 100), PictureData.PixelSize(png));
+        var gif = new byte[] { (byte)'G', (byte)'I', (byte)'F', (byte)'8', (byte)'9', (byte)'a', 30, 0, 20, 0 };
+        Assert.Equal((30, 20), PictureData.PixelSize(gif));
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xC0, 0, 11, 8, 0, 50, 0, 60, 3, 0, 0, 0];   // SOF0: 60 x 50
+        Assert.Equal((60, 50), PictureData.PixelSize(jpeg));
+        var bmp = new byte[26];
+        bmp[0] = (byte)'B'; bmp[1] = (byte)'M'; bmp[18] = 40; bmp[22] = 0xF6; bmp[23] = 0xFF; bmp[24] = 0xFF; bmp[25] = 0xFF;   // 40 x -10 (top-down)
+        Assert.Equal((40, 10), PictureData.PixelSize(bmp));
+        Assert.Null(PictureData.PixelSize([1, 2, 3]));
+        var sized = PictureData.FromBytes(png, 100)!;
+        Assert.Equal(100, sized.Width, 3);                  // 150 pt wide at 96 dpi, shrunk to 100
+        Assert.Equal(50, sized.Height, 3);
+    }
+
+    [Fact]
     public void Odt_has_its_mimetype_first_and_stored()
     {
         var bytes = OdtFormat.Write(WpDocument.FromText("x"));

@@ -40,6 +40,10 @@ public enum CodeKind : byte
     TableStart,
     /// <summary>[Cell] ends a table cell, as [HRt] ends a paragraph. Cells run along each row, then down.</summary>
     Cell,
+    /// <summary>[Image] an inline picture; Data is a <see cref="PictureData"/>.</summary>
+    Picture,
+    /// <summary>[HLine] a horizontal rule across the line.</summary>
+    HorizontalLine,
 }
 
 /// <summary>Paragraph justification, numbered as WordPerfect numbers it.</summary>
@@ -181,6 +185,8 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
         CodeKind.Footnote => "Footnote:" + (Data as string),
         CodeKind.TableStart => "Tbl Def:" + Value + "x" + (Data is int r ? r : 0),
         CodeKind.Cell => "Cell",
+        CodeKind.Picture => "Image",
+        CodeKind.HorizontalLine => "HLine",
         _ => (Data as RawCode)?.Label ?? (Data is byte[] b ? $"Code:{b.Length}b" : "Code"),
     };
 }

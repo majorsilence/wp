@@ -69,6 +69,21 @@ public static class DocumentPrinter
             {
                 var x = (left + line.Left + a.X) * Hundredths;
                 var baseline = (top + line.Top + line.Baseline + a.BaselineShift) * Hundredths;
+                if (a.Kind == AtomKind.Rule)
+                {
+                    using var rulePen = new Pen(Color.Black, 1);
+                    var ry = (float)(baseline - a.PictureHeight / 2 * Hundredths);
+                    g.DrawLine(rulePen, (float)x, ry, (float)(x + a.Width * Hundredths), ry);
+                    continue;
+                }
+
+                if (a.Kind == AtomKind.Picture)
+                {
+                    if (a.Picture is not null && Picture(a.Picture) is { } img)
+                        g.DrawImage(img, new RectangleF((float)x, (float)(baseline - a.PictureHeight * Hundredths), (float)(a.Width * Hundredths), (float)(a.PictureHeight * Hundredths)));
+                    continue;
+                }
+
                 var style = (a.Font.Bold ? FontStyle.Bold : FontStyle.Regular) | (a.Font.Italic ? FontStyle.Italic : FontStyle.Regular);
                 var color = a.State.Has(Attr.Redline) ? Color.FromArgb(0xC0, 0, 0) : a.State.Color != 0 ? Color.FromArgb(a.State.Color | unchecked((int)0xFF000000)) : Color.Black;
                 using var brush = new SolidBrush(color);
@@ -96,6 +111,12 @@ public static class DocumentPrinter
                 }
             }
         }
+    }
+
+    private static Majorsilence.Forms.Drawing.Image? Picture(PictureData pic)
+    {
+        try { return Majorsilence.Forms.Drawing.Image.FromStream(new MemoryStream(pic.Bytes)); }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or NotSupportedException or IOException) { return null; }
     }
 
     private static void DrawFootnotes(Graphics g, WpDocument doc, PageLayout page, Dictionary<(string, int, FontStyle), Font> fonts)

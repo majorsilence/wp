@@ -11,6 +11,10 @@ public enum AtomKind : byte
     Space,
     /// <summary>A [Tab] or [-&gt;Indent] gap.</summary>
     Gap,
+    /// <summary>An inline picture; <see cref="Atom.Picture"/> holds it.</summary>
+    Picture,
+    /// <summary>A horizontal rule.</summary>
+    Rule,
 }
 
 /// <summary>The smallest drawn piece of a line: a word fragment, spaces or a tab gap, in one style.</summary>
@@ -43,6 +47,12 @@ public sealed class Atom
 
     /// <summary>Gets or sets the width, in points.</summary>
     public double Width { get; set; }
+
+    /// <summary>Gets the picture shown, for <see cref="AtomKind.Picture"/>.</summary>
+    public PictureData? Picture { get; init; }
+
+    /// <summary>Gets the height of a picture or rule above the baseline, in points.</summary>
+    public double PictureHeight { get; init; }
 
     /// <summary>Gets the vertical shift of the baseline for superscript (negative, up) and subscript (positive).</summary>
     public double BaselineShift { get; init; }

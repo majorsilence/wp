@@ -251,4 +251,27 @@ public class LayoutTests
         Assert.Equal(1, layout.CellAt(d.Count - 2)!.Value.Cell);
         Assert.Equal(0, layout.CellAt(3)!.Value.Cell);
     }
+
+    [Fact]
+    public void A_picture_sits_on_the_baseline_and_makes_its_line_taller_and_a_rule_spans_the_line()
+    {
+        var d = WpDocument.FromText("ab");
+        var layout = new DocumentLayout(d, new FixedWidthMeasurer());
+        var plain = layout.Pages[0].Lines[0].Height;
+        d.Insert(1, new Element(CodeKind.Picture, 0, new PictureData([1], 100, 80)));
+        var line = layout.Pages[0].Lines[0];
+        var pic = line.Atoms.Single(a => a.Kind == AtomKind.Picture);
+        Assert.Equal(100, pic.Width);
+        Assert.True(line.Height > plain);
+        Assert.True(line.Baseline >= 80);
+        // Wider than the column: scaled down, keeping the shape.
+        d.Insert(1, new Element(CodeKind.Picture, 0, new PictureData([2], 936, 468)));
+        var big = layout.Pages[0].Lines.SelectMany(l => l.Atoms).Single(a => a.Picture?.Bytes[0] == 2);
+        Assert.Equal(468, big.Width, 3);
+        Assert.Equal(234, big.PictureHeight, 3);
+        d.Insert(d.Count, new Element(CodeKind.HorizontalLine));
+        var ruleLine = layout.Pages[0].Lines.Single(l => l.Atoms.Any(a => a.Kind == AtomKind.Rule));
+        Assert.Single(ruleLine.Atoms);                                   // the rule has a line to itself
+        Assert.Equal(468, ruleLine.Atoms[0].Width, 3);
+    }
 }

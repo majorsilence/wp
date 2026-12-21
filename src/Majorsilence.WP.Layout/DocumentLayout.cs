@@ -317,6 +317,43 @@ public sealed class DocumentLayout
                     if (wordStart < 0) { wordStart = i; wordState = state.Clone(); }
                     wordText.Append(char.ConvertFromUtf32(e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) ? e.Value : 0xFFFD));
                     break;
+                case CodeKind.Picture or CodeKind.HorizontalLine:
+                {
+                    EndWord(i);
+                    if (spaceStart >= 0) EndSpace(i);
+                    var room = Math.Max(18, avail - indent - rightIndent);
+                    Atom a;
+                    if (e.Kind == CodeKind.HorizontalLine)
+                        a = new Atom { Start = i, Count = 1, Kind = AtomKind.Rule, Font = FontOf(state), State = state.Clone(), Width = room, PictureHeight = 6 };
+                    else
+                    {
+                        var pic = e.Data as PictureData;
+                        var w = pic?.Width ?? 0;
+                        var h = pic?.Height ?? 0;
+                        if (w > room && w > 0) { h *= room / w; w = room; }
+                        a = new Atom { Start = i, Count = 1, Kind = AtomKind.Picture, Font = FontOf(state), State = state.Clone(), Width = w, PictureHeight = h, Picture = pic };
+                    }
+
+                    if (e.Kind == CodeKind.HorizontalLine)
+                    {
+                        // A rule has a line to itself.
+                        CloseTokens(i);
+                        CommitPending();
+                        if (line.Atoms.Count > 0) { Flush(false, false, i); StartNext(i); }
+                        pending.Add(a);
+                        pendingWidth += a.Width;
+                        CommitPending();
+                        i++;
+                        Flush(false, false, i);
+                        StartNext(i);
+                        continue;
+                    }
+
+                    pending.Add(a);
+                    pendingWidth += a.Width;
+                    i++;
+                    continue;
+                }
                 case CodeKind.Footnote:
                 {
                     // The reference is a superscript number, a word of its own. Pagination renumbers it.
@@ -467,6 +504,14 @@ public sealed class DocumentLayout
         line.Height = (asc + desc) * 1.15 * spacing;
         line.Baseline = asc * 1.15 * spacing - (asc + desc) * 0.15 * spacing * 0.5 + 0;
         line.Baseline = Math.Min(line.Baseline, line.Height - desc);
+        var tallest = 0.0;
+        foreach (var a in line.Atoms) tallest = Math.Max(tallest, a.PictureHeight);
+        if (tallest > 0)
+        {
+            // A picture stands on the baseline: the line grows to hold it and the text's descent below.
+            line.Baseline = Math.Max(line.Baseline, tallest + 1);
+            line.Height = Math.Max(line.Height, line.Baseline + desc * 1.15 * spacing);
+        }
 
         // Trailing spaces hang: they do not count when aligning.
         var last = line.Atoms.Count - 1;

@@ -567,6 +567,30 @@ public class DocumentView : Control
         }
     }
 
+    private readonly Dictionary<byte[], Majorsilence.Forms.Drawing.Image?> pictureImages = new(ReferenceEqualityComparer.Instance as IEqualityComparer<byte[]>);
+
+    private Majorsilence.Forms.Drawing.Image? PictureImage(PictureData pic)
+    {
+        if (pictureImages.TryGetValue(pic.Bytes, out var cached)) return cached;
+        Majorsilence.Forms.Drawing.Image? image;
+        try { image = Majorsilence.Forms.Drawing.Image.FromStream(new MemoryStream(pic.Bytes)); }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or NotSupportedException or IOException) { image = null; }
+        pictureImages[pic.Bytes] = image;
+        return image;
+    }
+
+    /// <summary>Inserts a picture from image file bytes at the caret, sized at 96 dpi and shrunk to fit the column. Returns false when the bytes are not a PNG, JPEG, GIF or BMP.</summary>
+    public bool InsertPicture(byte[] bytes)
+    {
+        var pic = PictureData.FromBytes(bytes, layout.ColumnWidth);
+        if (pic is null) return false;
+        TypeElements([new Element(CodeKind.Picture, 0, pic)]);
+        return true;
+    }
+
+    /// <summary>Inserts a horizontal rule at the caret.</summary>
+    public void InsertHorizontalLine() => TypeElements([new Element(CodeKind.HorizontalLine)]);
+
     /// <summary>Inserts a footnote reference at the caret.</summary>
     public void InsertFootnote(string text)
     {
@@ -635,6 +659,23 @@ public class DocumentView : Control
             if (a.Kind == AtomKind.Gap) continue;
             var x = tl + (line.Left + a.X) * PxPerPoint;
             var baseline = ly + (line.Baseline + a.BaselineShift) * PxPerPoint;
+            if (a.Kind == AtomKind.Rule)
+            {
+                using var rulePen = new Pen(Color.Black, 1);
+                var ry = (float)(baseline - a.PictureHeight / 2 * PxPerPoint);
+                g.DrawLine(rulePen, (float)x, ry, (float)(x + a.Width * PxPerPoint), ry);
+                continue;
+            }
+
+            if (a.Kind == AtomKind.Picture)
+            {
+                if (a.Picture is not null && PictureImage(a.Picture) is { } img)
+                    g.DrawImage(img, new RectangleF((float)x, (float)(baseline - a.PictureHeight * PxPerPoint), (float)(a.Width * PxPerPoint), (float)(a.PictureHeight * PxPerPoint)));
+                else
+                    using (var missing = new Pen(Color.Gray, 1)) g.DrawRectangle(missing, (float)x, (float)(baseline - a.PictureHeight * PxPerPoint), (float)(a.Width * PxPerPoint), (float)(a.PictureHeight * PxPerPoint));
+                continue;
+            }
+
             var style = (a.Font.Bold ? FontStyle.Bold : FontStyle.Regular) | (a.Font.Italic ? FontStyle.Italic : FontStyle.Regular);
             var color = a.State.Has(Attr.Redline) ? Color.FromArgb(0xC0, 0, 0) : a.State.Color != 0 ? Color.FromArgb(a.State.Color | unchecked((int)0xFF000000)) : Color.Black;
             using var brush = new SolidBrush(color);

@@ -139,8 +139,8 @@ public sealed partial class MainForm
             Item("&Numbering", () => view.ToggleList(true)),
             Item("Page &Number...", InsertPageNumber),
             Item("&Table...", CreateTable),
-            Item("&Image / Text Box...", null),
-            Item("&Line / Shape...", null)));
+            Item("&Image...", InsertPicture),
+            Item("&Horizontal Line", () => view.InsertHorizontalLine())));
 
         justifyItems.Clear();
         foreach (var (text, j, key) in new[]
@@ -321,6 +321,21 @@ public sealed partial class MainForm
     {
         using var dialog = new FootnoteDialog();
         if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertFootnote(dialog.Note);
+    }
+
+    private void InsertPicture()
+    {
+        using var dialog = new OpenFileDialog { Filter = "Pictures (*.png;*.jpg;*.jpeg;*.gif;*.bmp)|*.png;*.jpg;*.jpeg;*.gif;*.bmp|All files (*.*)|*.*", Title = "Insert Image" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            if (!view.InsertPicture(File.ReadAllBytes(dialog.FileName)))
+                MessageBox.Show(this, "That file is not a PNG, JPEG, GIF or BMP picture.", "Insert Image", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "The picture could not be read: " + e.Message, "Insert Image", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void CreateTable()
