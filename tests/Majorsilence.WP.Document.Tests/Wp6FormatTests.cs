@@ -376,6 +376,24 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Outline_labels_count_per_level_and_restart_under_a_higher_level()
+    {
+        var o = new Outline();
+        var labels = new List<string>();
+        foreach (var level in (int[])[1, 2, 2, 3, 1, 2, 3, 4, 5]) labels.Add(o.Next(level));
+        Assert.Equal(["I.", "A.", "B.", "1.", "II.", "A.", "1.", "a.", "(1)"], labels);
+        Assert.Equal("XIV.", Outline.Label(1, 14));
+        Assert.Equal("AA.", Outline.Label(2, 27));
+        var d = new WpDocument();
+        var items = new List<Element> { new(CodeKind.ParaNumber, 1) };
+        items.AddRange(WpDocument.ToElements("Top\n"));
+        items.Add(new Element(CodeKind.ParaNumber, 2));
+        items.AddRange(WpDocument.ToElements("Child"));
+        d.Load(items);
+        Assert.Equal("I.\tTop\n\tA.\tChild", string.Join("\n", ExportModel.Build(d).Select(p => string.Concat(p.Runs.Select(r => r.Text)))));
+    }
+
+    [Fact]
     public void Odt_has_its_mimetype_first_and_stored()
     {
         var bytes = OdtFormat.Write(WpDocument.FromText("x"));

@@ -50,6 +50,7 @@ public static class ExportModel
         var text = new StringBuilder();
         TextState? runState = null;
         var pendingBreak = false;
+        var outline = new Outline();
         var tableCount = 0;
         var inTable = false;
         var tableCols = 0;
@@ -97,6 +98,11 @@ public static class ExportModel
                 case CodeKind.Footnote:
                     FlushRun();
                     current.Runs.Add(new ExportRun("", state.Clone(), e.Data as string ?? "", null, e.Value == 1));
+                    break;
+                case CodeKind.ParaNumber:
+                    // The office formats get the number as text, indented with tabs: they have no outline codes here.
+                    FlushRun();
+                    current.Runs.Add(new ExportRun(new string('\t', Math.Clamp(e.Value, 1, Outline.MaxLevel) - 1) + outline.Next(e.Value) + "\t", state.Clone()));
                     break;
                 case CodeKind.Picture:
                     FlushRun();

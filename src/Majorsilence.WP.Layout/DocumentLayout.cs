@@ -317,6 +317,26 @@ public sealed class DocumentLayout
                     if (wordStart < 0) { wordStart = i; wordState = state.Clone(); }
                     wordText.Append(char.ConvertFromUtf32(e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) ? e.Value : 0xFFFD));
                     break;
+                case CodeKind.ParaNumber:
+                {
+                    // The number sits at its level's indent; the text and wrapped lines start at the next stop after it.
+                    CloseTokens(i);
+                    CommitPending();
+                    var level = Math.Clamp(e.Value, 1, Outline.MaxLevel);
+                    var startX = Math.Max(x, (level - 1) * tabs);
+                    var font = FontOf(state);
+                    if (startX > x) line.Atoms.Add(new Atom { Start = i, Count = 0, Kind = AtomKind.Gap, Font = font, State = state.Clone(), X = x, Width = startX - x });
+                    var labelWidth = measurer.Width("VIII.", font);
+                    line.Atoms.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Word, Text = Outline.Label(level, 1), Font = font, State = state.Clone(), X = startX, Width = labelWidth });
+                    var after = (Math.Floor((startX + labelWidth - 0.001) / tabs) + 1) * tabs;
+                    if (after > avail - rightIndent) after = Math.Max(startX + labelWidth, avail - rightIndent);
+                    line.Atoms.Add(new Atom { Start = i + 1, Count = 0, Kind = AtomKind.Gap, Font = font, State = state.Clone(), X = startX + labelWidth, Width = after - startX - labelWidth });
+                    indent = after;
+                    x = after;
+                    lineWidth = x - indent;
+                    i++;
+                    continue;
+                }
                 case CodeKind.Picture or CodeKind.HorizontalLine:
                 {
                     EndWord(i);
@@ -564,6 +584,7 @@ public sealed class DocumentLayout
         var step = colWidth + Math.Clamp(doc.Page.ColumnGap, 0, 2) * 72;
         var column = 0;
         var endnotes = new List<string>();
+        var outline = new Outline();
         for (var pi = 0; pi < paragraphs.Count; pi++)
         {
             var p = paragraphs[pi];
@@ -582,6 +603,7 @@ public sealed class DocumentLayout
                 foreach (var l in cells.SelectMany(c => c))
                 {
                     NumberEndnotes(l, endnotes);
+                    NumberParagraphs(l, outline);
                     rowNotes.AddRange(NotesOn(l, noteNumber + rowNotes.Count));
                 }
                 var rowNoteHeight = rowNotes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && rowNotes.Count > 0 ? NoteSeparator : 0);
@@ -624,6 +646,7 @@ public sealed class DocumentLayout
             foreach (var line in p.Lines)
             {
                 NumberEndnotes(line, endnotes);
+                NumberParagraphs(line, outline);
                 var notes = NotesOn(line, noteNumber);
                 var noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && notes.Count > 0 ? NoteSeparator : 0);
                 if (top + line.Height + page.FootnoteHeight + noteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
@@ -713,6 +736,18 @@ public sealed class DocumentLayout
         }
 
         return result;
+    }
+
+    // Works out the outline numbers of the paragraphs that start on this line and puts them on their atoms.
+    private void NumberParagraphs(Line line, Outline outline)
+    {
+        for (var i = line.Start; i < line.End && i < doc.Count; i++)
+        {
+            if (doc[i].Kind != CodeKind.ParaNumber) continue;
+            var label = outline.Next(doc[i].Value);
+            foreach (var a in line.Atoms)
+                if (a.Start == i && a.Kind == AtomKind.Word) a.Text = label;
+        }
     }
 
     // Numbers the endnote references on a line i, ii, iii... in document order and collects their text.

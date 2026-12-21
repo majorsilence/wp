@@ -466,6 +466,101 @@ public class DocumentView : Control
         else MoveCaret(Math.Clamp(document.ParagraphStart(caret) + MarkerLength(document.ParagraphStart(caret)), 0, document.Count), false);
     }
 
+    // True when the caret is at the start of the text of an outline-numbered paragraph (just after its number).
+    private bool AtOutlineStart()
+    {
+        var ps = document.ParagraphStart(caret);
+        return ps < document.Count && document[ps].Kind == CodeKind.ParaNumber && caret <= ps + 1 && !HasSelection;
+    }
+
+    /// <summary>The Enter key: ends the paragraph; in an outline it starts the next numbered paragraph, and on an empty numbered paragraph it ends the outline.</summary>
+    private void EnterKey()
+    {
+        var (s, e) = Selection;
+        var ps = document.ParagraphStart(s);
+        if (e == s && ps < document.Count && document[ps].Kind == CodeKind.ParaNumber)
+        {
+            var level = document[ps].Value;
+            if (s == ps + 1 && document.ParagraphEnd(ps) == s)
+            {
+                document.Delete(ps, 1);
+                MoveCaret(ps, false);
+                return;
+            }
+
+            document.BeginGroup("Enter");
+            try
+            {
+                document.Insert(s, [Element.HRt, new Element(CodeKind.ParaNumber, level)]);
+                MoveCaret(s + 2, false);
+            }
+            finally { document.EndGroup(); }
+            return;
+        }
+
+        TypeElements([Element.HRt]);
+    }
+
+    private List<int> SelectedParagraphStarts()
+    {
+        var (s, e) = Selection;
+        var starts = new List<int>();
+        for (var ps = document.ParagraphStart(s); ps <= Math.Max(s, e > s ? e - 1 : s); ps = document.ParagraphEnd(ps) + 1)
+        {
+            starts.Add(ps);
+            if (document.ParagraphEnd(ps) >= document.Count) break;
+        }
+
+        return starts;
+    }
+
+    /// <summary>Numbers the paragraphs of the selection as an outline (I. A. 1. a. (1) by level), or takes the numbers off if they all have one.</summary>
+    public void ToggleOutline()
+    {
+        var (s, e) = Selection;
+        var starts = SelectedParagraphStarts();
+        var remove = starts.All(ps => ps < document.Count && document[ps].Kind == CodeKind.ParaNumber);
+        document.BeginGroup("Outline");
+        try
+        {
+            for (var k = starts.Count - 1; k >= 0; k--)
+            {
+                if (remove) document.Delete(starts[k], 1);
+                else if (starts[k] >= document.Count || document[starts[k]].Kind != CodeKind.ParaNumber) document.Insert(starts[k], new Element(CodeKind.ParaNumber, 1));
+            }
+        }
+        finally { document.EndGroup(); }
+        if (e > s)
+        {
+            var last = starts[0];
+            for (var k = 1; k < starts.Count; k++) last = document.ParagraphEnd(last) + 1;
+            Select(starts[0], Math.Min(document.Count, document.ParagraphEnd(last)));
+        }
+        else MoveCaret(Math.Clamp(caret, 0, document.Count), false);
+    }
+
+    /// <summary>Moves the numbered paragraphs of the selection (or the caret's paragraph) down (+1) or up (-1) a level.</summary>
+    public bool ChangeOutlineLevel(int delta)
+    {
+        var changed = false;
+        var keep = caret;
+        document.BeginGroup("Outline level");
+        try
+        {
+            foreach (var ps in SelectedParagraphStarts())
+            {
+                if (ps >= document.Count || document[ps].Kind != CodeKind.ParaNumber) continue;
+                var level = Math.Clamp(document[ps].Value + Math.Sign(delta), 1, Outline.MaxLevel);
+                if (level == document[ps].Value) continue;
+                document.Replace(ps, 1, [new Element(CodeKind.ParaNumber, level)], "Outline level", false);
+                changed = true;
+            }
+        }
+        finally { document.EndGroup(); }
+        MoveCaret(Math.Clamp(keep, 0, document.Count), false);
+        return changed;
+    }
+
     // Deletes the elements in [s, e) except the codes that make up a table's structure, so cells cannot be merged by accident.
     private void DeleteSpan(int s, int e)
     {
@@ -1156,7 +1251,9 @@ public class DocumentView : Control
             case Keys.End: MoveCaret(layout.LineBounds(caret).End, shift); return true;
             case Keys.Back: Backspace(); return true;
             case Keys.Delete: DeleteForward(); return true;
-            case Keys.Enter: TypeElements([Element.HRt]); return true;
+            case Keys.Enter: EnterKey(); return true;
+            case Keys.Tab when AtOutlineStart(): ChangeOutlineLevel(1); return true;
+            case Keys.Tab | Keys.Shift when AtOutlineStart(): ChangeOutlineLevel(-1); return true;
             case Keys.Tab when layout.CellAt(caret) is not null: MoveToCell(1); return true;
             case Keys.Tab | Keys.Shift when layout.CellAt(caret) is not null: MoveToCell(-1); return true;
             case Keys.Tab: TypeElements([Element.Tab]); return true;

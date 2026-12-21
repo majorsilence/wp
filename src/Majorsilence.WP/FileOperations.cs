@@ -132,7 +132,7 @@ internal static class FileOperations
     /// <summary>Returns whether the document holds footnotes, tables or columns, which the WordPerfect 6 writer and the DOCX/ODT exporters do not write yet.</summary>
     public static bool HasFootnotes(WpDocument doc)
     {
-        for (var i = 0; i < doc.Count; i++) if (doc[i].Kind is CodeKind.Footnote or CodeKind.TableStart or CodeKind.Picture or CodeKind.HorizontalLine) return true;
+        for (var i = 0; i < doc.Count; i++) if (doc[i].Kind is CodeKind.Footnote or CodeKind.TableStart or CodeKind.Picture or CodeKind.HorizontalLine or CodeKind.ParaNumber) return true;
         return doc.Page.Columns > 1;
     }
 

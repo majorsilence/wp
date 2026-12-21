@@ -3,6 +3,7 @@ using Majorsilence.Forms.Drawing;
 using Majorsilence.Forms.Headless;
 using Majorsilence.WP.Controls;
 using Majorsilence.WP.Document;
+using Majorsilence.WP.Layout;
 using Xunit;
 
 namespace Majorsilence.WP.Controls.Tests;
@@ -386,5 +387,39 @@ public class DocumentViewTests
     private static void TypeKeysTo(Form form, string text)
     {
         foreach (var c in text) HeadlessRenderer.TextInput(form, c.ToString());
+    }
+
+    [Fact]
+    public void Outline_numbers_follow_levels_continue_on_enter_and_end_on_an_empty_item()
+    {
+        var (form, view) = Open("Intro\nSecond\nThird");
+        view.SelectAll();
+        view.ToggleOutline();
+        string Labels() => string.Join(" ", view.TextLayout.Pages[0].Lines.SelectMany(l => l.Atoms).Where(a => a.Kind == AtomKind.Word && a.Start >= 0 && view.Document[a.Start].Kind == CodeKind.ParaNumber).Select(a => a.Text));
+        Assert.Equal("I. II. III.", Labels());
+        view.CaretIndex = ElementIndexAfterNumber(view, 1);
+        HeadlessRenderer.KeyDown(form, Keys.Tab);                // demote "Second"
+        Assert.Equal("I. A. II.", Labels());
+        view.CaretIndex = view.Document.Count;
+        HeadlessRenderer.KeyDown(form, Keys.Enter);              // a new numbered paragraph
+        Assert.Equal("I. A. II. III.", Labels());
+        HeadlessRenderer.KeyDown(form, Keys.Enter);              // empty item: the outline ends
+        Assert.Equal("I. A. II.", Labels());
+        view.Select(0, view.Document.Count);
+        view.ToggleOutline();
+        Assert.DoesNotContain(Enumerable.Range(0, view.Document.Count), i => view.Document[i].Kind == CodeKind.ParaNumber);
+    }
+
+    private static int ElementIndexAfterNumber(DocumentView view, int paragraph)
+    {
+        var seen = 0;
+        for (var i = 0; i < view.Document.Count; i++)
+            if (view.Document[i].Kind == CodeKind.ParaNumber)
+            {
+                if (seen == paragraph) return i + 1;
+                seen++;
+            }
+
+        return 0;
     }
 }
