@@ -970,4 +970,25 @@ public class HeaderFooterReadTests
         Assert.True(Replay(items, items.FindIndex(e => e.Kind == CodeKind.Char && e.Value == 'b') + 1, start).Has(Attr.Bold));
         Assert.Null(ClipboardFormats.FromRtf("not rtf", start));
     }
+
+    [Fact]
+    public void Mail_merge_fills_one_copy_per_row_and_keeps_formatting_and_unknown_fields()
+    {
+        var d = WpDocument.FromText("Dear {{Name}}, your balance is {{Balance}} {{Nope}}.");
+        d.Insert(0, new[] { Element.On(Attr.Bold) });
+        var data = MailMerge.ReadDelimited("Name;Balance\r\n\"Smith, Jo\";10\r\nLee;\"2\"\"5\"\r\n")!;
+        Assert.Equal(["Name", "Balance"], data.Fields);
+        Assert.Equal(2, data.Rows.Count);
+        Assert.Equal("Smith, Jo", data.Rows[0][0]);
+        Assert.Equal("2\"5", data.Rows[1][1]);
+        Assert.Equal(["Name", "Balance", "Nope"], MailMerge.FieldsIn(d));
+        var (merged, missing) = MailMerge.Run(d, data);
+        Assert.Equal(["Nope"], missing);
+        var text = merged.GetText();
+        Assert.Contains("Dear Smith, Jo, your balance is 10 {{Nope}}.", text);
+        Assert.Contains("Dear Lee, your balance is 2\"5 {{Nope}}.", text);
+        Assert.Equal(1, Enumerable.Range(0, merged.Count).Count(i => merged[i].Kind == CodeKind.HardPage));
+        Assert.True(merged.StateAt(5).Has(Attr.Bold));                                  // the letter's formatting is in every copy
+        Assert.Null(MailMerge.ReadDelimited("  "));
+    }
 }

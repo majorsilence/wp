@@ -46,7 +46,7 @@ public sealed class PageSetup
     public double TabInterval { get; set; } = 0.5;
 
     /// <summary>Gets the tab stops set one by one, in inches from the left margin, in order. Past the last one, stops repeat at <see cref="TabInterval"/>.</summary>
-    public List<double> TabStops { get; } = [];
+    public List<double> TabStops { get; private set; } = [];
 
     /// <summary>Gets or sets the number of columns read from a file's own column definition (0 when it had none). The writer keeps that definition while the columns are unchanged.</summary>
     public int ColumnsRead { get; set; }
@@ -101,5 +101,10 @@ public sealed class PageSetup
     public double TextHeight => Math.Max(0.5, Height - Top - Bottom);
 
     /// <summary>Copies the setup.</summary>
-    public PageSetup Clone() => (PageSetup)MemberwiseClone();
+    public PageSetup Clone()
+    {
+        var copy = (PageSetup)MemberwiseClone();
+        copy.TabStops = [.. TabStops];
+        return copy;
+    }
 }

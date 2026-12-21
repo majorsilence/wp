@@ -217,7 +217,7 @@ public sealed partial class MainForm
             Sep(),
             Item("&Word Count", ShowWordCount),
             Item("&Sort...", null, shortcutText: "Alt+F9"),
-            Item("&Merge...", null, shortcutText: "Shift+F9"),
+            Item("&Merge...", ShowMerge, Keys.Shift | Keys.F9),
             Item("Ma&cro", null),
             Sep(),
             Item("Se&ttings...", ShowSettings, Keys.Alt | Keys.F12)));
@@ -417,6 +417,36 @@ public sealed partial class MainForm
         view.SetTableFormat(widths, dialog.Borders);
         view.SetHeaderRows(dialog.HeaderRows);
         if (dialog.Fill is { } fill) view.SetTableFill(dialog.FillScope, fill);
+    }
+
+    private void ShowMerge()
+    {
+        var fields = MailMerge.FieldsIn(view.Document);
+        if (fields.Count == 0)
+        {
+            MessageBox.Show(this, "Write the fields of the letter as {{Name}}, {{Address}} and so on, then merge it with a data file whose first row names them.", "Merge", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var dialog = new OpenFileDialog { Filter = "Data files (*.csv;*.txt;*.tsv)|*.csv;*.txt;*.tsv|All files (*.*)|*.*", Title = "Merge: choose the data file" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            if (MailMerge.ReadDelimited(File.ReadAllText(dialog.FileName)) is not { Rows.Count: > 0 } data)
+            {
+                MessageBox.Show(this, "The data file has no records: the first row must name the fields and the rows after it hold the data.", "Merge", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var (merged, missing) = MailMerge.Run(view.Document, data);
+            OpenDocument(merged, "Merge result");
+            if (missing.Count > 0)
+                MessageBox.Show(this, "The data file has no field named " + string.Join(", ", missing) + "; those were left as written.", "Merge", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "The data file could not be read: " + e.Message, "Merge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void ShowFormula()

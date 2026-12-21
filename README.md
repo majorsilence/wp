@@ -24,7 +24,7 @@ headers and footers are shown. Copy puts plain text, Rich Text Format and HTML o
 See `docs/feature-matrix.md` for each feature and what it leaves out.
 
 Not done: the faithful libwpd port (`wpd2raw`, event-for-event `.raw` comparison), floating text boxes (a text box sits on a line of its own and is not saved to .wpd), pictures, lines, text boxes, joined cells, fills, header rows, table borders and styles in `.wpd`, IME
-(needs a change in Majorsilence.Forms), and the backlog in the matrix (macros, merge, PDF forms, and so on).
+(needs a change in Majorsilence.Forms), and the backlog in the matrix (macros, PDF forms, and so on).
 
 Deviation from the plan: the plan put a faithful libwpd port first. A working editor over a lossless WP6 reader was built
 first instead, so the port's remaining parts are deferred.
