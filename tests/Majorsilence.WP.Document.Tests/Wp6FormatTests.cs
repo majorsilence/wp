@@ -572,6 +572,19 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Tab_stops_follow_the_custom_list_then_the_interval()
+    {
+        var page = new PageSetup { TabInterval = 0.5 };
+        Assert.Equal(36, page.NextTabStop(1));                 // no custom stops: every half inch
+        Assert.Equal(72, page.NextTabStop(37));
+        page.TabStops.AddRange([1, 2.5]);
+        Assert.Equal(72, page.NextTabStop(10));
+        Assert.Equal(180, page.NextTabStop(72));
+        Assert.Equal(180 + 36, page.NextTabStop(181));         // past the last one, every half inch from it
+        Assert.Equal(180 + 72, page.NextTabStop(180 + 37));
+    }
+
+    [Fact]
     public void Header_B_serves_even_pages_and_A_the_rest()
     {
         var page = new PageSetup { Header = new HeaderFooter("A"), FooterB = new HeaderFooter("FB") };

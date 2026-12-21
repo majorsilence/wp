@@ -400,7 +400,7 @@ public sealed class DocumentLayout
                 {
                     CloseTokens(i);
                     CommitPending();
-                    var next = (Math.Floor((x - 0.001) / tabs) + 1) * tabs;
+                    var next = doc.Page.NextTabStop(x);
                     if (e.Kind != CodeKind.Tab)
                     {
                         indent = next;

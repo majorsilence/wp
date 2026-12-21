@@ -45,6 +45,25 @@ public sealed class PageSetup
     /// <summary>Gets or sets the distance between tab stops, in inches, measured from the left margin (0.1 to 4).</summary>
     public double TabInterval { get; set; } = 0.5;
 
+    /// <summary>Gets the tab stops set one by one, in inches from the left margin, in order. Past the last one, stops repeat at <see cref="TabInterval"/>.</summary>
+    public List<double> TabStops { get; } = [];
+
+    /// <summary>Returns the position, in points from the left margin, of the next tab stop after <paramref name="x"/> points.</summary>
+    public double NextTabStop(double x)
+    {
+        var interval = Math.Clamp(TabInterval, 0.1, 4) * 72;
+        var last = 0.0;
+        foreach (var stop in TabStops)
+        {
+            var at = stop * 72;
+            last = Math.Max(last, at);
+            if (at > x + 0.001) return at;
+        }
+
+        // Without custom stops (or past the last) the stops repeat at the interval, counted from the margin.
+        return TabStops.Count == 0 ? (Math.Floor((x - 0.001) / interval) + 1) * interval : last + (Math.Floor((x - last - 0.001) / interval) + 1) * interval;
+    }
+
     /// <summary>Gets or sets the header (Header A), or null when there is none.</summary>
     public HeaderFooter? Header { get; set; }
 

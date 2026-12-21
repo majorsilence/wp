@@ -1312,9 +1312,11 @@ public class DocumentView : Control
         var x = shadowX;
         shadowX = null;
         if (x is not { } sx || at != shadowIndex || !ShadowCursor || !applies) return [];
-        var iv = Math.Clamp(document.Page.TabInterval, 0.1, 4) * 72;
-        var n = (int)(Math.Floor(sx / iv) - Math.Floor(layout.Locate(at).X / iv));
-        return n > 0 ? [.. Enumerable.Repeat(Element.Tab, Math.Min(n, 40))] : [];
+        // One tab per stop between the end of the line and the click.
+        var from = layout.Locate(at).X;
+        var tabs = new List<Element>();
+        for (var stop = document.Page.NextTabStop(from); stop <= sx && tabs.Count < 40; stop = document.Page.NextTabStop(stop + 0.01)) tabs.Add(Element.Tab);
+        return [.. tabs];
     }
 
     private void TypeElements(Element[] items)

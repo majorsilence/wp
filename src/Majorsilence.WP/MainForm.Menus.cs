@@ -401,9 +401,11 @@ public sealed partial class MainForm
 
     private void ShowTabSet()
     {
-        using var dialog = new TabSetDialog(view.Document.Page.TabInterval);
+        using var dialog = new TabSetDialog(view.Document.Page.TabInterval, view.Document.Page.TabStops);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         view.Document.Page.TabInterval = dialog.Interval;
+        view.Document.Page.TabStops.Clear();
+        view.Document.Page.TabStops.AddRange(dialog.Stops);
         view.ApplyPageSetup();
     }
 
