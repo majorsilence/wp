@@ -1,6 +1,7 @@
 using Majorsilence.Forms;
 using Majorsilence.Forms.Headless;
 using Majorsilence.WP.Document;
+using Majorsilence.WP.Document.Formats;
 using Xunit;
 
 namespace Majorsilence.WP.Tests;
@@ -53,6 +54,34 @@ public class MainFormTests
             Assert.Equal(4, System.Text.RegularExpressions.Regex.Count(text, "/Type\\s*/Page[^s]"));
         }
         finally { if (Environment.GetEnvironmentVariable("WP_SHOT_DIR") is { } d) File.Copy(path, Path.Combine(d, "out.pdf"), true); File.Delete(path); }
+    }
+
+    [Fact]
+    public void Autosave_writes_unsaved_documents_and_deletes_them_when_saved()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "wp-autosave-" + Guid.NewGuid().ToString("N"));
+        var saved = FileOperations.AutosaveDirectory;
+        FileOperations.AutosaveDirectory = dir;
+        try
+        {
+            var form = Open();
+            form.AutosaveNow();
+            Assert.Empty(FileOperations.FindAutosaves());   // nothing modified yet
+            HeadlessRenderer.TextInput(form, "unsaved words");
+            form.AutosaveNow();
+            var files = FileOperations.FindAutosaves();
+            Assert.Single(files);
+            Assert.Equal("unsaved words", Wp6Format.Read(File.ReadAllBytes(files[0])).GetText());
+            var path = Path.Combine(dir, "saved.wpd");
+            FileOperations.Save(form.View.Document, path);
+            FileOperations.DeleteAutosave(Path.GetFileNameWithoutExtension(files[0]));
+            Assert.Empty(FileOperations.FindAutosaves().Where(f => f != path));
+        }
+        finally
+        {
+            FileOperations.AutosaveDirectory = saved;
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
     }
 
     [Fact]

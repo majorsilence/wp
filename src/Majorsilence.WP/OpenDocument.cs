@@ -10,4 +10,7 @@ internal sealed class OpenDocument(WpDocument document, string title)
     public string Title { get; set; } = title;
 
     public int Caret { get; set; }
+
+    /// <summary>Gets the name of this document's autosave file.</summary>
+    public string AutosaveId { get; } = Guid.NewGuid().ToString("N");
 }

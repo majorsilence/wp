@@ -120,4 +120,33 @@ internal static class FileOperations
         File.WriteAllBytes(temp, bytes);
         File.Move(temp, path, true);
     }
+
+    // ---- autosave ------------------------------------------------------------------------------------------------------
+
+    /// <summary>Gets or sets the folder autosave files go in (a test can point it elsewhere).</summary>
+    public static string AutosaveDirectory { get; set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Majorsilence.WP", "autosave");
+
+    /// <summary>Writes a recovery copy of a document. It is a WordPerfect 6 file named after <paramref name="id"/>; the original is not touched.</summary>
+    public static void WriteAutosave(string id, WpDocument doc)
+    {
+        Directory.CreateDirectory(AutosaveDirectory);
+        var path = Path.Combine(AutosaveDirectory, id + ".wpd");
+        var temp = path + ".tmp";
+        File.WriteAllBytes(temp, Wp6Format.Write(doc));
+        File.Move(temp, path, true);
+    }
+
+    /// <summary>Deletes a document's recovery copy, if it has one.</summary>
+    public static void DeleteAutosave(string id)
+    {
+        var path = Path.Combine(AutosaveDirectory, id + ".wpd");
+        try { File.Delete(path); }
+        catch (IOException) { /* a recovery copy that cannot be deleted is offered again next time */ }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Lists recovery copies left by a session that did not end cleanly.</summary>
+    public static string[] FindAutosaves()
+        => Directory.Exists(AutosaveDirectory) ? Directory.GetFiles(AutosaveDirectory, "*.wpd") : [];
 }

@@ -65,7 +65,47 @@ public sealed partial class MainForm : Form
         view.ZoomChanged += (_, _) => UpdateBars();
         reveal.CodeActivated += (_, index) => EditCode(index);
         FormClosing += OnFormClosing;
+        autosaveTimer.Tick += (_, _) => AutosaveNow();
+        autosaveTimer.Start();
         UpdateBars();
+    }
+
+    private readonly Majorsilence.Forms.Timer autosaveTimer = new() { Interval = 120_000 };
+
+    /// <summary>Writes a recovery copy of every document with unsaved changes. Runs every two minutes.</summary>
+    public void AutosaveNow()
+    {
+        foreach (var d in documents)
+        {
+            if (!d.Document.Modified) continue;
+            try { FileOperations.WriteAutosave(d.AutosaveId, d.Document); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* try again next time */ }
+        }
+    }
+
+    /// <summary>Offers to open recovery copies left by a session that did not end cleanly, and removes them.</summary>
+    public void OfferRecovery()
+    {
+        var files = FileOperations.FindAutosaves();
+        if (files.Length == 0) return;
+        var answer = MessageBox.Show(this, $"{files.Length} unsaved document(s) from an earlier session were found. Recover them?", "Recover documents", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        foreach (var file in files)
+        {
+            if (answer == DialogResult.Yes)
+            {
+                try
+                {
+                    var doc = FileOperations.Load(file);
+                    doc.Modified = true;
+                    OpenDocument(doc, "Recovered " + NextUntitled());
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { continue; }
+            }
+
+            try { File.Delete(file); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>Gets the document view (for tests and automation).</summary>
@@ -133,12 +173,15 @@ public sealed partial class MainForm : Form
         {
             if (!ConfirmDiscard(d)) { e.Cancel = true; return; }
         }
+
+        foreach (var d in documents) FileOperations.DeleteAutosave(d.AutosaveId);
     }
 
     private void CloseCurrent()
     {
         if (!ConfirmDiscard(current)) return;
         var closing = current;
+        FileOperations.DeleteAutosave(closing.AutosaveId);
         closing.Document.Changed -= OnDocumentChanged;
         documents.Remove(closing);
         if (documents.Count == 0)
@@ -191,6 +234,7 @@ public sealed partial class MainForm : Form
         try
         {
             FileOperations.Save(current.Document, path);
+            FileOperations.DeleteAutosave(current.AutosaveId);
             current.Title = Path.GetFileName(path);
             UpdateTitle();
             RebuildWindowMenu();

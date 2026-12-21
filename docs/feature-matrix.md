@@ -26,7 +26,7 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Insert | Headers/footers, footnotes/endnotes, tables | 5 | todo | Preserved on a read-save, not shown |
 | Insert | Pictures, text boxes, lines | 6 | todo | WPG needs a libwpg port |
 | Output | Print, print preview, PDF | 4 | done | Uses the screen layout |
-| Files | Autosave, backup | 4 | partial | `.bak` of the original on first save; no timed autosave |
+| Files | Autosave, backup | 4 | done | `.bak` of the original on first save; every two minutes a recovery copy of each modified document is written to the local app-data folder, deleted on save or close, and offered back after a crash |
 | Tools | Spell-as-you-go, QuickCorrect, Make It Fit | 6 | todo | |
 
 Backlog (not planned): macros, merge, PDF forms/import, eBook, legal tools, redaction, Grammatik, thesaurus,
