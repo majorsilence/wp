@@ -62,7 +62,7 @@ public static class Wp42Format
         return sawGroup;
     }
 
-    private static int Utf8Length(ReadOnlySpan<byte> d, int p)
+    internal static int Utf8Length(ReadOnlySpan<byte> d, int p)
     {
         var b = d[p];
         var n = b is >= 0xC2 and <= 0xDF ? 2 : b is >= 0xE0 and <= 0xEF ? 3 : b is >= 0xF0 and <= 0xF4 ? 4 : 1;

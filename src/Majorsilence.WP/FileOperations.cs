@@ -32,7 +32,7 @@ internal static class FileOperations
             }
             else
             {
-                throw new InvalidDataException("This WordPerfect file is an older format (or is password-protected). Only WordPerfect 4.2, 5 and 6 documents can be opened so far.");
+                throw new InvalidDataException("This WordPerfect file is an older format (or is password-protected). Only WordPerfect 1, 4.2, 5 and 6 documents can be opened so far.");
             }
         }
         else if (bytes.Length > 4 && bytes[0] == 'P' && bytes[1] == 'K')
@@ -51,9 +51,9 @@ internal static class FileOperations
             doc.Modified = false;
             return doc;
         }
-        else if (Wp42Format.CanRead(bytes))
+        else if (Wp1Format.CanRead(bytes) || Wp42Format.CanRead(bytes))
         {
-            doc = Wp42Format.Read(bytes);
+            doc = Wp1Format.CanRead(bytes) ? Wp1Format.Read(bytes) : Wp42Format.Read(bytes);
             // Read-only, like WordPerfect 5: saving would convert it, so it opens as a new document.
             doc.FilePath = null;
             doc.Modified = false;

@@ -98,9 +98,35 @@ public class Wp6FormatTests
     }
 
     [Fact]
+    public void Wp1_documents_open_and_their_text_matches_libwpd()
+    {
+        TestSet.RequireOrSkip();
+        var checkedCount = 0;
+        var off = new List<string>();
+        foreach (var f in TestSet.Documents("WP1").Concat(TestSet.Documents("WP4")))
+        {
+            var bytes = File.ReadAllBytes(f);
+            if (!File.Exists(f + ".raw") || !Wp1Format.CanRead(bytes)) continue;
+            Assert.False(Wp42Format.CanRead(bytes), "WP1 file also looks like WP4.2: " + f);
+            var raw = File.ReadAllText(f + ".raw");
+            var expected = string.Concat(Regex.Matches(raw, "insertText\\(text: (.*)\\)$", RegexOptions.Multiline).Select(m => m.Groups[1].Value));
+            static string Letters(string s) => new(s.Where(char.IsLetterOrDigit).ToArray());
+            var a = Letters(expected).Length;
+            var b = Letters(Wp1Format.Read(bytes).GetText()).Length;
+            checkedCount++;
+            // notes.wpd is made of footnotes, whose text sits inside function groups that this reader keeps as hidden codes.
+            if (Path.GetFileName(f) != "notes.wpd" && (b > a * 1.1 + 10 || b < a * 0.9 - 10)) off.Add($"{Path.GetFileName(f)}: libwpd {a}, ours {b}");
+        }
+
+        Assert.True(checkedCount >= 20, "found only " + checkedCount + " WP1 documents");
+        Assert.True(off.Count == 0, string.Join("; ", off));
+    }
+
+    [Fact]
     public void Plain_text_is_not_mistaken_for_wp42()
     {
         Assert.False(Wp42Format.CanRead("Hello, world\nplain text\n"u8));
+        Assert.False(Wp1Format.CanRead("Hello, world\nplain text\n"u8));
         Assert.False(Wp42Format.CanRead(System.Text.Encoding.UTF8.GetBytes("Grüße, 日本語, é\n")));
     }
 

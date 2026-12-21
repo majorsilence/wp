@@ -11,10 +11,10 @@ Working: open and edit WordPerfect 6 (`.wpd`), `.docx`, `.odt` and text files; s
 Draft views, zoom; bold, italic, underline and other attributes, fonts, sizes, justification, line spacing, margins (ruler and
 dialog), tabs and indents; find and replace; undo and redo; multiple documents.
 
-Partial: WordPerfect 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression set open, lay out and render; WP4.2 and WP5 files open as new documents, since there is no writer for them). Text
+Partial: WordPerfect 1 (Mac), 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression set open, lay out and render; WP1, WP4.2 and WP5 files open as new documents, since there is no writer for them). Text
 in tables, lists, headers, footers and notes is kept as hidden codes and is not laid out. See `docs/feature-matrix.md`.
 
-Not done: the WP3 (Mac) and WP1 readers; the faithful libwpd port (`wpd2raw`, full `.raw` comparison), styles, headers and footers,
+Not done: the WP3 (Mac) reader; the faithful libwpd port (`wpd2raw`, full `.raw` comparison), styles, headers and footers,
 footnotes, columns, tables, pictures, spell check, and the backlog in the matrix.
 
 Deviation from the plan: the plan put a faithful libwpd port first. A working editor over a lossless WP6 reader was built
