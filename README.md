@@ -34,8 +34,8 @@ dotnet run --project src/Majorsilence.WP
 ```
 
 Majorsilence.Forms is referenced from `../Majorsilence.Forms` when that checkout exists, otherwise from NuGet. Force
-either with `-p:UseLocalForms=true|false`. The local checkout contains changes this project needs (`Graphics.DrawRun` and `MeasureRunMetrics`), which the published
-package does not have yet, so `-p:UseLocalForms=false` does not build until a Forms release includes them. See
+either with `-p:UseLocalForms=true|false`. This project needs `Graphics.DrawRun` and `MeasureRunMetrics`, which were merged into Majorsilence.Forms (PR #827) after the 26.12.0 release,
+so the local checkout must be at or after that commit, and `-p:UseLocalForms=false` does not build until a Forms release after 26.12.0 is published. See
 `docs/forms-gaps.md`.
 
 ## Regression documents
