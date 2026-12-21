@@ -125,6 +125,9 @@ public sealed record RawCode(string? Label, byte[] Bytes);
 /// <summary>The data of a table start code: the number of rows and, for a table read from a file, the file's own bytes for the definition and the first cell.</summary>
 public sealed record TableData(int Rows, byte[]? Raw);
 
+/// <summary>The data of a note code read from a file: the note's text and the file's own bytes for the code.</summary>
+public sealed record NoteData(string Text, byte[] Raw);
+
 /// <summary>
 /// One item of the document: a character or a code. The document is a flat list of these, as in WordPerfect, so Reveal
 /// Codes is just another way of looking at it.
@@ -161,7 +164,10 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
     public static Element Tab => new(CodeKind.Tab);
 
     /// <summary>Gets the original file bytes of this code if it was read from a file and not changed.</summary>
-    public byte[]? Original => (Data as RawCode)?.Bytes ?? (Data as TableData)?.Raw ?? Data as byte[];
+    public byte[]? Original => (Data as RawCode)?.Bytes ?? (Data as TableData)?.Raw ?? (Data as NoteData)?.Raw ?? Data as byte[];
+
+    /// <summary>Gets the text of a note code (empty for any other code).</summary>
+    public string NoteText => Data as string ?? (Data as NoteData)?.Text ?? "";
 
     /// <summary>Gets the number of rows of a table start code (0 for any other code).</summary>
     public int TableRows => Data is TableData t ? t.Rows : Data is int r ? r : 0;
@@ -190,7 +196,7 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
         CodeKind.Font => "Font:" + (Data as string ?? (Data as RawCode)?.Label),
         CodeKind.FontSize => "Font Size:" + (Value / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "pt",
         CodeKind.Color => "Color:" + Value.ToString("X6", System.Globalization.CultureInfo.InvariantCulture),
-        CodeKind.Footnote => "Footnote:" + (Data as string),
+        CodeKind.Footnote => "Footnote:" + NoteText,
         CodeKind.TableStart => "Tbl Def:" + Value + "x" + TableRows,
         CodeKind.Cell => "Cell",
         CodeKind.Picture => "Image",

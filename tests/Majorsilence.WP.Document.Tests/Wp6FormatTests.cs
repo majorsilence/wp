@@ -638,6 +638,31 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Notes_in_real_files_open_as_footnotes_and_endnotes()
+    {
+        TestSet.RequireOrSkip();
+        string[] Notes(string file, int kind)
+        {
+            var doc = Wp6Format.Read(File.ReadAllBytes(Path.Combine(TestSet.Root!, "WP6", file)));
+            return [.. Enumerable.Range(0, doc.Count).Where(i => doc[i].Kind == CodeKind.Footnote && doc[i].Value == kind).Select(i => doc[i].NoteText)];
+        }
+
+        Assert.Equal(["Footnote 1"], Notes("simpleFootNote.wpd", 0));
+        Assert.Equal(["Endnote 1.", "Endnote 2."], Notes("simpleEndnotes.wpd", 1).Distinct().Order());
+    }
+
+    [Fact]
+    public void Notes_written_by_the_app_read_back_as_notes()
+    {
+        var d = WpDocument.FromText("Text here");
+        d.Insert(4, new Element(CodeKind.Footnote, 0, "My footnote"));
+        d.Insert(d.Count, new Element(CodeKind.Footnote, 1, "My endnote"));
+        var back = Wp6Format.Read(Wp6Format.Write(d));
+        var notes = Enumerable.Range(0, back.Count).Where(i => back[i].Kind == CodeKind.Footnote).Select(i => (back[i].Value, back[i].NoteText)).ToArray();
+        Assert.Equal([(0, "My footnote"), (1, "My endnote")], notes);
+    }
+
+    [Fact]
     public void Header_B_serves_even_pages_and_A_the_rest()
     {
         var page = new PageSetup { Header = new HeaderFooter("A"), FooterB = new HeaderFooter("FB") };

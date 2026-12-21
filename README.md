@@ -16,7 +16,7 @@ settings; autosave and recovery; undo and redo; multiple documents.
 
 Partial: WordPerfect 1, 3 (Mac), 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression
 set open, lay out and render; WP1, WP3, WP4.2 and WP5 files open as new documents, since there is no writer for them). Plain
-tables (no joined cells) from a WP6 file open as tables; other tables, notes and columns are kept as hidden codes and not shown as such;
+tables (no joined cells) and footnotes and endnotes from a WP6 file open as such; other tables and columns are kept as hidden codes and not shown as such;
 headers and footers are shown.
 See `docs/feature-matrix.md` for each feature and what it leaves out.
 
@@ -32,7 +32,7 @@ documents, but nothing has opened a written file in WordPerfect. A plain two-lin
 LibreOffice 26.8 (which imports WordPerfect through libwpd), but that is only a sanity check, not proof for formatted files.
 DOCX and ODT output (text, bold, header, footer, footnote, endnote, outline numbers, a table) was opened and rendered
 correctly by the same LibreOffice (set `WP_EXPORT_DIR` and run the `Writes_sample_files...` test to produce the samples). Fonts, sizes, headers and footers chosen in the app are
-written to `.wpd` (LibreOffice reads them back, including in a real file edited this way); footnotes and endnotes are too (read back only as hidden codes); tables are too (equal columns, plain borders); newspaper columns too; outline numbers as typed text; pictures, horizontal lines and styles are not. The first save over an existing file keeps a `.bak` copy.
+written to `.wpd` (LibreOffice reads them back, including in a real file edited this way); footnotes and endnotes are too; tables are too (equal columns, plain borders); newspaper columns too; outline numbers as typed text; pictures, horizontal lines and styles are not. The first save over an existing file keeps a `.bak` copy.
 
 ## Build
 

@@ -66,7 +66,7 @@ public static class Wp6Format
         var items = new List<Element>(data.Length - (int)docOffset);
         textPackets = ReadTextPackets(data);
         currentData = data;
-        try { DecodeBody(data, (int)docOffset, items, fonts, doc); FoldTables(items); }
+        try { DecodeBody(data, (int)docOffset, items, fonts, doc); FoldTables(items); FoldNotes(items); }
         finally { textPackets = null; currentData = null; inSubDocument = false; }
         doc.Load(items);
         return doc;
@@ -146,6 +146,33 @@ public static class Wp6Format
         }
 
         return all.ToArray();
+    }
+
+    // The text of a note: its text packet's characters, with a hard return as a line break and the note's own number left out.
+    private static string ReadNoteText(byte[] data, (int Offset, int Size) packet, Dictionary<int, string> fonts)
+    {
+        var bytes = ReadTextPacket(data, packet);
+        if (bytes is null) return "";
+        var items = new List<Element>();
+        var was = inSubDocument;
+        inSubDocument = true;
+        try { DecodeBody(bytes, 0, items, fonts, new WpDocument()); }
+        finally { inSubDocument = was; }
+        var text = new System.Text.StringBuilder();
+        var inNumber = false;
+        var afterNumber = false;
+        foreach (var e in items)
+        {
+            // The note's own number sits between two display-number codes.
+            if (LabelOf(e) == "Disp Num") { inNumber = !inNumber; afterNumber = !inNumber; continue; }
+            if (inNumber) continue;
+            if (afterNumber) { afterNumber = false; if (e.Kind == CodeKind.Char && e.Value is '.' or ')') continue; }
+            if (e.Kind == CodeKind.Char && e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) && e.Value != HeaderFooter.PageNumber) text.Append(char.ConvertFromUtf32(e.Value));
+            else if (e.Kind == CodeKind.HardReturn) text.Append('\n');
+            else if (e.Kind is CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth) text.Append(' ');
+        }
+
+        return text.ToString().Trim('\n', ' ');
     }
 
     private static void ReadHeaderFooter(byte[] data, (int Offset, int Size) packet, int sub, Dictionary<int, string> fonts, WpDocument doc)
@@ -300,6 +327,37 @@ public static class Wp6Format
             if (LabelOf(items[i]) != "Tbl Def" || !TryFold(items, i, out var folded, out var next)) { result.Add(items[i]); i++; continue; }
             result.AddRange(folded);
             i = next;
+        }
+
+        items.Clear();
+        items.AddRange(result);
+    }
+
+    // A note's reference is its "on" code, the codes and number that follow, and its "off" code. One note element stands for them
+    // all (layout works out the number), holding the bytes of the lot so that it is written back as it was.
+    private static void FoldNotes(List<Element> items)
+    {
+        var result = new List<Element>(items.Count);
+        var i = 0;
+        while (i < items.Count)
+        {
+            var e = items[i];
+            if (e.Kind != CodeKind.Footnote || e.Data is not NoteData note) { result.Add(e); i++; continue; }
+            var off = -1;
+            for (var k = i + 1; k < items.Count && k <= i + 40; k++)
+            {
+                if (items[k].Kind == CodeKind.Footnote) break;
+                if (LabelOf(items[k]) == "Ftnote" && ((RawCode)items[k].Data!).Bytes is { Length: > 1 } b && b[1] is 1 or 3) { off = k; break; }
+            }
+
+            if (off < 0) { result.Add(e); i++; continue; }
+            using var ms = new MemoryStream();
+            ms.Write(note.Raw);
+            var plan = new PacketPlan(FreshHeader());
+            var font = new CurrentFont("", 1200, -1);
+            for (var k = i + 1; k <= off; k++) WriteElement(ms, items[k], plan, font);
+            result.Add(new Element(CodeKind.Footnote, e.Value, new NoteData(note.Text, ms.ToArray())));
+            i = off + 1;
         }
 
         items.Clear();
@@ -471,6 +529,10 @@ public static class Wp6Format
             case CharacterGroupId when sub == 0x2A: return Unk("Tbl Def");
             case CharacterGroupId when sub == 0x2B: return Unk("Tbl DefEnd");
             case CharacterGroupId when sub == 0x2C: return Unk("Tbl Col");
+            // A footnote or endnote: its text is in a packet; the codes that follow (the number's display) stay as codes.
+            case FootnoteGroupId when !inSubDocument && sub is 0 or 2 && prefix.Count > 0 && textPackets is { } notePackets
+                                      && notePackets.TryGetValue(prefix[0], out var notePacket) && currentData is { } noteData:
+                return new Element(CodeKind.Footnote, sub == 2 ? 1 : 0, new NoteData(ReadNoteText(noteData, notePacket, fonts), d.AsSpan(g, len).ToArray()));
             case HeaderFooterGroupId when !inSubDocument && sub is 0 or 1 or 2 or 3 && prefix.Count > 0 && textPackets is { } packets
                                           && packets.TryGetValue(prefix[0], out var packet) && currentData is { } whole:
                 ReadHeaderFooter(whole, packet, sub, fonts, doc);

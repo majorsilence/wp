@@ -735,7 +735,7 @@ public sealed class DocumentLayout
             var number = firstNumber + result.Count + 1;
             foreach (var a in line.Atoms)
                 if (a.Start == i && a.Kind == AtomKind.Word) a.Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            result.Add(WrapNote(number + " " + (doc[i].Data as string ?? ""), doc.Page.TextWidth * 72));
+            result.Add(WrapNote(number + " " + doc[i].NoteText, doc.Page.TextWidth * 72));
         }
 
         return result;
@@ -759,7 +759,7 @@ public sealed class DocumentLayout
         for (var i = line.Start; i < line.End && i < doc.Count; i++)
         {
             if (doc[i].Kind != CodeKind.Footnote || doc[i].Value != 1) continue;
-            endnotes.Add(doc[i].Data as string ?? "");
+            endnotes.Add(doc[i].NoteText);
             foreach (var a in line.Atoms)
                 if (a.Start == i && a.Kind == AtomKind.Word) a.Text = ToRoman(endnotes.Count);
         }

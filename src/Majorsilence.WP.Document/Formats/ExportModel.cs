@@ -100,7 +100,7 @@ public static class ExportModel
                     break;
                 case CodeKind.Footnote:
                     FlushRun();
-                    current.Runs.Add(new ExportRun("", state.Clone(), e.Data as string ?? "", null, e.Value == 1));
+                    current.Runs.Add(new ExportRun("", state.Clone(), e.NoteText, null, e.Value == 1));
                     break;
                 case CodeKind.ParaNumber:
                     // The office formats get the number as text, indented with tabs: they have no outline codes here.
