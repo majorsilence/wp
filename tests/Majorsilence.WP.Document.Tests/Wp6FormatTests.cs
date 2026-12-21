@@ -316,6 +316,23 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Footnotes_round_trip_through_docx_and_odt()
+    {
+        var d = new WpDocument();
+        var items = WpDocument.ToElements("First claim").ToList();
+        items.Add(new Element(CodeKind.Footnote, 0, "Source: the report"));
+        items.AddRange(WpDocument.ToElements(" and a second claim"));
+        items.Add(new Element(CodeKind.Footnote, 0, "Another source"));
+        d.Load(items);
+        foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
+        {
+            Assert.Equal("First claim and a second claim", back.GetText());
+            var notes = Enumerable.Range(0, back.Count).Where(i => back[i].Kind == CodeKind.Footnote).Select(i => (string)back[i].Data!).ToArray();
+            Assert.Equal(["Source: the report", "Another source"], notes);
+        }
+    }
+
+    [Fact]
     public void Odt_has_its_mimetype_first_and_stored()
     {
         var bytes = OdtFormat.Write(WpDocument.FromText("x"));

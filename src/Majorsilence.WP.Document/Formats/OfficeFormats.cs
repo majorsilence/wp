@@ -15,6 +15,7 @@ public static class DocxFormat
     public static byte[] Write(WpDocument doc)
     {
         var body = new XElement(W + "body");
+        var notes = new List<string>();
         XElement MakePara(ExportParagraph p)
         {
             var pPr = new XElement(W + "pPr");
@@ -25,7 +26,14 @@ public static class DocxFormat
             if (jc is not null) pPr.Add(new XElement(W + "jc", new XAttribute(W + "val", jc)));
             var para = new XElement(W + "p");
             if (pPr.HasElements) para.Add(pPr);
-            foreach (var run in p.Runs) AddRun(para, run);
+            foreach (var run in p.Runs)
+            {
+                if (run.Note is null) { AddRun(para, run); continue; }
+                notes.Add(run.Note);
+                para.Add(new XElement(W + "r", new XElement(W + "rPr", new XElement(W + "vertAlign", new XAttribute(W + "val", "superscript"))),
+                    new XElement(W + "footnoteReference", new XAttribute(W + "id", notes.Count + 1))));
+            }
+
             return para;
         }
 
@@ -83,17 +91,35 @@ public static class DocxFormat
             Add(zip, "[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" + (pg.Header is null ? "" : "<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>") + (pg.Footer is null ? "" : "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") + "</Types>");
             Add(zip, "_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>");
             Add(zip, "word/document.xml", document.Declaration + Environment.NewLine + document.Root);
-            if (pg.Header is not null || pg.Footer is not null)
+            if (pg.Header is not null || pg.Footer is not null || notes.Count > 0)
             {
                 Add(zip, "word/_rels/document.xml.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
                     + (pg.Header is null ? "" : "<Relationship Id=\"rIdHdr\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>")
-                    + (pg.Footer is null ? "" : "<Relationship Id=\"rIdFtr\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>") + "</Relationships>");
+                    + (pg.Footer is null ? "" : "<Relationship Id=\"rIdFtr\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>")
+                    + (notes.Count == 0 ? "" : "<Relationship Id=\"rIdFn\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes\" Target=\"footnotes.xml\"/>") + "</Relationships>");
                 if (pg.Header is not null) Add(zip, "word/header1.xml", HeaderFooterPart("hdr", pg.Header));
                 if (pg.Footer is not null) Add(zip, "word/footer1.xml", HeaderFooterPart("ftr", pg.Footer));
+                if (notes.Count > 0) Add(zip, "word/footnotes.xml", FootnotesPart(notes));
             }
         }
 
         return ms.ToArray();
+    }
+
+    private static string FootnotesPart(List<string> notes)
+    {
+        var root = new XElement(W + "footnotes", new XAttribute(XNamespace.Xmlns + "w", W));
+        root.Add(new XElement(W + "footnote", new XAttribute(W + "type", "separator"), new XAttribute(W + "id", 0), new XElement(W + "p", new XElement(W + "r", new XElement(W + "separator")))));
+        root.Add(new XElement(W + "footnote", new XAttribute(W + "type", "continuationSeparator"), new XAttribute(W + "id", 1), new XElement(W + "p", new XElement(W + "r", new XElement(W + "continuationSeparator")))));
+        for (var i = 0; i < notes.Count; i++)
+        {
+            root.Add(new XElement(W + "footnote", new XAttribute(W + "id", i + 2),
+                new XElement(W + "p",
+                    new XElement(W + "r", new XElement(W + "rPr", new XElement(W + "vertAlign", new XAttribute(W + "val", "superscript"))), new XElement(W + "footnoteRef")),
+                    new XElement(W + "r", new XElement(W + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), " " + Clean(notes[i]))))));
+        }
+
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" + root;
     }
 
     private static string HeaderFooterPart(string root, HeaderFooter hf)
@@ -224,6 +250,19 @@ public static class DocxFormat
         var items = new List<Element>();
         var state = new TextState();
         var first = true;
+        var footnoteTexts = new Dictionary<string, string>();
+        if (zip.GetEntry("word/footnotes.xml") is { } fnEntry)
+        {
+            XDocument fnDoc;
+            using (var s = fnEntry.Open()) fnDoc = XDocument.Load(s);
+            foreach (var fn in fnDoc.Descendants(W + "footnote"))
+            {
+                var id = fn.Attribute(W + "id")?.Value;
+                if (id is null || fn.Attribute(W + "type") is not null) continue;
+                footnoteTexts[id] = string.Concat(fn.Descendants(W + "t").Select(t => t.Value)).Trim();
+            }
+        }
+
         void ReadPara(XElement p)
         {
             if (!first) items.Add(Element.HRt);
@@ -251,6 +290,13 @@ public static class DocxFormat
 
             foreach (var r in p.Descendants(W + "r"))
             {
+                if (r.Element(W + "footnoteReference") is { } fref)
+                {
+                    var key = fref.Attribute(W + "id")?.Value;
+                    items.Add(new Element(CodeKind.Footnote, 0, key is not null && footnoteTexts.TryGetValue(key, out var note) ? note : ""));
+                    continue;
+                }
+
                 var rPr = r.Element(W + "rPr");
                 var wanted = Attributes(rPr);
                 SwitchAttributes(items, state, wanted);
@@ -415,11 +461,19 @@ public static class OdtFormat
             return name;
         }
 
+        var noteNumber = 0;
         void WriteParagraph(ExportParagraph p)
         {
             body.Append(CultureInfo.InvariantCulture, $"<text:p text:style-name=\"{ParaStyle(p)}\">");
             foreach (var run in p.Runs)
             {
+                if (run.Note is not null)
+                {
+                    noteNumber++;
+                    body.Append(CultureInfo.InvariantCulture, $"<text:note text:id=\"ftn{noteNumber}\" text:note-class=\"footnote\"><text:note-citation>{noteNumber}</text:note-citation><text:note-body><text:p>{SpaceEscape(Esc(DocxFormat.Clean(run.Note)))}</text:p></text:note-body></text:note>");
+                    continue;
+                }
+
                 body.Append(CultureInfo.InvariantCulture, $"<text:span text:style-name=\"{RunStyle(run.State)}\">");
                 var sb = new StringBuilder();
                 foreach (var c in DocxFormat.Clean(run.Text))
@@ -640,6 +694,9 @@ public static class OdtFormat
                     case XElement e when e.Name == textNs + "s":
                         var c = int.TryParse(e.Attribute(textNs + "c")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 1;
                         for (var i = 0; i < c; i++) items.Add(Element.Char(' '));
+                        break;
+                    case XElement e when e.Name == textNs + "note":
+                        items.Add(new Element(CodeKind.Footnote, 0, string.Join(" ", e.Descendants(textNs + "note-body").Descendants(textNs + "p").Select(x => x.Value)).Trim()));
                         break;
                     case XElement e when e.Name == textNs + "span":
                         var style = e.Attribute(textNs + "style-name")?.Value;
