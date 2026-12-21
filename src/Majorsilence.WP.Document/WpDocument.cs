@@ -128,6 +128,7 @@ public sealed class WpDocument
                     sb.Append(char.ConvertFromUtf32(e.Value));
                     break;
                 case CodeKind.HardReturn: sb.Append('\n'); break;
+                case CodeKind.Cell: sb.Append('\t'); break;
                 case CodeKind.HardPage: sb.Append('\f'); break;
                 case CodeKind.Tab: sb.Append('\t'); break;
                 case CodeKind.SoftReturn: sb.Append(' '); break;
@@ -260,7 +261,7 @@ public sealed class WpDocument
     public int ParagraphStart(int index)
     {
         for (var i = Math.Min(index, elements.Count) - 1; i >= 0; i--)
-            if (elements[i].Kind == CodeKind.HardReturn) return i + 1;
+            if (elements[i].EndsParagraph) return i + 1;
         return 0;
     }
 
@@ -268,7 +269,7 @@ public sealed class WpDocument
     public int ParagraphEnd(int index)
     {
         for (var i = Math.Max(index, 0); i < elements.Count; i++)
-            if (elements[i].Kind == CodeKind.HardReturn) return i;
+            if (elements[i].EndsParagraph) return i;
         return elements.Count;
     }
 

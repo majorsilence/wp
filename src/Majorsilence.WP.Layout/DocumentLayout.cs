@@ -59,20 +59,22 @@ public sealed class DocumentLayout
         paragraphs.Clear();
         var state = new TextState(doc.InitialFontName, doc.InitialFontSize);
         var at = 0;
+        ParagraphLayout? prev = null;
         do
         {
-            var p = LayoutParagraph(at, state);
+            var p = LayoutParagraph(at, state, prev);
             paragraphs.Add(p);
+            prev = p;
             state = p.EndState;
             at += p.Count;
         }
         while (at < doc.Count);
-        if (doc.Count > 0 && ParagraphEndsWithBreak(paragraphs[^1])) paragraphs.Add(LayoutParagraph(doc.Count, state));
+        if (doc.Count > 0 && ParagraphEndsWithBreak(paragraphs[^1])) paragraphs.Add(LayoutParagraph(doc.Count, state, paragraphs[^1]));
         dirtyPages = true;
         LayoutChanged?.Invoke();
     }
 
-    private bool ParagraphEndsWithBreak(ParagraphLayout p) => p.Count > 0 && doc[p.Start + p.Count - 1].Kind is CodeKind.HardReturn or CodeKind.HardPage;
+    private bool ParagraphEndsWithBreak(ParagraphLayout p) => p.Count > 0 && doc[p.Start + p.Count - 1].Kind is CodeKind.HardReturn or CodeKind.HardPage or CodeKind.Cell;
 
     private void OnChanged(DocumentChange c)
     {
@@ -96,7 +98,7 @@ public sealed class DocumentLayout
         var stop = oldStartOfNext >= 0 ? oldStartOfNext + delta : doc.Count;
         while (at < doc.Count)
         {
-            var p = LayoutParagraph(at, state);
+            var p = LayoutParagraph(at, state, insertAt > 0 ? paragraphs[insertAt - 1] : null);
             paragraphs.Insert(insertAt++, p);
             at += p.Count;
             state = p.EndState;
@@ -107,7 +109,7 @@ public sealed class DocumentLayout
                 // Resynchronised with the old layout once we land on an old paragraph start with the same starting format.
                 if (insertAt < paragraphs.Count && paragraphs[insertAt].Start == at)
                 {
-                    if (SameState(paragraphs[insertAt].StartState, state)) break;
+                    if (SameState(paragraphs[insertAt].StartState, state) && SameTable(paragraphs[insertAt], ContextFor(at, p))) break;
                     paragraphs.RemoveAt(insertAt);   // the format changed under it: lay it out again too
                     continue;
                 }
@@ -116,7 +118,7 @@ public sealed class DocumentLayout
 
         if (paragraphs.Count == 0 || (doc.Count > 0 && ParagraphEndsWithBreak(paragraphs[^1]) && paragraphs[^1].Start + paragraphs[^1].Count == doc.Count))
         {
-            paragraphs.Add(LayoutParagraph(doc.Count, paragraphs.Count > 0 ? paragraphs[^1].EndState : new TextState(doc.InitialFontName, doc.InitialFontSize)));
+            paragraphs.Add(LayoutParagraph(doc.Count, paragraphs.Count > 0 ? paragraphs[^1].EndState : new TextState(doc.InitialFontName, doc.InitialFontSize), paragraphs.Count > 0 ? paragraphs[^1] : null));
         }
 
         dirtyPages = true;
@@ -126,6 +128,7 @@ public sealed class DocumentLayout
     private static void ShiftParagraph(ParagraphLayout p, int delta)
     {
         if (delta == 0) return;
+        if (p.TableStart >= 0) p.TableStart += delta;
         p.Start += delta;
         foreach (var l in p.Lines)
         {
@@ -161,11 +164,48 @@ public sealed class DocumentLayout
 
     // ---- laying out one paragraph ----------------------------------------------------------------------------------
 
-    private ParagraphLayout LayoutParagraph(int start, TextState startState)
+    /// <summary>The horizontal room kept between a table cell's edge and its text, each side, in points.</summary>
+    public const double CellPad = 4;
+
+    private static bool SameTable(ParagraphLayout old, ParagraphLayout ctx)
+        => old.TableStart == ctx.TableStart && old.TableCols == ctx.TableCols && old.TableRows == ctx.TableRows && old.Cell == ctx.Cell;
+
+    // Works out which table cell a paragraph starting at `start` is in, from the paragraph before it. Returned as an empty ParagraphLayout carrying the context.
+    private ParagraphLayout ContextFor(int start, ParagraphLayout? prev)
+    {
+        var ctx = new ParagraphLayout();
+        if (start < doc.Count && doc[start].Kind == CodeKind.TableStart)
+        {
+            ctx.TableStart = start;
+            ctx.TableCols = Math.Max(1, doc[start].Value);
+            ctx.TableRows = doc[start].Data is int r ? Math.Max(1, r) : 1;
+            ctx.Cell = 0;
+        }
+        else if (prev is { TableStart: >= 0 })
+        {
+            var next = prev.EndsCell ? prev.Cell + 1 : prev.Cell;
+            if (next < prev.TableCols * prev.TableRows)
+            {
+                ctx.TableStart = prev.TableStart;
+                ctx.TableCols = prev.TableCols;
+                ctx.TableRows = prev.TableRows;
+                ctx.Cell = next;
+            }
+        }
+
+        return ctx;
+    }
+
+    private ParagraphLayout LayoutParagraph(int start, TextState startState, ParagraphLayout? previous)
     {
         var p = new ParagraphLayout { Start = start, StartState = startState.Clone() };
+        var context = ContextFor(start, previous);
+        p.TableStart = context.TableStart;
+        p.TableCols = context.TableCols;
+        p.TableRows = context.TableRows;
+        p.Cell = context.Cell;
         var state = startState.Clone();
-        var avail = ColumnWidth;
+        var avail = p.TableStart >= 0 ? Math.Max(18, ColumnWidth / p.TableCols - 2 * CellPad) : ColumnWidth;
         var tabs = Math.Clamp(doc.Page.TabInterval, 0.1, 4) * 72;
         var i = start;
         var indent = 0.0;
@@ -318,10 +358,12 @@ public sealed class DocumentLayout
                 }
                 case CodeKind.HardReturn:
                 case CodeKind.HardPage:
+                case CodeKind.Cell:
                     CloseTokens(i);
                     CommitPending();
                     i++;
                     p.PageBreakAfter = e.Kind == CodeKind.HardPage;
+                    p.EndsCell = e.Kind == CodeKind.Cell;
                     Flush(true, true, i);
                     ended = true;
                     continue;
@@ -476,8 +518,59 @@ public sealed class DocumentLayout
         var colWidth = ColumnWidth;
         var step = colWidth + Math.Clamp(doc.Page.ColumnGap, 0, 2) * 72;
         var column = 0;
-        foreach (var p in paragraphs)
+        for (var pi = 0; pi < paragraphs.Count; pi++)
         {
+            var p = paragraphs[pi];
+            if (p.TableStart >= 0)
+            {
+                // A table row is placed whole: its cells side by side, as tall as the tallest.
+                var cols = p.TableCols;
+                var row = p.Cell / cols;
+                var rowParas = new List<ParagraphLayout> { p };
+                while (pi + 1 < paragraphs.Count && paragraphs[pi + 1].TableStart == p.TableStart && paragraphs[pi + 1].Cell / cols == row) rowParas.Add(paragraphs[++pi]);
+                var cw = colWidth / cols;
+                var cells = Enumerable.Range(0, cols).Select(_ => new List<Line>()).ToArray();
+                foreach (var rp in rowParas) cells[rp.Cell % cols].AddRange(rp.Lines);
+                var rowHeight = cells.Max(c => c.Sum(l => l.Height)) + 4;
+                var rowNotes = new List<List<string>>();
+                foreach (var l in cells.SelectMany(c => c)) rowNotes.AddRange(NotesOn(l, noteNumber + rowNotes.Count));
+                var rowNoteHeight = rowNotes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && rowNotes.Count > 0 ? NoteSeparator : 0);
+                if (top + rowHeight + page.FootnoteHeight + rowNoteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
+                {
+                    if (column + 1 < columns) column++;
+                    else
+                    {
+                        page = new PageLayout();
+                        pages.Add(page);
+                        column = 0;
+                        rowNoteHeight = rowNotes.Sum(n => n.Count) * NoteLineHeight + (rowNotes.Count > 0 ? NoteSeparator : 0);
+                    }
+
+                    top = 0;
+                }
+
+                foreach (var n in rowNotes) page.FootnoteLines.AddRange(n);
+                page.FootnoteHeight += rowNoteHeight;
+                noteNumber += rowNotes.Count;
+                for (var c = 0; c < cols; c++)
+                {
+                    var y = top + 2;
+                    foreach (var l in cells[c])
+                    {
+                        l.Top = y;
+                        l.BlockX = column * step + c * cw + CellPad;
+                        l.BlockWidth = cw - 2 * CellPad;
+                        l.Page = pages.Count - 1;
+                        page.Lines.Add(l);
+                        y += l.Height;
+                    }
+                }
+
+                page.TableRows.Add(new TableRowBox(top, rowHeight, column * step, cw, cols));
+                top += rowHeight;
+                continue;
+            }
+
             foreach (var line in p.Lines)
             {
                 var notes = NotesOn(line, noteNumber);
@@ -590,6 +683,35 @@ public sealed class DocumentLayout
         return found;
     }
 
+    /// <summary>Gets the table cell an element index is in, or null when it is not in a table.</summary>
+    public TableCell? CellAt(int index)
+    {
+        _ = Pages;
+        if (paragraphs.Count == 0) return null;
+        var p = paragraphs[ParagraphAt(Math.Clamp(index, 0, doc.Count), Math.Clamp(index, 0, doc.Count))];
+        return p.TableStart < 0 ? null : new TableCell(p.TableStart, p.TableCols, p.TableRows, p.Cell);
+    }
+
+    /// <summary>Gets the index of the first element of a cell of a table, or -1 when the table has no such cell.</summary>
+    public int CellStart(int tableStart, int cell)
+    {
+        foreach (var p in paragraphs)
+            if (p.TableStart == tableStart && p.Cell == cell) return p.Start;
+        return -1;
+    }
+
+    /// <summary>Gets the index just after the last element of a cell of a table (after its [Cell] code), or -1.</summary>
+    public int CellEnd(int tableStart, int cell)
+    {
+        for (var i = paragraphs.Count - 1; i >= 0; i--)
+        {
+            var p = paragraphs[i];
+            if (p.TableStart == tableStart && p.Cell == cell && p.EndsCell) return p.Start + p.Count;
+        }
+
+        return -1;
+    }
+
     /// <summary>Gets where the caret goes for an element index.</summary>
     public Caret Locate(int index)
     {
@@ -657,8 +779,9 @@ public sealed class DocumentLayout
         var lines = pgs[page].Lines;
         if (lines.Count == 0) return doc.Count == 0 ? 0 : (page > 0 ? LastIndexBefore(page) : 0);
         // With several columns or table cells, only the lines of the block under x compete.
-        var inBlock = lines.Where(l => x >= l.BlockX - 18 && x < l.BlockX + l.BlockWidth + 18).ToList();
-        if (inBlock.Count == 0) inBlock = [.. lines];
+        static double Away(Line l, double px) => px < l.BlockX ? l.BlockX - px : px > l.BlockX + l.BlockWidth ? px - (l.BlockX + l.BlockWidth) : 0;
+        var nearest = lines.Min(l => Away(l, x));
+        var inBlock = lines.Where(l => Away(l, x) <= nearest + 0.5).ToList();
         var line = inBlock[^1];
         foreach (var l in inBlock)
         {

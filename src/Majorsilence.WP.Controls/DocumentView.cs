@@ -367,6 +367,7 @@ public class DocumentView : Control
             if (Mode != ViewMode.Draft) { PaintHeaderFooters(g, left, top, pi + 1); PaintFootnotes(g, pages[pi], left, top); }
             var tl = TextLeft(pi);
             var tt = TextTop(pi);
+            PaintTableRows(g, pages[pi], tl, tt, PxPerPoint);
             foreach (var line in pages[pi].Lines)
             {
                 var ly = tt + line.Top * PxPerPoint;
@@ -453,6 +454,117 @@ public class DocumentView : Control
             Select(starts[0], Math.Min(document.Count, document.ParagraphEnd(last)));
         }
         else MoveCaret(Math.Clamp(document.ParagraphStart(caret) + MarkerLength(document.ParagraphStart(caret)), 0, document.Count), false);
+    }
+
+    // Deletes the elements in [s, e) except the codes that make up a table's structure, so cells cannot be merged by accident.
+    private void DeleteSpan(int s, int e)
+    {
+        document.BeginGroup("Delete");
+        try
+        {
+            var runEnd = e;
+            for (var i = e - 1; i >= s - 1; i--)
+            {
+                var structural = i >= s && document[i].Kind is CodeKind.Cell or CodeKind.TableStart;
+                if (i < s || structural)
+                {
+                    if (runEnd > i + 1) document.Delete(i + 1, runEnd - (i + 1));
+                    runEnd = i;
+                }
+            }
+        }
+        finally { document.EndGroup(); }
+    }
+
+    /// <summary>Inserts a table of the given size at the caret (on a paragraph of its own). The caret goes in the first cell.</summary>
+    public void InsertTable(int rows, int columns)
+    {
+        rows = Math.Clamp(rows, 1, 200);
+        columns = Math.Clamp(columns, 1, 12);
+        if (layout.CellAt(caret) is not null) return;   // tables do not nest
+        var (s, e) = Selection;
+        document.BeginGroup("Table");
+        try
+        {
+            if (e > s) DeleteSpan(s, e);
+            var at = s;
+            var items = new List<Element>();
+            var paragraphStart = document.ParagraphStart(at);
+            if (at != paragraphStart) items.Add(Element.HRt);
+            items.Add(new Element(CodeKind.TableStart, columns, rows));
+            for (var i = 0; i < rows * columns; i++) items.Add(new Element(CodeKind.Cell));
+            document.Insert(at, items);
+            MoveCaret(at + (at != paragraphStart ? 2 : 1), false);
+        }
+        finally { document.EndGroup(); }
+    }
+
+    /// <summary>Adds a row under the row the caret is in.</summary>
+    public bool InsertTableRow()
+    {
+        if (layout.CellAt(caret) is not { } c) return false;
+        var end = layout.CellEnd(c.Start, c.Row * c.Cols + c.Cols - 1);
+        if (end < 0) return false;
+        document.BeginGroup("Insert row");
+        try
+        {
+            document.Insert(end, Enumerable.Range(0, c.Cols).Select(_ => new Element(CodeKind.Cell)).ToArray());
+            document.Replace(c.Start, 1, [new Element(CodeKind.TableStart, c.Cols, c.Rows + 1)], "Table", false);
+        }
+        finally { document.EndGroup(); }
+        return true;
+    }
+
+    /// <summary>Moves the caret to the start of the next (or previous) cell. Past the last cell of a table it adds a row, as WordPerfect does.</summary>
+    public void MoveToCell(int direction)
+    {
+        if (layout.CellAt(caret) is not { } c) return;
+        var target = c.Cell + Math.Sign(direction);
+        if (target >= c.Cols * c.Rows)
+        {
+            if (!InsertTableRow()) return;
+            c = layout.CellAt(caret) ?? c;
+        }
+
+        var start = layout.CellStart(c.Start, Math.Max(0, target));
+        if (start >= 0)
+        {
+            var skip = start < document.Count && document[start].Kind == CodeKind.TableStart ? 1 : 0;
+            MoveCaret(start + skip, false);
+        }
+    }
+
+    /// <summary>Removes the table the caret is in, with all its text.</summary>
+    public bool DeleteTable()
+    {
+        if (layout.CellAt(caret) is not { } c) return false;
+        var end = layout.CellEnd(c.Start, c.Cols * c.Rows - 1);
+        if (end < 0) return false;
+        document.BeginGroup("Delete table");
+        try { document.Delete(c.Start, end - c.Start); }
+        finally { document.EndGroup(); }
+        MoveCaret(Math.Min(c.Start, document.Count), false);
+        return true;
+    }
+
+    private static void PaintTableRows(Graphics g, PageLayout page, double tl, double tt, double scale)
+    {
+        if (page.TableRows.Count == 0) return;
+        using var pen = new Pen(Color.FromArgb(0x40, 0x40, 0x40), 1);
+        foreach (var r in page.TableRows)
+        {
+            var x0 = (float)(tl + r.X * scale);
+            var x1 = (float)(tl + (r.X + r.CellWidth * r.Cols) * scale);
+            var y0 = (float)(tt + r.Top * scale);
+            var y1 = (float)(tt + (r.Top + r.Height) * scale);
+            g.DrawLine(pen, x0, y0, x1, y0);
+            g.DrawLine(pen, x0, y1, x1, y1);
+            for (var c = 0; c <= r.Cols; c++)
+            {
+                var x = (float)(tl + (r.X + c * r.CellWidth) * scale);
+                g.DrawLine(pen, x, y0, x, y1);
+            }
+        }
     }
 
     /// <summary>Inserts a footnote reference at the caret.</summary>
@@ -656,7 +768,7 @@ public class DocumentView : Control
         try
         {
             var (s, e) = Selection;
-            if (e > s) document.Delete(s, e - s);
+            if (e > s) DeleteSpan(s, e);
             else if (Typeover)
             {
                 var n = 0;
@@ -723,8 +835,9 @@ public class DocumentView : Control
     public void Backspace()
     {
         var (s, e) = Selection;
-        if (e > s) { document.Delete(s, e - s); MoveCaret(s, false); return; }
+        if (e > s) { DeleteSpan(s, e); MoveCaret(s, false); return; }
         if (s == 0) return;
+        if (document[s - 1].Kind is CodeKind.Cell or CodeKind.TableStart) { MoveCaret(s - 1, false); return; }
         // A deleted code takes its partner with it, as in WordPerfect.
         if (document[s - 1].Kind is CodeKind.AttrOn or CodeKind.AttrOff) { document.DeleteCode(s - 1); MoveCaret(Math.Min(s - 1, document.Count), false); return; }
         document.Delete(s - 1, 1);
@@ -735,8 +848,9 @@ public class DocumentView : Control
     public void DeleteForward()
     {
         var (s, e) = Selection;
-        if (e > s) { document.Delete(s, e - s); MoveCaret(s, false); return; }
+        if (e > s) { DeleteSpan(s, e); MoveCaret(s, false); return; }
         if (s >= document.Count) return;
+        if (document[s].Kind is CodeKind.Cell or CodeKind.TableStart) { MoveCaret(s + 1, false); return; }
         if (document[s].Kind is CodeKind.AttrOn or CodeKind.AttrOff) { document.DeleteCode(s); MoveCaret(Math.Min(s, document.Count), false); return; }
         document.Delete(s, 1);
         MoveCaret(s, false);
@@ -992,6 +1106,8 @@ public class DocumentView : Control
             case Keys.Back: Backspace(); return true;
             case Keys.Delete: DeleteForward(); return true;
             case Keys.Enter: TypeElements([Element.HRt]); return true;
+            case Keys.Tab when layout.CellAt(caret) is not null: MoveToCell(1); return true;
+            case Keys.Tab | Keys.Shift when layout.CellAt(caret) is not null: MoveToCell(-1); return true;
             case Keys.Tab: TypeElements([Element.Tab]); return true;
             case Keys.Insert: Typeover = !Typeover; Invalidate(); SelectionChanged?.Invoke(this, EventArgs.Empty); return true;
             case Keys.A when ctrl: SelectAll(); return true;
@@ -1019,7 +1135,7 @@ public class DocumentView : Control
         try
         {
             var (s, e) = Selection;
-            if (e > s) document.Delete(s, e - s);
+            if (e > s) DeleteSpan(s, e);
             document.Insert(s, items);
             MoveCaret(s + items.Length, false);
         }

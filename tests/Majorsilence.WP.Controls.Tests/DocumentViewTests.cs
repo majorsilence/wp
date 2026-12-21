@@ -344,4 +344,47 @@ public class DocumentViewTests
         view.Undo();
         Assert.False(view.Document.StateAt(ElementIndex(view, 24)).Has(Attr.Bold));
     }
+
+    [Fact]
+    public void Tables_can_be_created_navigated_extended_protected_and_deleted()
+    {
+        var (form, view) = Open("before");
+        view.CaretIndex = view.Document.Count;
+        view.InsertTable(2, 2);
+        Assert.NotNull(view.TextLayout.CellAt(view.CaretIndex));
+        Assert.Equal(0, view.TextLayout.CellAt(view.CaretIndex)!.Value.Cell);
+        TypeKeysTo(form, "A");
+        HeadlessRenderer.KeyDown(form, Keys.Tab);
+        TypeKeysTo(form, "B");
+        Assert.Equal(1, view.TextLayout.CellAt(view.CaretIndex)!.Value.Cell);
+        HeadlessRenderer.KeyDown(form, Keys.Tab);
+        HeadlessRenderer.KeyDown(form, Keys.Tab);
+        TypeKeysTo(form, "D");
+        Assert.Equal(3, view.TextLayout.CellAt(view.CaretIndex)!.Value.Cell);
+
+        // Tab from the last cell adds a row.
+        HeadlessRenderer.KeyDown(form, Keys.Tab);
+        var cell = view.TextLayout.CellAt(view.CaretIndex)!.Value;
+        Assert.Equal(3, cell.Rows);
+        Assert.Equal(4, cell.Cell);
+
+        // Backspace at the start of a cell cannot eat the previous cell's end.
+        var cells = Enumerable.Range(0, view.Document.Count).Count(i => view.Document[i].Kind == CodeKind.Cell);
+        HeadlessRenderer.KeyDown(form, Keys.Back);
+        HeadlessRenderer.KeyDown(form, Keys.Back);
+        Assert.Equal(cells, Enumerable.Range(0, view.Document.Count).Count(i => view.Document[i].Kind == CodeKind.Cell));
+        view.SelectAll();
+        HeadlessRenderer.KeyDown(form, Keys.Delete);   // deleting everything keeps the structure
+        Assert.Equal(cells, Enumerable.Range(0, view.Document.Count).Count(i => view.Document[i].Kind == CodeKind.Cell));
+        Assert.DoesNotContain("A", view.Document.GetText(), StringComparison.Ordinal);
+
+        Assert.True(view.DeleteTable());
+        Assert.Equal(0, Enumerable.Range(0, view.Document.Count).Count(i => view.Document[i].Kind is CodeKind.Cell or CodeKind.TableStart));
+        Assert.True(HeadlessRenderer.CapturePng(form, 900, 700).Length > 1000);
+    }
+
+    private static void TypeKeysTo(Form form, string text)
+    {
+        foreach (var c in text) HeadlessRenderer.TextInput(form, c.ToString());
+    }
 }

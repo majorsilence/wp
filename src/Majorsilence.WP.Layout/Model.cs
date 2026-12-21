@@ -114,6 +114,21 @@ public sealed class ParagraphLayout
     /// <summary>Gets or sets the formatting in force after it.</summary>
     public TextState EndState { get; set; } = new();
 
+    /// <summary>Gets or sets the index of the [Tbl Def] of the table the paragraph is in, or -1 outside tables.</summary>
+    public int TableStart { get; set; } = -1;
+
+    /// <summary>Gets or sets the table's number of columns.</summary>
+    public int TableCols { get; set; }
+
+    /// <summary>Gets or sets the table's number of rows.</summary>
+    public int TableRows { get; set; }
+
+    /// <summary>Gets or sets the number of the cell the paragraph is in, counted along each row then down, from 0.</summary>
+    public int Cell { get; set; }
+
+    /// <summary>Gets or sets whether the paragraph ends with a [Cell] code (the last paragraph of its cell).</summary>
+    public bool EndsCell { get; set; }
+
     /// <summary>Gets or sets whether the paragraph ends with a hard page break.</summary>
     public bool PageBreakAfter { get; set; }
 }
@@ -124,9 +139,34 @@ public sealed class PageLayout
     /// <summary>Gets the lines on the page.</summary>
     public List<Line> Lines { get; } = [];
 
+    /// <summary>Gets the table rows on this page, for drawing their borders.</summary>
+    public List<TableRowBox> TableRows { get; } = [];
+
     /// <summary>Gets the footnote text on this page, already wrapped to the text width; the first line of each note starts with its number.</summary>
     public List<string> FootnoteLines { get; } = [];
 
     /// <summary>Gets the height taken from the bottom of the text area by footnotes, separator included, in points. Zero when there are none.</summary>
     public double FootnoteHeight { get; set; }
+}
+
+/// <summary>One row of a table on a page: where to draw its borders. Points, from the text area's top-left corner.</summary>
+/// <param name="Top">The top of the row.</param>
+/// <param name="Height">The height of the row.</param>
+/// <param name="X">The left edge of the table.</param>
+/// <param name="CellWidth">The width of each cell.</param>
+/// <param name="Cols">The number of cells.</param>
+public readonly record struct TableRowBox(double Top, double Height, double X, double CellWidth, int Cols);
+
+/// <summary>Where an element index is in a table.</summary>
+/// <param name="Start">The index of the table's [Tbl Def].</param>
+/// <param name="Cols">The number of columns.</param>
+/// <param name="Rows">The number of rows.</param>
+/// <param name="Cell">The cell number, along each row then down, from 0.</param>
+public readonly record struct TableCell(int Start, int Cols, int Rows, int Cell)
+{
+    /// <summary>Gets the row, from 0.</summary>
+    public int Row => Cell / Math.Max(1, Cols);
+
+    /// <summary>Gets the column, from 0.</summary>
+    public int Column => Cell % Math.Max(1, Cols);
 }

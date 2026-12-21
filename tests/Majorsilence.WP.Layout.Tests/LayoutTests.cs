@@ -209,4 +209,46 @@ public class LayoutTests
         Assert.Equal(firstRight.Start, l.HitTest(0, firstRight.BlockX + 2, 3));
         Assert.Equal(0, l.HitTest(0, 2, 3));
     }
+
+    [Fact]
+    public void A_table_lays_cells_side_by_side_in_rows_as_tall_as_the_tallest_cell()
+    {
+        var d = new WpDocument();
+        var items = new List<Element> { new(CodeKind.TableStart, 2, 2) };
+        void Cell(string text) { items.AddRange(WpDocument.ToElements(text)); items.Add(new Element(CodeKind.Cell)); }
+        Cell("a");
+        Cell(string.Join(' ', Enumerable.Repeat("wrapping", 12)));   // wraps to several lines in a 234 pt cell
+        Cell("c");
+        Cell("d");
+        d.Insert(0, items);
+        var layout = new DocumentLayout(d, new FixedWidthMeasurer());
+        var page = layout.Pages[0];
+        Assert.Equal(2, page.TableRows.Count);
+        Assert.Equal(468 / 2.0, page.TableRows[0].CellWidth, 3);
+        var a = page.Lines.First(l => l.Start == 1 || (l.Atoms.Count > 0 && l.Atoms[0].Text == "a"));
+        var b = page.Lines.First(l => l.Atoms.Count > 0 && l.Atoms[0].Text == "wrapping");
+        Assert.True(b.BlockX > a.BlockX + 200);
+        Assert.Equal(a.Top, b.Top, 3);
+        Assert.True(page.TableRows[0].Height > page.TableRows[1].Height);   // the first row holds the wrapped cell
+        var c = page.Lines.First(l => l.Atoms.Count > 0 && l.Atoms[0].Text == "c");
+        Assert.True(c.Top >= page.TableRows[0].Top + page.TableRows[0].Height - 0.001);
+        Assert.Equal(new TableCell(0, 2, 2, 3), layout.CellAt(d.Count - 2));
+        Assert.Null(layout.CellAt(d.Count));            // the paragraph after the table is outside it
+        Assert.Equal(-1, layout.CellStart(0, 9));
+        // Clicking in the second cell lands in its text.
+        Assert.InRange(layout.HitTest(0, b.BlockX + 2, b.Top + 1), b.Start, b.End);
+    }
+
+    [Fact]
+    public void Editing_text_in_a_table_cell_relays_out_following_cells_correctly()
+    {
+        var d = new WpDocument();
+        d.Insert(0, new[] { new Element(CodeKind.TableStart, 2, 1), new Element(CodeKind.Cell), new Element(CodeKind.Cell) });
+        var layout = new DocumentLayout(d, new FixedWidthMeasurer());
+        d.InsertText(1, "first");
+        d.InsertText(d.Count - 1, "second");
+        Assert.Equal(2, layout.Pages[0].Lines.Count(l => l.Atoms.Count > 0));
+        Assert.Equal(1, layout.CellAt(d.Count - 2)!.Value.Cell);
+        Assert.Equal(0, layout.CellAt(3)!.Value.Cell);
+    }
 }

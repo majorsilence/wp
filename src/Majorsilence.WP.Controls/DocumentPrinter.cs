@@ -44,6 +44,23 @@ public static class DocumentPrinter
     {
         DrawHeaderFooters(g, doc, fonts, pageNumber);
         DrawFootnotes(g, doc, page, fonts);
+        using (var borderPen = new Pen(Color.Black, 1))
+        {
+            foreach (var r in page.TableRows)
+            {
+                var x0 = (float)((doc.Page.Left * 72 + r.X) * Hundredths);
+                var x1 = (float)((doc.Page.Left * 72 + r.X + r.CellWidth * r.Cols) * Hundredths);
+                var y0 = (float)((doc.Page.Top * 72 + r.Top) * Hundredths);
+                var y1 = (float)((doc.Page.Top * 72 + r.Top + r.Height) * Hundredths);
+                g.DrawLine(borderPen, x0, y0, x1, y0);
+                g.DrawLine(borderPen, x0, y1, x1, y1);
+                for (var c = 0; c <= r.Cols; c++)
+                {
+                    var x = (float)((doc.Page.Left * 72 + r.X + c * r.CellWidth) * Hundredths);
+                    g.DrawLine(borderPen, x, y0, x, y1);
+                }
+            }
+        }
         var left = doc.Page.Left * 72;
         var top = doc.Page.Top * 72;
         foreach (var line in page.Lines)

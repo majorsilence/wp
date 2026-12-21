@@ -36,6 +36,10 @@ public enum CodeKind : byte
     Unknown,
     /// <summary>[Footnote] a footnote reference; Data is the note's text. The number is worked out by layout.</summary>
     Footnote,
+    /// <summary>[Tbl Def] starts a table; it is the first code of the first cell. Value is the number of columns, Data the number of rows (an int).</summary>
+    TableStart,
+    /// <summary>[Cell] ends a table cell, as [HRt] ends a paragraph. Cells run along each row, then down.</summary>
+    Cell,
 }
 
 /// <summary>Paragraph justification, numbered as WordPerfect numbers it.</summary>
@@ -125,6 +129,9 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
     /// <summary>Gets whether this is a character.</summary>
     public bool IsChar => Kind == CodeKind.Char;
 
+    /// <summary>Gets whether the code ends a paragraph: [HRt], or the [Cell] that ends a table cell.</summary>
+    public bool EndsParagraph => Kind is CodeKind.HardReturn or CodeKind.Cell;
+
     /// <summary>Makes a character element.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Mirrors CodeKind.Char")]
     public static Element Char(int codePoint) => new(CodeKind.Char, codePoint);
@@ -172,6 +179,8 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
         CodeKind.FontSize => "Font Size:" + (Value / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "pt",
         CodeKind.Color => "Color:" + Value.ToString("X6", System.Globalization.CultureInfo.InvariantCulture),
         CodeKind.Footnote => "Footnote:" + (Data as string),
+        CodeKind.TableStart => "Tbl Def:" + Value + "x" + (Data is int r ? r : 0),
+        CodeKind.Cell => "Cell",
         _ => (Data as RawCode)?.Label ?? (Data is byte[] b ? $"Code:{b.Length}b" : "Code"),
     };
 }

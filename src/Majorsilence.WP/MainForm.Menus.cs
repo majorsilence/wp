@@ -138,7 +138,7 @@ public sealed partial class MainForm
             Item("&Bullets", () => view.ToggleList(false)),
             Item("&Numbering", () => view.ToggleList(true)),
             Item("Page &Number...", InsertPageNumber),
-            Item("&Table...", null, shortcutText: "F12"),
+            Item("&Table...", CreateTable),
             Item("&Image / Text Box...", null),
             Item("&Line / Shape...", null)));
 
@@ -179,15 +179,15 @@ public sealed partial class MainForm
             Item("&Tab Set...", ShowTabSet),
             Item("&Columns...", ShowColumns),
             Item("&Indent", () => InsertCode(new Element(CodeKind.Indent)), Keys.F7),
-            Item("&Columns...", null),
-            Item("&Styles...", null, shortcutText: "Alt+F8"),
             Item("&QuickFormat", null)));
 
         menu.Items.Add(SubMenu("T&able",
-            Item("&Create...", null, shortcutText: "F12"),
+            Item("&Create...", CreateTable, Keys.F12),
+            Item("Insert &Row", () => view.InsertTableRow()),
+            Item("&Next Cell", () => view.MoveToCell(1), Keys.None),
             Item("&Format...", null, shortcutText: "Ctrl+F12"),
             Item("&Borders / Fill...", null, shortcutText: "Shift+F12"),
-            Item("&Delete", null),
+            Item("&Delete Table", () => view.DeleteTable()),
             Item("&Formula...", null)));
 
         menu.Items.Add(SubMenu("&Tools",
@@ -321,6 +321,12 @@ public sealed partial class MainForm
     {
         using var dialog = new FootnoteDialog();
         if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertFootnote(dialog.Note);
+    }
+
+    private void CreateTable()
+    {
+        using var dialog = new TableDialog();
+        if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertTable(dialog.Rows, dialog.Columns);
     }
 
     private void ShowStyles()
