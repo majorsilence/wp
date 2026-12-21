@@ -19,6 +19,7 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Window | Guidelines, shadow cursor | 6 | todo | |
 | Views | Draft, Page, Two Pages, zoom | 2 | done | |
 | Views | Guidelines | 6 | partial | View > Guidelines: blue outline of the text area and a line in each column gap, not saved. WordPerfect's draggable guidelines are not built |
+| Views | Shadow cursor | 6 | partial | View > Shadow Cursor (on by default): click past the end of a line and what you type there gets tabs to reach the click, by the tab interval. No spaces or centring, not in table cells, no visible shadow marker |
 | Codes | Reveal Codes, docked bottom/left/right, drag out to delete | 3 | done | Alt+F3; double-click raises an event, no code dialogs yet |
 | Editing | Undo/redo, clipboard (text), Typeover | 2 | done | RTF/HTML clipboard needs a Forms change |
 | Editing | Find and replace text | 4 | done | |

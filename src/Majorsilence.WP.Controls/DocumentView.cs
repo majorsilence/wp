@@ -146,6 +146,12 @@ public class DocumentView : Control
     /// <summary>Gets or sets whether typing replaces the character after the caret (Typeover) instead of inserting.</summary>
     public bool Typeover { get; set; }
 
+    /// <summary>Gets or sets whether a click past the end of a line lets you type there (tabs fill the gap). On by default.</summary>
+    public bool ShadowCursor { get; set; } = true;
+
+    private double? shadowX;
+    private int shadowIndex;
+
     /// <summary>Gets or sets whether guidelines show the text area's edges and the gaps between columns.</summary>
     public bool ShowGuidelines { get => showGuidelines; set { showGuidelines = value; Invalidate(); } }
 
@@ -890,6 +896,7 @@ public class DocumentView : Control
 
     private void MoveCaret(int index, bool extend, bool keepX = false)
     {
+        shadowX = null;
         index = Math.Clamp(index, 0, document.Count);
         caret = index;
         if (!extend) anchor = index;
@@ -942,6 +949,7 @@ public class DocumentView : Control
                 while (n < elements.Length && s + n < document.Count && document[s + n].IsChar) n++;
                 if (n > 0) document.Delete(s, n);
             }
+            if (e == s) elements = [.. ShadowTabs(s, true), .. elements];
             document.Insert(s, elements, typing: elements.Length == 1 && e == s);
             MoveCaret(s + elements.Length, false);
             if (single && QuickCorrectEnabled && (text[0] is ' ' or '.' or ',' or ';' or ':' or '!' or '?' or ')' || text[0] == '\n') && QuickCorrect.Correct(document, s) is var (ws, wl, repl))
@@ -1298,6 +1306,17 @@ public class DocumentView : Control
         return false;
     }
 
+    // The shadow cursor: text typed where the click was, past the end of the line, gets tabs to reach it.
+    private Element[] ShadowTabs(int at, bool applies)
+    {
+        var x = shadowX;
+        shadowX = null;
+        if (x is not { } sx || at != shadowIndex || !ShadowCursor || !applies) return [];
+        var iv = Math.Clamp(document.Page.TabInterval, 0.1, 4) * 72;
+        var n = (int)(Math.Floor(sx / iv) - Math.Floor(layout.Locate(at).X / iv));
+        return n > 0 ? [.. Enumerable.Repeat(Element.Tab, Math.Min(n, 40))] : [];
+    }
+
     private void TypeElements(Element[] items)
     {
         document.BeginGroup("Typing");
@@ -1305,6 +1324,7 @@ public class DocumentView : Control
         {
             var (s, e) = Selection;
             if (e > s) DeleteSpan(s, e);
+            if (e == s) items = [.. ShadowTabs(s, items.Length > 0 && items[0].Kind != CodeKind.HardReturn), .. items];
             document.Insert(s, items);
             MoveCaret(s + items.Length, false);
         }
@@ -1363,6 +1383,7 @@ public class DocumentView : Control
     /// <inheritdoc />
     protected override void OnMouseDown(MouseEventArgs e)
     {
+        shadowX = null;
         base.OnMouseDown(e);
         Focus();
         if (e.Button != MouseButtons.Left) return;
@@ -1374,6 +1395,12 @@ public class DocumentView : Control
         {
             MoveCaret(index, (ModifierKeys & Keys.Shift) != 0);
             dragging = true;
+            if (ShadowCursor && (ModifierKeys & Keys.Shift) == 0 && (index >= document.Count || document[index].Kind == CodeKind.HardReturn) && layout.CellAt(index) is null
+                && x > layout.Locate(index).X + 14)
+            {
+                shadowX = x;
+                shadowIndex = index;
+            }
         }
     }
 

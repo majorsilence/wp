@@ -462,4 +462,23 @@ public class DocumentViewTests
         var guided = HeadlessRenderer.CapturePng(form, 900, 700);
         Assert.False(plain.AsSpan().SequenceEqual(guided));
     }
+
+    [Fact]
+    public void Typing_after_a_click_past_the_end_of_a_line_fills_the_gap_with_tabs()
+    {
+        var (form, view) = Open("Name");
+        view.CaretIndex = 4;
+        var (x, y, h) = view.CaretPoint();
+        // A click about two inches to the right of the end of the line.
+        HeadlessRenderer.Click(form, (int)(x + 2 * 96 * view.Zoom) + HeadlessRenderer.ChromeOffset.Width, (int)(y + h / 2) + HeadlessRenderer.ChromeOffset.Height);
+        Assert.Equal(4, view.CaretIndex);
+        HeadlessRenderer.TextInput(form, "X");
+        Assert.Equal(CodeKind.Tab, view.Document[4].Kind);
+        Assert.True(Enumerable.Range(0, view.Document.Count).Count(i => view.Document[i].Kind == CodeKind.Tab) >= 2);
+        Assert.Equal("NameX", view.Document.GetText().Replace("\t", ""));
+        view.ShadowCursor = false;
+        view.CaretIndex = view.Document.Count;
+        HeadlessRenderer.TextInput(form, "Y");
+        Assert.EndsWith("XY", view.Document.GetText(), StringComparison.Ordinal);
+    }
 }

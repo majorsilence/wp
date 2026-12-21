@@ -168,6 +168,7 @@ public sealed partial class MainForm
             revealItem!.Checked = revealVisible;
             rulerItem!.Checked = ruler.Visible;
             guidelinesItem!.Checked = view.ShowGuidelines;
+            shadowItem!.Checked = view.ShadowCursor;
             revealButton.Checked = revealVisible;
             for (var i = 0; i < revealPositionItems.Count; i++) revealPositionItems[i].Checked = (int)revealPosition == i;
             undoItem!.Enabled = view.Document.CanUndo;
