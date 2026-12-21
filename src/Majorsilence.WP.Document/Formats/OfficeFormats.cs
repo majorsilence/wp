@@ -15,7 +15,7 @@ public static class DocxFormat
     public static byte[] Write(WpDocument doc)
     {
         var body = new XElement(W + "body");
-        foreach (var p in ExportModel.Build(doc))
+        XElement MakePara(ExportParagraph p)
         {
             var pPr = new XElement(W + "pPr");
             if (p.PageBreakBefore) pPr.Add(new XElement(W + "pageBreakBefore"));
@@ -26,8 +26,42 @@ public static class DocxFormat
             var para = new XElement(W + "p");
             if (pPr.HasElements) para.Add(pPr);
             foreach (var run in p.Runs) AddRun(para, run);
-            body.Add(para);
+            return para;
         }
+
+        var textWidthTwips = (int)Math.Round(doc.Page.TextWidth * 1440);
+        var all = ExportModel.Build(doc);
+        for (var i = 0; i < all.Count; i++)
+        {
+            var p = all[i];
+            if (p.TableId < 0) { body.Add(MakePara(p)); continue; }
+            var group = all.Skip(i).TakeWhile(x => x.TableId == p.TableId).ToList();
+            i += group.Count - 1;
+            var colWidth = textWidthTwips / p.TableCols;
+            var borders = new XElement(W + "tblBorders");
+            foreach (var edge in new[] { "top", "left", "bottom", "right", "insideH", "insideV" })
+                borders.Add(new XElement(W + edge, new XAttribute(W + "val", "single"), new XAttribute(W + "sz", 4), new XAttribute(W + "space", 0), new XAttribute(W + "color", "000000")));
+            var tbl = new XElement(W + "tbl", new XElement(W + "tblPr", new XElement(W + "tblW", new XAttribute(W + "w", textWidthTwips), new XAttribute(W + "type", "dxa")), borders),
+                new XElement(W + "tblGrid", Enumerable.Range(0, p.TableCols).Select(_ => new XElement(W + "gridCol", new XAttribute(W + "w", colWidth)))));
+            for (var row = 0; row < p.TableRows; row++)
+            {
+                var tr = new XElement(W + "tr");
+                for (var c = 0; c < p.TableCols; c++)
+                {
+                    var tc = new XElement(W + "tc", new XElement(W + "tcPr", new XElement(W + "tcW", new XAttribute(W + "w", colWidth), new XAttribute(W + "type", "dxa"))));
+                    var cellParas = group.Where(x => x.Cell == row * p.TableCols + c).ToList();
+                    foreach (var cp in cellParas) tc.Add(MakePara(cp));
+                    if (cellParas.Count == 0) tc.Add(new XElement(W + "p"));
+                    tr.Add(tc);
+                }
+
+                tbl.Add(tr);
+            }
+
+            body.Add(tbl);
+        }
+
+        if (body.Elements().LastOrDefault()?.Name == W + "tbl") body.Add(new XElement(W + "p"));
 
         var pg = doc.Page;
         Func<double, int> tw = inches => (int)Math.Round(inches * 1440);
@@ -40,6 +74,7 @@ public static class DocxFormat
             new XElement(W + "pgSz", new XAttribute(W + "w", tw(pg.Width)), new XAttribute(W + "h", tw(pg.Height))),
             new XElement(W + "pgMar", new XAttribute(W + "top", tw(pg.Top)), new XAttribute(W + "right", tw(pg.Right)), new XAttribute(W + "bottom", tw(pg.Bottom)),
                 new XAttribute(W + "left", tw(pg.Left)), new XAttribute(W + "header", 720), new XAttribute(W + "footer", 720), new XAttribute(W + "gutter", 0)));
+        if (pg.Columns > 1) sect.Add(new XElement(W + "cols", new XAttribute(W + "num", Math.Clamp(pg.Columns, 1, 6)), new XAttribute(W + "space", tw(pg.ColumnGap))));
 
         var document = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), new XElement(W + "document", new XAttribute(XNamespace.Xmlns + "w", W), new XAttribute(XNamespace.Xmlns + "r", r), body));
         using var ms = new MemoryStream();
@@ -189,12 +224,12 @@ public static class DocxFormat
         var items = new List<Element>();
         var state = new TextState();
         var first = true;
-        foreach (var p in body.Elements(W + "p"))
+        void ReadPara(XElement p)
         {
             if (!first) items.Add(Element.HRt);
             first = false;
             var pPr = p.Element(W + "pPr");
-            if (pPr?.Element(W + "pageBreakBefore") is not null && items.Count > 0) { items.RemoveAt(items.Count - 1); items.Add(Element.HPg); }
+            if (pPr?.Element(W + "pageBreakBefore") is not null && items.Count > 0 && items[^1].Kind == CodeKind.HardReturn) { items.RemoveAt(items.Count - 1); items.Add(Element.HPg); }
             var jc = pPr?.Element(W + "jc")?.Attribute(W + "val")?.Value;
             var just = jc switch { "center" => Justification.Center, "right" => Justification.Right, "both" => Justification.Full, _ => Justification.Left };
             if (just != state.Justification)
@@ -242,6 +277,31 @@ public static class DocxFormat
             }
         }
 
+        foreach (var child in body.Elements())
+        {
+            if (child.Name == W + "p") ReadPara(child);
+            else if (child.Name == W + "tbl")
+            {
+                var rows = child.Elements(W + "tr").ToList();
+                var cols = rows.Count == 0 ? 0 : rows.Max(r => r.Elements(W + "tc").Count());
+                if (cols == 0) continue;
+                if (!first) items.Add(Element.HRt);
+                items.Add(new Element(CodeKind.TableStart, Math.Min(cols, 12), rows.Count));
+                foreach (var row in rows)
+                {
+                    var cells = row.Elements(W + "tc").ToList();
+                    for (var c = 0; c < Math.Min(cols, 12); c++)
+                    {
+                        first = true;
+                        if (c < cells.Count) foreach (var cp in cells[c].Elements(W + "p")) ReadPara(cp);
+                        items.Add(new Element(CodeKind.Cell));
+                    }
+                }
+
+                first = true;
+            }
+        }
+
         SwitchAttributes(items, state, 0);
         if (body.Element(W + "sectPr") is { } sect)
         {
@@ -254,6 +314,12 @@ public static class DocxFormat
             doc.Page.Right = Inches(mar, "right", 1);
             doc.Page.Top = Inches(mar, "top", 1);
             doc.Page.Bottom = Inches(mar, "bottom", 1);
+            if (sect.Element(W + "cols") is { } colsEl)
+            {
+                if (int.TryParse(colsEl.Attribute(W + "num")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num)) doc.Page.Columns = Math.Clamp(num, 1, 6);
+                if (double.TryParse(colsEl.Attribute(W + "space")?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var space)) doc.Page.ColumnGap = Math.Clamp(space / 1440, 0, 2);
+            }
+
             doc.Page.Header = ReadHeaderFooterPart(zip, sect, "headerReference");
             doc.Page.Footer = ReadHeaderFooterPart(zip, sect, "footerReference");
         }
@@ -300,6 +366,7 @@ public static class OdtFormat
     private const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+    private const string Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 
     /// <summary>Writes a document as .odt.</summary>
     public static byte[] Write(WpDocument doc)
@@ -348,7 +415,7 @@ public static class OdtFormat
             return name;
         }
 
-        foreach (var p in ExportModel.Build(doc))
+        void WriteParagraph(ExportParagraph p)
         {
             body.Append(CultureInfo.InvariantCulture, $"<text:p text:style-name=\"{ParaStyle(p)}\">");
             foreach (var run in p.Runs)
@@ -369,9 +436,39 @@ public static class OdtFormat
             body.Append("</text:p>");
         }
 
+        var tableNumber = 0;
+        var all = ExportModel.Build(doc);
+        for (var i = 0; i < all.Count; i++)
+        {
+            var p = all[i];
+            if (p.TableId < 0) { WriteParagraph(p); continue; }
+            var group = all.Skip(i).TakeWhile(x => x.TableId == p.TableId).ToList();
+            i += group.Count - 1;
+            tableNumber++;
+            var widthIn = (doc.Page.TextWidth / p.TableCols).ToString("0.####", inv) + "in";
+            styles.Add($"<style:style style:name=\"TCol{tableNumber}\" style:family=\"table-column\"><style:table-column-properties style:column-width=\"{widthIn}\"/></style:style>");
+            body.Append(CultureInfo.InvariantCulture, $"<table:table table:name=\"Table{tableNumber}\"><table:table-column table:style-name=\"TCol{tableNumber}\" table:number-columns-repeated=\"{p.TableCols}\"/>");
+            for (var row = 0; row < p.TableRows; row++)
+            {
+                body.Append("<table:table-row>");
+                for (var c = 0; c < p.TableCols; c++)
+                {
+                    body.Append("<table:table-cell table:style-name=\"TCell\" office:value-type=\"string\">");
+                    var cellParas = group.Where(x => x.Cell == row * p.TableCols + c).ToList();
+                    foreach (var cp in cellParas) WriteParagraph(cp);
+                    if (cellParas.Count == 0) body.Append("<text:p/>");
+                    body.Append("</table:table-cell>");
+                }
+
+                body.Append("</table:table-row>");
+            }
+
+            body.Append("</table:table>");
+        }
+
         var pg = doc.Page;
         string In(double v) => v.ToString("0.####", inv) + "in";
-        var content = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"{Office}\" xmlns:text=\"{Text}\" xmlns:style=\"{Style}\" xmlns:fo=\"{Fo}\" xmlns:svg=\"{Svg}\" office:version=\"1.2\"><office:automatic-styles>{string.Concat(styles)}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>";
+        var content = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"{Office}\" xmlns:text=\"{Text}\" xmlns:style=\"{Style}\" xmlns:fo=\"{Fo}\" xmlns:svg=\"{Svg}\" xmlns:table=\"{Table}\" office:version=\"1.2\"><office:automatic-styles><style:style style:name=\"TCell\" style:family=\"table-cell\"><style:table-cell-properties fo:border=\"0.5pt solid #000000\" fo:padding=\"0.04in\"/></style:style>{string.Concat(styles)}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>";
         string HeaderFooterXml(string tag, HeaderFooter? hf)
         {
             if (hf is null) return "";
@@ -393,7 +490,7 @@ public static class OdtFormat
             return sb.Append("</style:" + tag + ">").ToString();
         }
 
-        var stylesXml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"{Office}\" xmlns:style=\"{Style}\" xmlns:text=\"{Text}\" xmlns:fo=\"{Fo}\" office:version=\"1.2\"><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{In(pg.Width)}\" fo:page-height=\"{In(pg.Height)}\" fo:margin-top=\"{In(pg.Top)}\" fo:margin-bottom=\"{In(pg.Bottom)}\" fo:margin-left=\"{In(pg.Left)}\" fo:margin-right=\"{In(pg.Right)}\"/></style:page-layout><style:style style:name=\"HFL\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"start\"/></style:style><style:style style:name=\"HFC\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"center\"/></style:style><style:style style:name=\"HFR\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"end\"/></style:style></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{HeaderFooterXml("header", pg.Header)}{HeaderFooterXml("footer", pg.Footer)}</style:master-page></office:master-styles></office:document-styles>";
+        var stylesXml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"{Office}\" xmlns:style=\"{Style}\" xmlns:text=\"{Text}\" xmlns:fo=\"{Fo}\" office:version=\"1.2\"><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{In(pg.Width)}\" fo:page-height=\"{In(pg.Height)}\" fo:margin-top=\"{In(pg.Top)}\" fo:margin-bottom=\"{In(pg.Bottom)}\" fo:margin-left=\"{In(pg.Left)}\" fo:margin-right=\"{In(pg.Right)}\">{(pg.Columns > 1 ? $"<style:columns fo:column-count=\"{Math.Clamp(pg.Columns, 1, 6)}\" fo:column-gap=\"{In(pg.ColumnGap)}\"/>" : "")}</style:page-layout-properties></style:page-layout><style:style style:name=\"HFL\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"start\"/></style:style><style:style style:name=\"HFC\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"center\"/></style:style><style:style style:name=\"HFR\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"end\"/></style:style></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{HeaderFooterXml("header", pg.Header)}{HeaderFooterXml("footer", pg.Footer)}</style:master-page></office:master-styles></office:document-styles>";
 
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
@@ -518,13 +615,14 @@ public static class OdtFormat
         var state = new TextState();
         var textEl = content.Descendants(officeNs + "text").FirstOrDefault() ?? throw new InvalidDataException("The document has no text.");
         var first = true;
-        foreach (var p in textEl.Elements(textNs + "p"))
+        XNamespace tableNs = Table;
+        void ReadPara(XElement p)
         {
             if (!first) items.Add(Element.HRt);
             first = false;
             if (p.Attribute(textNs + "style-name")?.Value is { } pn && paraStyles.TryGetValue(pn, out var ps))
             {
-                if (ps.Break && items.Count > 0) { items.RemoveAt(items.Count - 1); items.Add(Element.HPg); }
+                if (ps.Break && items.Count > 0 && items[^1].Kind == CodeKind.HardReturn) { items.RemoveAt(items.Count - 1); items.Add(Element.HPg); }
                 if (ps.J != state.Justification) { items.Add(new Element(CodeKind.Justification, (int)ps.J)); state.Justification = ps.J; }
                 if (Math.Abs(ps.Spacing - state.LineSpacing) > 0.001) { items.Add(new Element(CodeKind.LineSpacing, (int)Math.Round(ps.Spacing * 100))); state.LineSpacing = ps.Spacing; }
             }
@@ -564,6 +662,31 @@ public static class OdtFormat
             foreach (var n in p.Nodes()) Walk(n);
         }
 
+        foreach (var child in textEl.Elements())
+        {
+            if (child.Name == textNs + "p") ReadPara(child);
+            else if (child.Name == tableNs + "table")
+            {
+                var rows = child.Descendants(tableNs + "table-row").ToList();
+                var cols = rows.Count == 0 ? 0 : rows.Max(r => r.Elements().Count(x => x.Name == tableNs + "table-cell" || x.Name == tableNs + "covered-table-cell"));
+                if (cols == 0) continue;
+                if (!first) items.Add(Element.HRt);
+                items.Add(new Element(CodeKind.TableStart, Math.Min(cols, 12), rows.Count));
+                foreach (var row in rows)
+                {
+                    var cells = row.Elements().Where(x => x.Name == tableNs + "table-cell" || x.Name == tableNs + "covered-table-cell").ToList();
+                    for (var c = 0; c < Math.Min(cols, 12); c++)
+                    {
+                        first = true;
+                        if (c < cells.Count) foreach (var cp in cells[c].Elements(textNs + "p")) ReadPara(cp);
+                        items.Add(new Element(CodeKind.Cell));
+                    }
+                }
+
+                first = true;
+            }
+        }
+
         DocxFormat.SwitchAttributes(items, state, 0);
         var layout = stylesDoc?.Descendants(styleNs + "page-layout-properties").FirstOrDefault();
         if (layout is not null)
@@ -582,6 +705,12 @@ public static class OdtFormat
             doc.Page.Right = Inches("margin-right", 1);
             doc.Page.Top = Inches("margin-top", 1);
             doc.Page.Bottom = Inches("margin-bottom", 1);
+            if (layout.Element(styleNs + "columns") is { } colsEl)
+            {
+                if (int.TryParse(colsEl.Attribute(foNs + "column-count")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num)) doc.Page.Columns = Math.Clamp(num, 1, 6);
+                var g = colsEl.Attribute(foNs + "column-gap")?.Value;
+                if (g is not null && g.EndsWith("in", StringComparison.Ordinal) && double.TryParse(g[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var gap)) doc.Page.ColumnGap = Math.Clamp(gap, 0, 2);
+            }
         }
 
         if (stylesDoc is not null)

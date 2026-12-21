@@ -287,6 +287,35 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Tables_and_columns_round_trip_through_docx_and_odt()
+    {
+        var d = new WpDocument();
+        var items = WpDocument.ToElements("Before the table\n").ToList();
+        items.Add(new Element(CodeKind.TableStart, 2, 2));
+        foreach (var cell in new[] { "a1", "b1", "a2", "b2 line one\nb2 line two" })
+        {
+            items.AddRange(WpDocument.ToElements(cell));
+            items.Add(new Element(CodeKind.Cell));
+        }
+
+        items.AddRange(WpDocument.ToElements("After the table"));
+        d.Load(items);
+        d.Page.Columns = 3;
+        d.Page.ColumnGap = 0.25;
+        foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
+        {
+            Assert.Equal(3, back.Page.Columns);
+            Assert.Equal(0.25, back.Page.ColumnGap, 2);
+            Assert.Equal(d.GetText(), back.GetText());
+            Assert.Equal(1, Enumerable.Range(0, back.Count).Count(i => back[i].Kind == CodeKind.TableStart));
+            Assert.Equal(4, Enumerable.Range(0, back.Count).Count(i => back[i].Kind == CodeKind.Cell));
+            var start = Enumerable.Range(0, back.Count).First(i => back[i].Kind == CodeKind.TableStart);
+            Assert.Equal(2, back[start].Value);
+            Assert.Equal(2, back[start].Data);
+        }
+    }
+
+    [Fact]
     public void Odt_has_its_mimetype_first_and_stored()
     {
         var bytes = OdtFormat.Write(WpDocument.FromText("x"));

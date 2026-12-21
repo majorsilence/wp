@@ -21,6 +21,18 @@ public sealed class ExportParagraph
 
     /// <summary>Gets or sets whether a page break comes before the paragraph.</summary>
     public bool PageBreakBefore { get; set; }
+
+    /// <summary>Gets or sets the number of the table the paragraph is in (counted from 0 through the document), or -1 outside tables.</summary>
+    public int TableId { get; set; } = -1;
+
+    /// <summary>Gets or sets the number of columns of the table.</summary>
+    public int TableCols { get; set; }
+
+    /// <summary>Gets or sets the number of rows of the table.</summary>
+    public int TableRows { get; set; }
+
+    /// <summary>Gets or sets the number of the cell the paragraph is in, along each row then down.</summary>
+    public int Cell { get; set; }
 }
 
 /// <summary>Turns a document's code stream into paragraphs of styled runs, which DOCX and ODT writers walk.</summary>
@@ -35,6 +47,11 @@ public static class ExportModel
         var text = new StringBuilder();
         TextState? runState = null;
         var pendingBreak = false;
+        var tableCount = 0;
+        var inTable = false;
+        var tableCols = 0;
+        var tableRows = 0;
+        var cell = 0;
 
         void FlushRun()
         {
@@ -50,6 +67,7 @@ public static class ExportModel
             current.LineSpacing = state.LineSpacing;
             current.PageBreakBefore = pendingBreak;
             pendingBreak = false;
+            if (inTable) { current.TableId = tableCount - 1; current.TableCols = tableCols; current.TableRows = tableRows; current.Cell = cell; }
             paragraphs.Add(current);
             current = new ExportParagraph();
         }
@@ -72,6 +90,19 @@ public static class ExportModel
                 case CodeKind.HardPage:
                     EndParagraph();
                     pendingBreak = true;
+                    break;
+                case CodeKind.TableStart:
+                    FlushRun();
+                    tableCount++;
+                    inTable = true;
+                    tableCols = Math.Max(1, e.Value);
+                    tableRows = e.Data is int r ? Math.Max(1, r) : 1;
+                    cell = 0;
+                    break;
+                case CodeKind.Cell:
+                    EndParagraph();
+                    cell++;
+                    if (cell >= tableCols * tableRows) inTable = false;
                     break;
                 default:
                     FlushRun();
