@@ -201,8 +201,8 @@ public sealed partial class MainForm
             Item("&Create...", CreateTable, Keys.F12),
             Item("Insert &Row", () => view.InsertTableRow()),
             Item("&Next Cell", () => view.MoveToCell(1), Keys.None),
-            Item("&Format...", null, shortcutText: "Ctrl+F12"),
-            Item("&Borders / Fill...", null, shortcutText: "Shift+F12"),
+            Item("&Format...", ShowTableFormat, shortcutText: "Ctrl+F12"),
+            Item("&Borders / Fill...", ShowTableFormat, shortcutText: "Shift+F12"),
             Item("&Delete Table", () => view.DeleteTable()),
             Item("&Formula...", null)));
 
@@ -388,6 +388,25 @@ public sealed partial class MainForm
         {
             MessageBox.Show(this, "The picture could not be read: " + e.Message, "Insert Image", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+    }
+
+    private void ShowTableFormat()
+    {
+        if (view.TableFormat() is not { } current)
+        {
+            MessageBox.Show(this, "Put the caret in a table first.", "Table Format");
+            return;
+        }
+
+        using var dialog = new TableFormatDialog(current.Widths, current.Borders);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.Widths is not { } widths)
+        {
+            MessageBox.Show(this, "Give one width for each column, between 0.2 and 20 inches.", "Table Format");
+            return;
+        }
+
+        view.SetTableFormat(widths, dialog.Borders);
     }
 
     private void CreateTable()

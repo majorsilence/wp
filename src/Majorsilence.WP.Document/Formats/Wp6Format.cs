@@ -364,6 +364,16 @@ public static class Wp6Format
         items.AddRange(result);
     }
 
+    // The width in inches in a table column group (0 when it cannot be read).
+    private static double ColumnWidthOf(byte[] g)
+    {
+        if (g.Length < 8) return 0;
+        var p = 5;
+        if ((g[4] & 0x80) != 0) { if (g.Length <= p) return 0; p += 1 + 2 * g[p]; }
+        p += 2;   // the size of the part that cannot be deleted
+        return p + 3 <= g.Length ? BinaryPrimitives.ReadUInt16LittleEndian(g.AsSpan(p + 1)) / 1200.0 : 0;
+    }
+
     private static bool TryFold(List<Element> items, int start, out List<Element> folded, out int next)
     {
         folded = [];
@@ -395,7 +405,9 @@ public static class Wp6Format
         var raw = new List<byte>();
         foreach (var h in header) raw.AddRange(h.Original!);
         raw.AddRange(items[markers[0]].Original!);
-        folded.Add(new Element(CodeKind.TableStart, cols, new TableData(markers.Count / cols, raw.ToArray())));
+        // The columns' widths are in the column codes: flags, then the width in 1/1200 inch.
+        var widths = header.Where(h => LabelOf(h) == "Tbl Col").Select(h => ColumnWidthOf(((RawCode)h.Data!).Bytes)).ToArray();
+        folded.Add(new Element(CodeKind.TableStart, cols, new TableData(markers.Count / cols, raw.ToArray(), widths.All(w => w > 0.05) ? widths : null)));
         for (var m = 0; m < markers.Count; m++)
         {
             var contentEnd = m + 1 < markers.Count ? markers[m + 1] : end;
@@ -946,9 +958,11 @@ public static class Wp6Format
                 font.TableDone = 0;
                 var nd = new byte[18];
                 Group(o, CharacterGroupId, 0x2A, 0, [], nd);
-                var width = (ushort)Math.Clamp(font.TextWidth / font.TableCols, 1, ushort.MaxValue);
+                var equal = (ushort)Math.Clamp(font.TextWidth / font.TableCols, 1, ushort.MaxValue);
+                var own = e.TableWidths is { } tw && tw.Length == font.TableCols ? tw : null;
                 for (var c = 0; c < font.TableCols; c++)
                 {
+                    var width = own is null ? equal : (ushort)Math.Clamp(Math.Round(own[c] * 1200), 1, ushort.MaxValue);
                     var col = new byte[17];
                     BinaryPrimitives.WriteUInt16LittleEndian(col.AsSpan(1), width);
                     BinaryPrimitives.WriteUInt16LittleEndian(col.AsSpan(3), 100);   // left and right gutter

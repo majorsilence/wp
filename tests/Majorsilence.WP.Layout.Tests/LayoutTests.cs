@@ -308,4 +308,21 @@ public class LayoutTests
         Assert.True(box.PictureHeight > box.BoxLines.Count * 10);
         Assert.True(lines.Count >= 3);                              // text before and after are on other lines
     }
+
+    [Fact]
+    public void A_table_with_its_own_column_widths_uses_them_and_shrinks_to_fit()
+    {
+        var d = new WpDocument();
+        var items = new List<Element> { new(CodeKind.TableStart, 2, new TableData(1, null, [1.0, 3.0], TableBorders.Outside)) };
+        foreach (var t in new[] { "a", "b" }) { items.AddRange(WpDocument.ToElements(t)); items.Add(new Element(CodeKind.Cell)); }
+        d.Insert(0, items);
+        var box = new DocumentLayout(d, new FixedWidthMeasurer()).Pages[0].TableRows[0];
+        Assert.Equal([72.0, 216.0], box.ColumnWidths!);
+        Assert.Equal(72.0, box.ColumnX(1));
+        Assert.Equal(288.0, box.ColumnX(2));
+        Assert.Equal(TableBorders.Outside, box.Borders);
+        var wide = new WpDocument();
+        wide.Insert(0, new[] { new Element(CodeKind.TableStart, 2, new TableData(1, null, [6.0, 6.0])), new Element(CodeKind.Cell), new Element(CodeKind.Cell) });
+        Assert.Equal(468.0, new DocumentLayout(wide, new FixedWidthMeasurer()).Pages[0].TableRows[0].ColumnX(2), 3);   // squeezed to the text width
+    }
 }

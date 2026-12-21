@@ -125,7 +125,18 @@ public static class Attr
 public sealed record RawCode(string? Label, byte[] Bytes);
 
 /// <summary>The data of a table start code: the number of rows and, for a table read from a file, the file's own bytes for the definition and the first cell.</summary>
-public sealed record TableData(int Rows, byte[]? Raw);
+public sealed record TableData(int Rows, byte[]? Raw, double[]? Widths = null, TableBorders Borders = TableBorders.Grid);
+
+/// <summary>Which borders a table is drawn with.</summary>
+public enum TableBorders
+{
+    /// <summary>Lines round every cell.</summary>
+    Grid,
+    /// <summary>A line round the whole table only.</summary>
+    Outside,
+    /// <summary>No lines.</summary>
+    None,
+}
 
 /// <summary>The data of a note code read from a file: the note's text and the file's own bytes for the code.</summary>
 public sealed record NoteData(string Text, byte[] Raw);
@@ -175,6 +186,23 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
     public string NoteText => Data as string ?? (Data as NoteData)?.Text ?? "";
 
     /// <summary>Gets the number of rows of a table start code (0 for any other code).</summary>
+    /// <summary>Gets the widths in inches of a table's columns, or null when they share the width equally.</summary>
+    public double[]? TableWidths => (Data as TableData)?.Widths;
+
+    /// <summary>Gets how a table's borders are drawn.</summary>
+    public TableBorders TableBorderStyle => (Data as TableData)?.Borders ?? TableBorders.Grid;
+
+    /// <summary>Makes a table start code like this one with new rows, keeping its widths and borders. The file's own bytes are kept only while nothing else changes.</summary>
+    public Element WithTable(int rows, double[]? widths, TableBorders borders)
+    {
+        var old = Data as TableData;
+        var same = old is not null && rows == old.Rows && WidthsEqual(widths, old.Widths) && borders == old.Borders;
+        return new Element(CodeKind.TableStart, Value, new TableData(rows, same ? old!.Raw : null, widths, borders));
+    }
+
+    private static bool WidthsEqual(double[]? a, double[]? b) => a is null ? b is null : b is not null && a.AsSpan().SequenceEqual(b);
+
+    /// <summary>Gets the number of rows of a table start code.</summary>
     public int TableRows => Data is TableData t ? t.Rows : Data is int r ? r : 0;
 
     /// <summary>Gets the text Reveal Codes shows for a code, e.g. <c>Bold</c>, <c>HRt</c>, <c>Just:Center</c>.</summary>

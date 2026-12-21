@@ -641,7 +641,7 @@ public class DocumentView : Control
         try
         {
             document.Insert(end, Enumerable.Range(0, c.Cols).Select(_ => new Element(CodeKind.Cell)).ToArray());
-            document.Replace(c.Start, 1, [new Element(CodeKind.TableStart, c.Cols, c.Rows + 1)], "Table", false);
+            document.Replace(c.Start, 1, [document[c.Start].WithTable(c.Rows + 1, document[c.Start].TableWidths, document[c.Start].TableBorderStyle)], "Table", false);
         }
         finally { document.EndGroup(); }
         return true;
@@ -666,6 +666,24 @@ public class DocumentView : Control
         }
     }
 
+    /// <summary>Gets the column widths in inches (equal shares of the text width when the table has none of its own) and borders of the table the caret is in; null outside tables.</summary>
+    public (double[] Widths, TableBorders Borders)? TableFormat()
+    {
+        if (layout.CellAt(caret) is not { } c) return null;
+        var start = document[c.Start];
+        return (start.TableWidths ?? Enumerable.Repeat(document.Page.TextWidth / c.Cols, c.Cols).ToArray(), start.TableBorderStyle);
+    }
+
+    /// <summary>Sets the column widths (inches; null for equal) and borders of the table the caret is in.</summary>
+    public bool SetTableFormat(double[]? widths, TableBorders borders)
+    {
+        if (layout.CellAt(caret) is not { } c) return false;
+        var start = document[c.Start];
+        if (widths is not null && (widths.Length != c.Cols || widths.Any(w => w < 0.2 || w > 20))) return false;
+        document.Replace(c.Start, 1, [start.WithTable(c.Rows, widths, borders)], "Table format", false);
+        return true;
+    }
+
     /// <summary>Removes the table the caret is in, with all its text.</summary>
     public bool DeleteTable()
     {
@@ -685,15 +703,17 @@ public class DocumentView : Control
         using var pen = new Pen(Color.FromArgb(0x40, 0x40, 0x40), 1);
         foreach (var r in page.TableRows)
         {
+            if (r.Borders == TableBorders.None) continue;
             var x0 = (float)(tl + r.X * scale);
-            var x1 = (float)(tl + (r.X + r.CellWidth * r.Cols) * scale);
+            var x1 = (float)(tl + r.ColumnX(r.Cols) * scale);
             var y0 = (float)(tt + r.Top * scale);
             var y1 = (float)(tt + (r.Top + r.Height) * scale);
             g.DrawLine(pen, x0, y0, x1, y0);
             g.DrawLine(pen, x0, y1, x1, y1);
             for (var c = 0; c <= r.Cols; c++)
             {
-                var x = (float)(tl + (r.X + c * r.CellWidth) * scale);
+                if (r.Borders == TableBorders.Outside && c != 0 && c != r.Cols) continue;
+                var x = (float)(tl + r.ColumnX(c) * scale);
                 g.DrawLine(pen, x, y0, x, y1);
             }
         }

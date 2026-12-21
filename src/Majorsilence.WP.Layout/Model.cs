@@ -141,6 +141,12 @@ public sealed class ParagraphLayout
     /// <summary>Gets or sets the index of the [Tbl Def] of the table the paragraph is in, or -1 outside tables.</summary>
     public int TableStart { get; set; } = -1;
 
+    /// <summary>Gets or sets the widths of the table's columns in points (null: equal).</summary>
+    public double[]? TableWidths { get; set; }
+
+    /// <summary>Gets or sets how the table's borders are drawn.</summary>
+    public TableBorders TableBorders { get; set; }
+
     /// <summary>Gets or sets the table's number of columns.</summary>
     public int TableCols { get; set; }
 
@@ -182,7 +188,17 @@ public sealed class PageLayout
 /// <param name="X">The left edge of the table.</param>
 /// <param name="CellWidth">The width of each cell.</param>
 /// <param name="Cols">The number of cells.</param>
-public readonly record struct TableRowBox(double Top, double Height, double X, double CellWidth, int Cols);
+public readonly record struct TableRowBox(double Top, double Height, double X, double CellWidth, int Cols)
+{
+    /// <summary>Gets the width of each column when they differ, else null.</summary>
+    public double[]? ColumnWidths { get; init; }
+
+    /// <summary>Gets how the borders are drawn.</summary>
+    public TableBorders Borders { get; init; }
+
+    /// <summary>Gets the left edge of a column, from the text area.</summary>
+    public double ColumnX(int column) => X + (ColumnWidths is null ? column * CellWidth : ColumnWidths.Take(column).Sum());
+}
 
 /// <summary>Where an element index is in a table.</summary>
 /// <param name="Start">The index of the table's [Tbl Def].</param>

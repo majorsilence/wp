@@ -171,6 +171,16 @@ public sealed class DocumentLayout
         => old.TableStart == ctx.TableStart && old.TableCols == ctx.TableCols && old.TableRows == ctx.TableRows && old.Cell == ctx.Cell;
 
     // Works out which table cell a paragraph starting at `start` is in, from the paragraph before it. Returned as an empty ParagraphLayout carrying the context.
+    // A table's column widths in points, shrunk to fit the text width; null when the table has none of its own.
+    private double[]? ColumnWidthsOf(Element start, int cols)
+    {
+        if (start.TableWidths is not { } inches || inches.Length != cols || inches.Any(w => w <= 0)) return null;
+        var points = inches.Select(w => w * 72).ToArray();
+        var total = points.Sum();
+        if (total > ColumnWidth) points = [.. points.Select(w => w * ColumnWidth / total)];
+        return points;
+    }
+
     private ParagraphLayout ContextFor(int start, ParagraphLayout? prev)
     {
         var ctx = new ParagraphLayout();
@@ -182,6 +192,8 @@ public sealed class DocumentLayout
             ctx.TableStart = at;
             ctx.TableCols = Math.Max(1, doc[at].Value);
             ctx.TableRows = Math.Max(1, doc[at].TableRows);
+            ctx.TableWidths = ColumnWidthsOf(doc[at], ctx.TableCols);
+            ctx.TableBorders = doc[at].TableBorderStyle;
             ctx.Cell = 0;
         }
         else if (prev is { TableStart: >= 0 })
@@ -192,6 +204,8 @@ public sealed class DocumentLayout
                 ctx.TableStart = prev.TableStart;
                 ctx.TableCols = prev.TableCols;
                 ctx.TableRows = prev.TableRows;
+                ctx.TableWidths = prev.TableWidths;
+                ctx.TableBorders = prev.TableBorders;
                 ctx.Cell = next;
             }
         }
@@ -206,9 +220,11 @@ public sealed class DocumentLayout
         p.TableStart = context.TableStart;
         p.TableCols = context.TableCols;
         p.TableRows = context.TableRows;
+        p.TableWidths = context.TableWidths;
+        p.TableBorders = context.TableBorders;
         p.Cell = context.Cell;
         var state = startState.Clone();
-        var avail = p.TableStart >= 0 ? Math.Max(18, ColumnWidth / p.TableCols - 2 * CellPad) : ColumnWidth;
+        var avail = p.TableStart >= 0 ? Math.Max(18, (p.TableWidths is { } tw ? tw[Math.Min(p.Cell % p.TableCols, tw.Length - 1)] : ColumnWidth / p.TableCols) - 2 * CellPad) : ColumnWidth;
         var tabs = Math.Clamp(doc.Page.TabInterval, 0.1, 4) * 72;
         var i = start;
         var indent = 0.0;
@@ -627,6 +643,9 @@ public sealed class DocumentLayout
                 var rowParas = new List<ParagraphLayout> { p };
                 while (pi + 1 < paragraphs.Count && paragraphs[pi + 1].TableStart == p.TableStart && paragraphs[pi + 1].Cell / cols == row) rowParas.Add(paragraphs[++pi]);
                 var cw = colWidth / cols;
+                var widths = p.TableWidths;
+                var xs = new double[cols];
+                for (var c = 0; c < cols; c++) xs[c] = widths is null ? c * cw : widths.Take(c).Sum();
                 var cells = Enumerable.Range(0, cols).Select(_ => new List<Line>()).ToArray();
                 foreach (var rp in rowParas) cells[rp.Cell % cols].AddRange(rp.Lines);
                 var rowHeight = cells.Max(c => c.Sum(l => l.Height)) + 4;
@@ -661,15 +680,15 @@ public sealed class DocumentLayout
                     foreach (var l in cells[c])
                     {
                         l.Top = y;
-                        l.BlockX = column * step + c * cw + CellPad;
-                        l.BlockWidth = cw - 2 * CellPad;
+                        l.BlockX = column * step + xs[c] + CellPad;
+                        l.BlockWidth = (widths?[c] ?? cw) - 2 * CellPad;
                         l.Page = pages.Count - 1;
                         page.Lines.Add(l);
                         y += l.Height;
                     }
                 }
 
-                page.TableRows.Add(new TableRowBox(top, rowHeight, column * step, cw, cols));
+                page.TableRows.Add(new TableRowBox(top, rowHeight, column * step, cw, cols) { ColumnWidths = widths, Borders = p.TableBorders });
                 top += rowHeight;
                 continue;
             }

@@ -311,7 +311,7 @@ public class OfficeFormatTests
             Assert.Equal(4, Enumerable.Range(0, back.Count).Count(i => back[i].Kind == CodeKind.Cell));
             var start = Enumerable.Range(0, back.Count).First(i => back[i].Kind == CodeKind.TableStart);
             Assert.Equal(2, back[start].Value);
-            Assert.Equal(2, back[start].Data);
+            Assert.Equal(2, back[start].TableRows);
         }
     }
 
@@ -709,6 +709,57 @@ public class OfficeFormatTests
         Assert.Equal(["Intro", "line one", "line two", "After"], paras.Select(p => string.Concat(p.Runs.Select(r => r.Text))));
         Assert.Equal([false, true, true, false], paras.Select(p => p.Box is not null));
         Assert.Equal((d.Page.TextWidth - 3) / 2, paras[1].Box!.Value.Left, 3);                // centred
+    }
+
+    private static WpDocument TableWith(double[]? widths, TableBorders borders)
+    {
+        var items = new List<Element> { new(CodeKind.TableStart, 3, new TableData(1, null, widths, borders)) };
+        foreach (var t in new[] { "a", "b", "c" }) { items.AddRange(WpDocument.ToElements(t)); items.Add(new Element(CodeKind.Cell)); }
+        var d = new WpDocument();
+        d.Load(items);
+        return d;
+    }
+
+    private static (double[]? Widths, TableBorders Borders) TableOf(WpDocument d)
+    {
+        var start = Enumerable.Range(0, d.Count).Select(i => d[i]).First(e => e.Kind == CodeKind.TableStart);
+        return (start.TableWidths, start.TableBorderStyle);
+    }
+
+    [Fact]
+    public void Table_widths_and_borders_survive_docx_odt_and_wpd()
+    {
+        double[] widths = [1.0, 2.5, 3.0];
+        foreach (var borders in new[] { TableBorders.Grid, TableBorders.Outside, TableBorders.None })
+        {
+            var d = TableWith(widths, borders);
+            foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
+            {
+                var (w, b) = TableOf(back);
+                Assert.NotNull(w);
+                Assert.Equal(widths, w!.Select(x => Math.Round(x, 2)));
+                Assert.Equal(borders, b);
+            }
+        }
+
+        var wpd = TableOf(Wp6Format.Read(Wp6Format.Write(TableWith(widths, TableBorders.Grid))));
+        Assert.Equal(widths, wpd.Widths!.Select(x => Math.Round(x, 2)));
+    }
+
+    [Fact]
+    public void Table_widths_in_real_files_are_read()
+    {
+        TestSet.RequireOrSkip();
+        var seen = 0;
+        foreach (var path in Wp6FormatTests.Readable())
+        {
+            var bytes = File.ReadAllBytes(path);
+            var doc = Wp6Format.Read(bytes);
+            foreach (var e in Enumerable.Range(0, doc.Count).Select(i => doc[i]).Where(e => e.Kind == CodeKind.TableStart && e.TableWidths is not null)) { seen++; Assert.Equal(e.Value, e.TableWidths!.Length); }
+            Assert.Equal(bytes, Wp6Format.Write(doc));
+        }
+
+        Assert.True(seen >= 1);
     }
 
     [Fact]

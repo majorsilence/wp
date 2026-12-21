@@ -34,6 +34,12 @@ public sealed class ExportParagraph
     /// <summary>Gets or sets the number of the table the paragraph is in (counted from 0 through the document), or -1 outside tables.</summary>
     public int TableId { get; set; } = -1;
 
+    /// <summary>Gets or sets the widths in inches of the table's columns, or null when they are equal.</summary>
+    public double[]? TableWidths { get; set; }
+
+    /// <summary>Gets or sets how the table's borders are drawn.</summary>
+    public TableBorders TableBorders { get; set; }
+
     /// <summary>Gets or sets the number of columns of the table.</summary>
     public int TableCols { get; set; }
 
@@ -61,6 +67,8 @@ public static class ExportModel
         var inTable = false;
         var tableCols = 0;
         var tableRows = 0;
+        double[]? tableWidths = null;
+        var tableBorders = TableBorders.Grid;
         var cell = 0;
 
         void FlushRun()
@@ -77,7 +85,7 @@ public static class ExportModel
             current.LineSpacing = state.LineSpacing;
             current.PageBreakBefore = pendingBreak;
             pendingBreak = false;
-            if (inTable) { current.TableId = tableCount - 1; current.TableCols = tableCols; current.TableRows = tableRows; current.Cell = cell; }
+            if (inTable) { current.TableId = tableCount - 1; current.TableCols = tableCols; current.TableRows = tableRows; current.TableWidths = tableWidths; current.TableBorders = tableBorders; current.Cell = cell; }
             paragraphs.Add(current);
             current = new ExportParagraph();
         }
@@ -146,6 +154,8 @@ public static class ExportModel
                     inTable = true;
                     tableCols = Math.Max(1, e.Value);
                     tableRows = Math.Max(1, e.TableRows);
+                    tableWidths = e.TableWidths is { } tw && tw.Length == tableCols ? tw : null;
+                    tableBorders = e.TableBorderStyle;
                     cell = 0;
                     break;
                 case CodeKind.Cell:

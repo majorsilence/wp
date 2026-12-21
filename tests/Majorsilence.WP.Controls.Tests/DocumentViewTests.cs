@@ -520,4 +520,20 @@ public class DocumentViewTests
         var data = (TextBoxData)view.Document[at].Data!;
         Assert.Equal(("New words", 3.0, 2), (data.Text, data.Width, view.Document[at].Value));
     }
+
+    [Fact]
+    public void Table_format_sets_widths_and_borders_and_survives_a_new_row()
+    {
+        var (_, view) = Open("x");
+        view.CaretIndex = view.Document.Count;
+        Assert.Null(view.TableFormat());
+        view.InsertTable(1, 2);
+        Assert.True(view.SetTableFormat([2.0, 4.0], TableBorders.None));
+        Assert.False(view.SetTableFormat([2.0], TableBorders.None));
+        view.InsertTableRow();
+        var format = view.TableFormat()!.Value;
+        Assert.Equal([2.0, 4.0], format.Widths);
+        Assert.Equal(TableBorders.None, format.Borders);
+        Assert.Equal(2, view.Document[Enumerable.Range(0, view.Document.Count).First(i => view.Document[i].Kind == CodeKind.TableStart)].TableRows);
+    }
 }
