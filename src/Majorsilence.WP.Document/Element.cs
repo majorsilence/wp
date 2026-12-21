@@ -125,7 +125,28 @@ public static class Attr
 public sealed record RawCode(string? Label, byte[] Bytes);
 
 /// <summary>The data of a table start code: the number of rows and, for a table read from a file, the file's own bytes for the definition and the first cell.</summary>
-public sealed record TableData(int Rows, byte[]? Raw, double[]? Widths = null, TableBorders Borders = TableBorders.Grid);
+public sealed record TableData(int Rows, byte[]? Raw, double[]? Widths = null, TableBorders Borders = TableBorders.Grid,
+    int[]? Spans = null, int[]? Fill = null, int HeaderRows = 0)
+{
+    /// <summary>Gets how many columns the cell at an index (counted along each row then down) spans: 1 for a plain cell, 0 for one that a joined cell before it covers.</summary>
+    public int SpanOf(int cell) => Spans is not null && cell >= 0 && cell < Spans.Length ? Spans[cell] : 1;
+
+    /// <summary>Gets the fill colour (0xRRGGBB) of a cell, or -1 for none.</summary>
+    public int FillOf(int cell) => Fill is not null && cell >= 0 && cell < Fill.Length ? Fill[cell] : -1;
+}
+
+/// <summary>The part of a table a change applies to.</summary>
+public enum TableScope
+{
+    /// <summary>The cell at the caret.</summary>
+    Cell,
+    /// <summary>Its row.</summary>
+    Row,
+    /// <summary>Its column.</summary>
+    Column,
+    /// <summary>The whole table.</summary>
+    Table,
+}
 
 /// <summary>Which borders a table is drawn with.</summary>
 public enum TableBorders
@@ -192,15 +213,11 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
     /// <summary>Gets how a table's borders are drawn.</summary>
     public TableBorders TableBorderStyle => (Data as TableData)?.Borders ?? TableBorders.Grid;
 
-    /// <summary>Makes a table start code like this one with new rows, keeping its widths and borders. The file's own bytes are kept only while nothing else changes.</summary>
-    public Element WithTable(int rows, double[]? widths, TableBorders borders)
-    {
-        var old = Data as TableData;
-        var same = old is not null && rows == old.Rows && WidthsEqual(widths, old.Widths) && borders == old.Borders;
-        return new Element(CodeKind.TableStart, Value, new TableData(rows, same ? old!.Raw : null, widths, borders));
-    }
+    /// <summary>Gets the definition of a table start code (a plain one when the element has no table data of its own).</summary>
+    public TableData TableDef => Data as TableData ?? new TableData(TableRows, null);
 
-    private static bool WidthsEqual(double[]? a, double[]? b) => a is null ? b is null : b is not null && a.AsSpan().SequenceEqual(b);
+    /// <summary>Makes a table start code like this one with its definition changed. The file's own bytes are dropped, so a saved `.wpd` table is written afresh.</summary>
+    public Element WithTable(Func<TableData, TableData> change) => new(CodeKind.TableStart, Value, change(TableDef) with { Raw = null });
 
     /// <summary>Gets the number of rows of a table start code.</summary>
     public int TableRows => Data is TableData t ? t.Rows : Data is int r ? r : 0;

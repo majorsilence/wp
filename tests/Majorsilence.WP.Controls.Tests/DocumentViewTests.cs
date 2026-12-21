@@ -536,4 +536,36 @@ public class DocumentViewTests
         Assert.Equal(TableBorders.None, format.Borders);
         Assert.Equal(2, view.Document[Enumerable.Range(0, view.Document.Count).First(i => view.Document[i].Kind == CodeKind.TableStart)].TableRows);
     }
+
+    [Fact]
+    public void Cells_can_be_joined_split_filled_given_header_rows_and_summed()
+    {
+        var (form, view) = Open("x");
+        view.CaretIndex = view.Document.Count;
+        view.InsertTable(3, 2);
+        TypeKeysTo(form, "10");
+        HeadlessRenderer.KeyDown(form, Keys.Tab);
+        TypeKeysTo(form, "5");
+        HeadlessRenderer.KeyDown(form, Keys.Tab);
+        TypeKeysTo(form, "20");
+        HeadlessRenderer.KeyDown(form, Keys.Tab);
+        HeadlessRenderer.KeyDown(form, Keys.Tab);   // to cell 4, under "20"
+        Assert.True(view.CalculateCell("=SUM(ABOVE)", out var total));
+        Assert.Equal("30", total);                   // 20 and 10 above it
+        Assert.False(view.CalculateCell("SUM(NOWHERE)", out _));
+        Assert.False(view.SplitCell());
+        Assert.True(view.SetTableFill(TableScope.Row, 0x00FF00));
+        Assert.True(view.SetHeaderRows(1));
+        Assert.Equal(1, view.TableHeaderRows);
+        var start = Enumerable.Range(0, view.Document.Count).First(i => view.Document[i].Kind == CodeKind.TableStart);
+        Assert.Equal(0x00FF00, view.Document[start].TableDef.FillOf(4));
+        Assert.Equal(-1, view.Document[start].TableDef.FillOf(0));
+        view.CaretIndex = start + 1;
+        Assert.True(view.JoinCellRight());
+        Assert.Equal(2, view.Document[start].TableDef.SpanOf(0));
+        Assert.Equal(0, view.Document[start].TableDef.SpanOf(1));
+        Assert.False(view.JoinCellRight());          // the row has no cell left to take
+        Assert.True(view.SplitCell());
+        Assert.Equal(1, view.Document[start].TableDef.SpanOf(1));
+    }
 }

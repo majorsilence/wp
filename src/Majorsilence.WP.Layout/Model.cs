@@ -75,6 +75,9 @@ public sealed class Atom
 /// <summary>One line of text.</summary>
 public sealed class Line
 {
+    /// <summary>Makes a copy at another place, for header rows that repeat.</summary>
+    internal Line Copy() => (Line)MemberwiseClone();
+
     /// <summary>Gets or sets the first element index of the line.</summary>
     public int Start { get; set; }
 
@@ -141,6 +144,9 @@ public sealed class ParagraphLayout
     /// <summary>Gets or sets the index of the [Tbl Def] of the table the paragraph is in, or -1 outside tables.</summary>
     public int TableStart { get; set; } = -1;
 
+    /// <summary>Gets or sets the table's own definition (joined cells, fills, header rows), or null.</summary>
+    public TableData? TableDef { get; set; }
+
     /// <summary>Gets or sets the widths of the table's columns in points (null: equal).</summary>
     public double[]? TableWidths { get; set; }
 
@@ -175,6 +181,9 @@ public sealed class PageLayout
     /// <summary>Gets the table rows on this page, for drawing their borders.</summary>
     public List<TableRowBox> TableRows { get; } = [];
 
+    /// <summary>Gets the lines of a table's header rows repeated at the top of this page (drawn, never edited or hit).</summary>
+    public List<Line> RepeatedLines { get; } = [];
+
     /// <summary>Gets the footnote text on this page, already wrapped to the text width; the first line of each note starts with its number.</summary>
     public List<string> FootnoteLines { get; } = [];
 
@@ -195,6 +204,15 @@ public readonly record struct TableRowBox(double Top, double Height, double X, d
 
     /// <summary>Gets how the borders are drawn.</summary>
     public TableBorders Borders { get; init; }
+
+    /// <summary>Gets the span of each cell of this row (1 plain, 0 covered by a joined cell), or null when none are joined.</summary>
+    public int[]? Spans { get; init; }
+
+    /// <summary>Gets the fill (0xRRGGBB, -1 none) of each cell of this row, or null when none are filled.</summary>
+    public int[]? Fill { get; init; }
+
+    /// <summary>Gets whether a vertical line is drawn at the boundary before a column (1 to Cols - 1).</summary>
+    public bool HasLineBefore(int column) => Borders == TableBorders.Grid && (Spans is null || Spans[column] != 0);
 
     /// <summary>Gets the left edge of a column, from the text area.</summary>
     public double ColumnX(int column) => X + (ColumnWidths is null ? column * CellWidth : ColumnWidths.Take(column).Sum());

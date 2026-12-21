@@ -181,6 +181,16 @@ public sealed class DocumentLayout
         return points;
     }
 
+    // The width in points of a table cell, counting the columns a joined cell spans.
+    private static double SpanWidth(ParagraphLayout p, int cell, double textWidth)
+    {
+        var col = cell % p.TableCols;
+        var span = Math.Max(1, p.TableDef?.SpanOf(cell) ?? 1);
+        var total = 0.0;
+        for (var k = col; k < Math.Min(p.TableCols, col + span); k++) total += p.TableWidths?[k] ?? textWidth / p.TableCols;
+        return total;
+    }
+
     private ParagraphLayout ContextFor(int start, ParagraphLayout? prev)
     {
         var ctx = new ParagraphLayout();
@@ -194,6 +204,7 @@ public sealed class DocumentLayout
             ctx.TableRows = Math.Max(1, doc[at].TableRows);
             ctx.TableWidths = ColumnWidthsOf(doc[at], ctx.TableCols);
             ctx.TableBorders = doc[at].TableBorderStyle;
+            ctx.TableDef = doc[at].Data as TableData;
             ctx.Cell = 0;
         }
         else if (prev is { TableStart: >= 0 })
@@ -206,6 +217,7 @@ public sealed class DocumentLayout
                 ctx.TableRows = prev.TableRows;
                 ctx.TableWidths = prev.TableWidths;
                 ctx.TableBorders = prev.TableBorders;
+                ctx.TableDef = prev.TableDef;
                 ctx.Cell = next;
             }
         }
@@ -222,9 +234,10 @@ public sealed class DocumentLayout
         p.TableRows = context.TableRows;
         p.TableWidths = context.TableWidths;
         p.TableBorders = context.TableBorders;
+        p.TableDef = context.TableDef;
         p.Cell = context.Cell;
         var state = startState.Clone();
-        var avail = p.TableStart >= 0 ? Math.Max(18, (p.TableWidths is { } tw ? tw[Math.Min(p.Cell % p.TableCols, tw.Length - 1)] : ColumnWidth / p.TableCols) - 2 * CellPad) : ColumnWidth;
+        var avail = p.TableStart >= 0 ? Math.Max(18, SpanWidth(p, p.Cell, ColumnWidth) - 2 * CellPad) : ColumnWidth;
         var tabs = Math.Clamp(doc.Page.TabInterval, 0.1, 4) * 72;
         var i = start;
         var indent = 0.0;
@@ -632,6 +645,7 @@ public sealed class DocumentLayout
         var column = 0;
         var endnotes = new List<string>();
         var outline = new Outline();
+        var headers = new Dictionary<int, List<(List<(Line Line, double Top, double X)> Lines, double Height, TableRowBox Box)>>();
         for (var pi = 0; pi < paragraphs.Count; pi++)
         {
             var p = paragraphs[pi];
@@ -648,6 +662,7 @@ public sealed class DocumentLayout
                 for (var c = 0; c < cols; c++) xs[c] = widths is null ? c * cw : widths.Take(c).Sum();
                 var cells = Enumerable.Range(0, cols).Select(_ => new List<Line>()).ToArray();
                 foreach (var rp in rowParas) cells[rp.Cell % cols].AddRange(rp.Lines);
+                var def = p.TableDef;
                 var rowHeight = cells.Max(c => c.Sum(l => l.Height)) + 4;
                 var rowNotes = new List<List<string>>();
                 foreach (var l in cells.SelectMany(c => c))
@@ -669,6 +684,23 @@ public sealed class DocumentLayout
                     }
 
                     top = 0;
+                    if (p.TableDef is { HeaderRows: > 0 } hd && row >= hd.HeaderRows && headers.TryGetValue(p.TableStart, out var repeat) && repeat.Count == hd.HeaderRows)
+                    {
+                        foreach (var (hlines, hheight, hbox) in repeat)
+                        {
+                            foreach (var (hl, relTop, relX) in hlines)
+                            {
+                                var copy = hl.Copy();
+                                copy.Top = top + relTop;
+                                copy.BlockX = column * step + relX;
+                                copy.Page = pages.Count - 1;
+                                page.RepeatedLines.Add(copy);
+                            }
+
+                            page.TableRows.Add(hbox with { Top = top, X = column * step });
+                            top += hheight;
+                        }
+                    }
                 }
 
                 foreach (var n in rowNotes) page.FootnoteLines.AddRange(n);
@@ -681,14 +713,28 @@ public sealed class DocumentLayout
                     {
                         l.Top = y;
                         l.BlockX = column * step + xs[c] + CellPad;
-                        l.BlockWidth = (widths?[c] ?? cw) - 2 * CellPad;
+                        l.BlockWidth = SpanWidth(p, row * cols + c, colWidth) - 2 * CellPad;
                         l.Page = pages.Count - 1;
                         page.Lines.Add(l);
                         y += l.Height;
                     }
                 }
 
-                page.TableRows.Add(new TableRowBox(top, rowHeight, column * step, cw, cols) { ColumnWidths = widths, Borders = p.TableBorders });
+                var box = new TableRowBox(top, rowHeight, column * step, cw, cols)
+                {
+                    ColumnWidths = widths,
+                    Borders = p.TableBorders,
+                    Spans = def?.Spans is null ? null : Enumerable.Range(0, cols).Select(c => def.SpanOf(row * cols + c)).ToArray(),
+                    Fill = def?.Fill is null ? null : Enumerable.Range(0, cols).Select(c => def.FillOf(row * cols + c)).ToArray(),
+                };
+                page.TableRows.Add(box);
+                if (def is { HeaderRows: > 0 } && row < def.HeaderRows)
+                {
+                    // Remember a header row, to repeat it where the table carries on on another page.
+                    if (!headers.TryGetValue(p.TableStart, out var saved)) headers[p.TableStart] = saved = [];
+                    if (saved.Count <= row)
+                        saved.Add((cells.SelectMany(c => c).Select(l => (l, l.Top - top, l.BlockX - column * step)).ToList(), rowHeight, box));
+                }
                 top += rowHeight;
                 continue;
             }

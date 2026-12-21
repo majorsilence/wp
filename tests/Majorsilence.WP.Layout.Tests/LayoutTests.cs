@@ -325,4 +325,31 @@ public class LayoutTests
         wide.Insert(0, new[] { new Element(CodeKind.TableStart, 2, new TableData(1, null, [6.0, 6.0])), new Element(CodeKind.Cell), new Element(CodeKind.Cell) });
         Assert.Equal(468.0, new DocumentLayout(wide, new FixedWidthMeasurer()).Pages[0].TableRows[0].ColumnX(2), 3);   // squeezed to the text width
     }
+
+    [Fact]
+    public void Joined_cells_span_columns_fills_are_kept_and_header_rows_repeat_on_the_next_page()
+    {
+        var rows = 70;
+        var spans = Enumerable.Repeat(1, rows * 3).ToArray();
+        spans[0] = 2; spans[1] = 0;
+        var fill = Enumerable.Repeat(-1, rows * 3).ToArray();
+        fill[2] = 0xFFEE99;
+        var items = new List<Element> { new(CodeKind.TableStart, 3, new TableData(rows, null, null, TableBorders.Grid, spans, fill, 1)) };
+        for (var k = 0; k < rows * 3; k++) { items.AddRange(WpDocument.ToElements(k == 0 ? "joined" : "r" + k)); items.Add(new Element(CodeKind.Cell)); }
+        var d = new WpDocument();
+        d.Insert(0, items);
+        var layout = new DocumentLayout(d, new FixedWidthMeasurer());
+        var first = layout.Pages[0].TableRows[0];
+        Assert.Equal([2, 0, 1], first.Spans!);
+        Assert.Equal(0xFFEE99, first.Fill![2]);
+        Assert.False(first.HasLineBefore(1));                       // no line inside the joined cell
+        Assert.True(first.HasLineBefore(2));
+        var joined = layout.Pages[0].Lines.First(l => l.Atoms.Any(a => a.Text == "joined"));
+        Assert.Equal(468 / 3.0 * 2 - 2 * 4, joined.BlockWidth, 1);   // two columns wide, less the padding
+        Assert.True(layout.Pages.Count > 1);
+        Assert.Contains(layout.Pages[1].RepeatedLines, l => l.Atoms.Any(a => a.Text == "joined"));   // the header row again
+        Assert.Equal(0, layout.Pages[1].TableRows[0].Top, 3);
+        Assert.Equal([2, 0, 1], layout.Pages[1].TableRows[0].Spans!);
+        Assert.DoesNotContain(layout.Pages[1].Lines, l => l.Atoms.Any(a => a.Text == "joined"));      // and never as a line to edit
+    }
 }

@@ -458,6 +458,12 @@ public class OfficeFormatTests
         longDoc.Page.HeaderB = new HeaderFooter("Even header");
         File.WriteAllBytes(Path.Combine(dir, "oddeven.docx"), DocxFormat.Write(longDoc));
         File.WriteAllBytes(Path.Combine(dir, "oddeven.odt"), OdtFormat.Write(longDoc));
+        var tableItems = new List<Element> { new(CodeKind.TableStart, 3, new TableData(2, null, [1.0, 2.0, 3.0], TableBorders.Outside, [2, 0, 1, 1, 1, 1], [-1, -1, 0xFFEE99, -1, 0x99CCFF, -1], 1)) };
+        foreach (var t in new[] { "Joined heading", "", "Shaded", "d", "Blue", "f" }) { tableItems.AddRange(WpDocument.ToElements(t)); tableItems.Add(new Element(CodeKind.Cell)); }
+        var tableDoc = new WpDocument();
+        tableDoc.Load(tableItems);
+        File.WriteAllBytes(Path.Combine(dir, "tableformat.docx"), DocxFormat.Write(tableDoc));
+        File.WriteAllBytes(Path.Combine(dir, "tableformat.odt"), OdtFormat.Write(tableDoc));
         var plain = WpDocument.FromText("Plain document\nSecond line");
         File.WriteAllBytes(Path.Combine(dir, "plain.wpd"), Wp6Format.Write(plain));
         d.Page.Columns = 2;
@@ -760,6 +766,28 @@ public class OfficeFormatTests
         }
 
         Assert.True(seen >= 1);
+    }
+
+    [Fact]
+    public void Joined_cells_fills_and_header_rows_survive_docx_and_odt_and_wpd_still_writes()
+    {
+        var items = new List<Element>
+        {
+            new(CodeKind.TableStart, 3, new TableData(2, null, [1.0, 2.0, 3.0], TableBorders.Grid, [2, 0, 1, 1, 1, 1], [-1, -1, 0xFFEE99, -1, 0x112233, -1], 1)),
+        };
+        foreach (var t in new[] { "ab", "", "c", "d", "e", "f" }) { items.AddRange(WpDocument.ToElements(t)); items.Add(new Element(CodeKind.Cell)); }
+        var d = new WpDocument();
+        d.Load(items);
+        foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
+        {
+            var def = Enumerable.Range(0, back.Count).Select(i => back[i]).First(e => e.Kind == CodeKind.TableStart).TableDef;
+            Assert.Equal([2, 0, 1, 1, 1, 1], def.Spans!);
+            Assert.Equal([-1, -1, 0xFFEE99, -1, 0x112233, -1], def.Fill!);
+            Assert.Equal(1, def.HeaderRows);
+        }
+
+        var wpd = Wp6Format.Read(Wp6Format.Write(d));       // joins, fills and header rows are not written to .wpd: a plain table results
+        Assert.Equal(3, Enumerable.Range(0, wpd.Count).Select(i => wpd[i]).First(e => e.Kind == CodeKind.TableStart).Value);
     }
 
     [Fact]

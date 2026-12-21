@@ -395,6 +395,7 @@ public class DocumentView : Control
             var tl = TextLeft(pi);
             var tt = TextTop(pi);
             PaintTableRows(g, pages[pi], tl, tt, PxPerPoint);
+            foreach (var line in pages[pi].RepeatedLines) PaintLine(g, line, tl, tt + line.Top * PxPerPoint);
             foreach (var line in pages[pi].Lines)
             {
                 var ly = tt + line.Top * PxPerPoint;
@@ -641,7 +642,7 @@ public class DocumentView : Control
         try
         {
             document.Insert(end, Enumerable.Range(0, c.Cols).Select(_ => new Element(CodeKind.Cell)).ToArray());
-            document.Replace(c.Start, 1, [document[c.Start].WithTable(c.Rows + 1, document[c.Start].TableWidths, document[c.Start].TableBorderStyle)], "Table", false);
+            document.Replace(c.Start, 1, [document[c.Start].WithTable(t => t with { Rows = c.Rows + 1, Spans = Extend(t.Spans, c.Cols, 1), Fill = Extend(t.Fill, c.Cols, -1) })], "Table", false);
         }
         finally { document.EndGroup(); }
         return true;
@@ -680,7 +681,178 @@ public class DocumentView : Control
         if (layout.CellAt(caret) is not { } c) return false;
         var start = document[c.Start];
         if (widths is not null && (widths.Length != c.Cols || widths.Any(w => w < 0.2 || w > 20))) return false;
-        document.Replace(c.Start, 1, [start.WithTable(c.Rows, widths, borders)], "Table format", false);
+        document.Replace(c.Start, 1, [start.WithTable(t => t with { Widths = widths, Borders = borders })], "Table format", false);
+        return true;
+    }
+
+    private static int[]? Extend(int[]? values, int count, int fill) => values is null ? null : [.. values, .. Enumerable.Repeat(fill, count)];
+
+    private void ChangeTable(TableCell c, string name, Func<TableData, TableData> change)
+        => document.Replace(c.Start, 1, [document[c.Start].WithTable(change)], name, false);
+
+    /// <summary>Gets the number of header rows (repeated at the top of each page) of the table at the caret, or -1 outside tables.</summary>
+    public int TableHeaderRows => layout.CellAt(caret) is { } c ? document[c.Start].TableDef.HeaderRows : -1;
+
+    /// <summary>Makes the first rows of the table at the caret its header rows; they repeat on each page the table carries on to.</summary>
+    public bool SetHeaderRows(int rows)
+    {
+        if (layout.CellAt(caret) is not { } c) return false;
+        ChangeTable(c, "Header rows", t => t with { HeaderRows = Math.Clamp(rows, 0, Math.Max(0, c.Rows - 1)) });
+        return true;
+    }
+
+    /// <summary>Fills the cell, row, column or whole table at the caret with a colour (0xRRGGBB), or clears the fill with -1.</summary>
+    public bool SetTableFill(TableScope scope, int color)
+    {
+        if (layout.CellAt(caret) is not { } c) return false;
+        var row = c.Cell / c.Cols;
+        var col = c.Cell % c.Cols;
+        ChangeTable(c, "Cell fill", t =>
+        {
+            var fill = t.Fill is { } f && f.Length == c.Cols * c.Rows ? [.. f] : Enumerable.Repeat(-1, c.Cols * c.Rows).ToArray();
+            for (var k = 0; k < fill.Length; k++)
+            {
+                var inScope = scope switch { TableScope.Cell => k == c.Cell, TableScope.Row => k / c.Cols == row, TableScope.Column => k % c.Cols == col, _ => true };
+                if (inScope) fill[k] = color;
+            }
+
+            return t with { Fill = fill.All(x => x < 0) ? null : fill };
+        });
+        return true;
+    }
+
+    /// <summary>Joins the cell at the caret with the cell to its right; the covered cell's text moves into it. False in the last column.</summary>
+    public bool JoinCellRight()
+    {
+        if (layout.CellAt(caret) is not { } c) return false;
+        var def = document[c.Start].TableDef;
+        var col = c.Cell % c.Cols;
+        var lead = c.Cell;
+        while (lead > c.Cell - col && def.SpanOf(lead) == 0) lead--;
+        var next = lead + Math.Max(1, def.SpanOf(lead));
+        if (next / c.Cols != lead / c.Cols || next >= c.Cols * c.Rows) return false;
+        var leadEnd = layout.CellEnd(c.Start, lead);
+        var nextStart = layout.CellStart(c.Start, next);
+        var nextEnd = layout.CellEnd(c.Start, next);
+        if (leadEnd < 0 || nextStart < 0 || nextEnd < 0) return false;
+        document.BeginGroup("Join cells");
+        try
+        {
+            var moved = Enumerable.Range(nextStart, Math.Max(0, nextEnd - 1 - nextStart)).Select(i => document[i]).ToArray();
+            if (moved.Length > 0) document.Delete(nextStart, moved.Length);
+            if (moved.Length > 0 && !(moved.Length == 1 && moved[0].Kind == CodeKind.HardReturn)) document.Insert(leadEnd - 1, moved);
+            var covered = Math.Max(1, def.SpanOf(next));
+            ChangeTable(c, "Join cells", t =>
+            {
+                var spans = t.Spans is { } s && s.Length == c.Cols * c.Rows ? [.. s] : Enumerable.Repeat(1, c.Cols * c.Rows).ToArray();
+                spans[lead] += covered;
+                for (var k = 0; k < covered; k++) spans[next + k] = 0;
+                return t with { Spans = spans };
+            });
+        }
+        finally { document.EndGroup(); }
+        return true;
+    }
+
+    /// <summary>Splits a joined cell at the caret back into plain cells (the text stays in the first).</summary>
+    public bool SplitCell()
+    {
+        if (layout.CellAt(caret) is not { } c) return false;
+        var def = document[c.Start].TableDef;
+        var lead = c.Cell;
+        while (lead > c.Cell - c.Cell % c.Cols && def.SpanOf(lead) == 0) lead--;
+        var span = def.SpanOf(lead);
+        if (span < 2) return false;
+        ChangeTable(c, "Split cell", t =>
+        {
+            var spans = t.Spans!.ToArray();
+            for (var k = 0; k < span; k++) spans[lead + k] = 1;
+            return t with { Spans = spans.All(x => x == 1) ? null : spans };
+        });
+        return true;
+    }
+
+    private string CellText(TableCell c, int cell)
+    {
+        var start = layout.CellStart(c.Start, cell);
+        var end = layout.CellEnd(c.Start, cell);
+        if (start < 0 || end < 0) return "";
+        var sb = new System.Text.StringBuilder();
+        for (var i = start; i < end - 1; i++) if (document[i].Kind == CodeKind.Char) sb.Append(char.ConvertFromUtf32(document[i].Value));
+        return sb.ToString();
+    }
+
+    private static bool TryNumber(string text, out double value)
+        => double.TryParse(text.Replace(",", "", StringComparison.Ordinal).Replace("$", "", StringComparison.Ordinal).Replace("%", "", StringComparison.Ordinal).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value);
+
+    /// <summary>
+    /// Works out a formula for the cell at the caret and types the result in as its text (it is not kept up to date).
+    /// A formula is SUM, AVG, MIN, MAX or COUNT of ABOVE, LEFT or a range such as A1:B3 (columns A, B, ... and rows from 1).
+    /// </summary>
+    public bool CalculateCell(string formula, out string result)
+    {
+        result = "";
+        if (layout.CellAt(caret) is not { } c) return false;
+        var f = formula.Trim().TrimStart('=').ToUpperInvariant().Replace(" ", "", StringComparison.Ordinal);
+        var open = f.IndexOf('(', StringComparison.Ordinal);
+        if (open < 1 || !f.EndsWith(')')) return false;
+        var func = f[..open];
+        var arg = f[(open + 1)..^1];
+        var row = c.Cell / c.Cols;
+        var col = c.Cell % c.Cols;
+        var cells = new List<int>();
+        if (arg == "ABOVE") for (var r = row - 1; r >= 0; r--) cells.Add(r * c.Cols + col);
+        else if (arg == "LEFT") for (var k = col - 1; k >= 0; k--) cells.Add(row * c.Cols + k);
+        else
+        {
+            var ends = arg.Split(':');
+            if (ends.Length != 2 || !Reference(ends[0], c, out var a) || !Reference(ends[1], c, out var b)) return false;
+            for (var r = Math.Min(a / c.Cols, b / c.Cols); r <= Math.Max(a / c.Cols, b / c.Cols); r++)
+                for (var k = Math.Min(a % c.Cols, b % c.Cols); k <= Math.Max(a % c.Cols, b % c.Cols); k++) cells.Add(r * c.Cols + k);
+        }
+
+        var numbers = new List<double>();
+        foreach (var cell in cells)
+        {
+            if (cell == c.Cell) continue;
+            if (TryNumber(CellText(c, cell), out var n)) numbers.Add(n);
+            else if (arg is "ABOVE" or "LEFT") break;   // a run of numbers stops at the first cell that is not one
+        }
+
+        double value;
+        switch (func)
+        {
+            case "SUM": value = numbers.Sum(); break;
+            case "AVG" or "AVERAGE": if (numbers.Count == 0) return false; value = numbers.Average(); break;
+            case "MIN": if (numbers.Count == 0) return false; value = numbers.Min(); break;
+            case "MAX": if (numbers.Count == 0) return false; value = numbers.Max(); break;
+            case "COUNT": value = numbers.Count; break;
+            default: return false;
+        }
+
+        result = Math.Round(value, 4).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        var start = layout.CellStart(c.Start, c.Cell);
+        var end = layout.CellEnd(c.Start, c.Cell);
+        if (start < 0 || end < 0) return false;
+        if (c.Cell == 0) start++;   // past the table's own code
+        document.BeginGroup("Formula");
+        try
+        {
+            if (end - 1 > start) document.Delete(start, end - 1 - start);
+            document.Insert(start, WpDocument.ToElements(result).ToArray());
+        }
+        finally { document.EndGroup(); }
+        return true;
+    }
+
+    // A cell reference like B2: the column letter and the row number.
+    private static bool Reference(string text, TableCell c, out int cell)
+    {
+        cell = 0;
+        if (text.Length < 2 || text[0] is < 'A' or > 'Z' || !int.TryParse(text.AsSpan(1), out var r)) return false;
+        var col = text[0] - 'A';
+        if (col >= c.Cols || r < 1 || r > c.Rows) return false;
+        cell = (r - 1) * c.Cols + col;
         return true;
     }
 
@@ -703,6 +875,15 @@ public class DocumentView : Control
         using var pen = new Pen(Color.FromArgb(0x40, 0x40, 0x40), 1);
         foreach (var r in page.TableRows)
         {
+            if (r.Fill is { } fills)
+                for (var c = 0; c < r.Cols; c++)
+                    if (fills[c] >= 0)
+                    {
+                        var span = Math.Max(1, r.Spans?[c] ?? 1);
+                        using var fillBrush = new SolidBrush(Color.FromArgb(fills[c] | unchecked((int)0xFF000000)));
+                        g.FillRectangle(fillBrush, (float)(tl + r.ColumnX(c) * scale), (float)(tt + r.Top * scale), (float)((r.ColumnX(Math.Min(r.Cols, c + span)) - r.ColumnX(c)) * scale), (float)(r.Height * scale));
+                    }
+
             if (r.Borders == TableBorders.None) continue;
             var x0 = (float)(tl + r.X * scale);
             var x1 = (float)(tl + r.ColumnX(r.Cols) * scale);
@@ -712,7 +893,7 @@ public class DocumentView : Control
             g.DrawLine(pen, x0, y1, x1, y1);
             for (var c = 0; c <= r.Cols; c++)
             {
-                if (r.Borders == TableBorders.Outside && c != 0 && c != r.Cols) continue;
+                if (c != 0 && c != r.Cols && !r.HasLineBefore(c)) continue;
                 var x = (float)(tl + r.ColumnX(c) * scale);
                 g.DrawLine(pen, x, y0, x, y1);
             }

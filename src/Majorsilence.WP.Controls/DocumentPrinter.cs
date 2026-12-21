@@ -57,6 +57,15 @@ public static class DocumentPrinter
         {
             foreach (var r in page.TableRows)
             {
+                if (r.Fill is { } fills)
+                    for (var c = 0; c < r.Cols; c++)
+                        if (fills[c] >= 0)
+                        {
+                            var span = Math.Max(1, r.Spans?[c] ?? 1);
+                            using var fillBrush = new SolidBrush(Color.FromArgb(fills[c] | unchecked((int)0xFF000000)));
+                            g.FillRectangle(fillBrush, (float)((doc.Page.Left * 72 + r.ColumnX(c)) * Hundredths), (float)((doc.Page.Top * 72 + r.Top) * Hundredths), (float)((r.ColumnX(Math.Min(r.Cols, c + span)) - r.ColumnX(c)) * Hundredths), (float)(r.Height * Hundredths));
+                        }
+
                 if (r.Borders == TableBorders.None) continue;
                 var x0 = (float)((doc.Page.Left * 72 + r.X) * Hundredths);
                 var x1 = (float)((doc.Page.Left * 72 + r.ColumnX(r.Cols)) * Hundredths);
@@ -66,7 +75,7 @@ public static class DocumentPrinter
                 g.DrawLine(borderPen, x0, y1, x1, y1);
                 for (var c = 0; c <= r.Cols; c++)
                 {
-                    if (r.Borders == TableBorders.Outside && c != 0 && c != r.Cols) continue;
+                    if (c != 0 && c != r.Cols && !r.HasLineBefore(c)) continue;
                     var x = (float)((doc.Page.Left * 72 + r.ColumnX(c)) * Hundredths);
                     g.DrawLine(borderPen, x, y0, x, y1);
                 }
@@ -74,7 +83,7 @@ public static class DocumentPrinter
         }
         var left = doc.Page.Left * 72;
         var top = doc.Page.Top * 72;
-        foreach (var line in page.Lines)
+        foreach (var line in page.RepeatedLines.Concat(page.Lines))
         {
             foreach (var a in line.Atoms)
             {

@@ -203,8 +203,10 @@ public sealed partial class MainForm
             Item("&Next Cell", () => view.MoveToCell(1), Keys.None),
             Item("&Format...", ShowTableFormat, shortcutText: "Ctrl+F12"),
             Item("&Borders / Fill...", ShowTableFormat, shortcutText: "Shift+F12"),
+            Item("&Join Cell Right", () => view.JoinCellRight()),
+            Item("&Split Cell", () => view.SplitCell()),
             Item("&Delete Table", () => view.DeleteTable()),
-            Item("&Formula...", null)));
+            Item("&Formula...", ShowFormula)));
 
         menu.Items.Add(SubMenu("&Tools",
             Item("&Spell Check...", ShowSpellCheck, Keys.Control | Keys.F1),
@@ -398,7 +400,7 @@ public sealed partial class MainForm
             return;
         }
 
-        using var dialog = new TableFormatDialog(current.Widths, current.Borders);
+        using var dialog = new TableFormatDialog(current.Widths, current.Borders, view.TableHeaderRows);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         if (dialog.Widths is not { } widths)
         {
@@ -406,7 +408,29 @@ public sealed partial class MainForm
             return;
         }
 
+        if (dialog.FillInvalid)
+        {
+            MessageBox.Show(this, "Give the fill colour as six hex digits (RRGGBB), or 'none'.", "Table Format");
+            return;
+        }
+
         view.SetTableFormat(widths, dialog.Borders);
+        view.SetHeaderRows(dialog.HeaderRows);
+        if (dialog.Fill is { } fill) view.SetTableFill(dialog.FillScope, fill);
+    }
+
+    private void ShowFormula()
+    {
+        if (view.TableFormat() is null)
+        {
+            MessageBox.Show(this, "Put the caret in a table cell first.", "Formula");
+            return;
+        }
+
+        using var dialog = new FormulaDialog();
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (!view.CalculateCell(dialog.Formula, out _))
+            MessageBox.Show(this, "That formula could not be worked out. Use SUM, AVG, MIN, MAX or COUNT of ABOVE, LEFT or a range such as A1:B3.", "Formula");
     }
 
     private void CreateTable()

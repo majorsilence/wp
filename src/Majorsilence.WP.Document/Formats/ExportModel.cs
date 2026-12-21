@@ -40,6 +40,9 @@ public sealed class ExportParagraph
     /// <summary>Gets or sets how the table's borders are drawn.</summary>
     public TableBorders TableBorders { get; set; }
 
+    /// <summary>Gets or sets the table's definition: joined cells, fills and header rows.</summary>
+    public TableData? TableDef { get; set; }
+
     /// <summary>Gets or sets the number of columns of the table.</summary>
     public int TableCols { get; set; }
 
@@ -69,6 +72,7 @@ public static class ExportModel
         var tableRows = 0;
         double[]? tableWidths = null;
         var tableBorders = TableBorders.Grid;
+        TableData? tableDef = null;
         var cell = 0;
 
         void FlushRun()
@@ -85,7 +89,7 @@ public static class ExportModel
             current.LineSpacing = state.LineSpacing;
             current.PageBreakBefore = pendingBreak;
             pendingBreak = false;
-            if (inTable) { current.TableId = tableCount - 1; current.TableCols = tableCols; current.TableRows = tableRows; current.TableWidths = tableWidths; current.TableBorders = tableBorders; current.Cell = cell; }
+            if (inTable) { current.TableId = tableCount - 1; current.TableCols = tableCols; current.TableRows = tableRows; current.TableWidths = tableWidths; current.TableBorders = tableBorders; current.TableDef = tableDef; current.Cell = cell; }
             paragraphs.Add(current);
             current = new ExportParagraph();
         }
@@ -156,6 +160,7 @@ public static class ExportModel
                     tableRows = Math.Max(1, e.TableRows);
                     tableWidths = e.TableWidths is { } tw && tw.Length == tableCols ? tw : null;
                     tableBorders = e.TableBorderStyle;
+                    tableDef = e.Data as TableData;
                     cell = 0;
                     break;
                 case CodeKind.Cell:
