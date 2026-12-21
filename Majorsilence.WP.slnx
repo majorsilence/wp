@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Majorsilence.Wpd/Majorsilence.Wpd.csproj" />
+    <Project Path="src/Majorsilence.WP.Document/Majorsilence.WP.Document.csproj" />
+    <Project Path="src/Majorsilence.WP/Majorsilence.WP.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Majorsilence.Wpd.Tests/Majorsilence.Wpd.Tests.csproj" />
+    <Project Path="tests/Majorsilence.WP.Tests/Majorsilence.WP.Tests.csproj" />
+    <Project Path="tests/Majorsilence.WP.Document.Tests/Majorsilence.WP.Document.Tests.csproj" />
+    <Project Path="src/Majorsilence.WP.Layout/Majorsilence.WP.Layout.csproj" />
+    <Project Path="tests/Majorsilence.WP.Layout.Tests/Majorsilence.WP.Layout.Tests.csproj" />
+    <Project Path="src/Majorsilence.WP.Controls/Majorsilence.WP.Controls.csproj" />
+    <Project Path="tests/Majorsilence.WP.Controls.Tests/Majorsilence.WP.Controls.Tests.csproj" />
+  </Folder>
+</Solution>

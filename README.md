@@ -1,0 +1,53 @@
+# Majorsilence.WP
+
+A word processor in the style of WordPerfect 2021 (Reveal Codes, property bar, ruler, application bar), written as a large
+exercise of [Majorsilence.Forms](https://github.com/majorsilence/Majorsilence.Forms). `Majorsilence.Wpd` holds the file
+reading code that started from libwpd.
+
+## Status
+
+Working: open and edit WordPerfect 6 (`.wpd`), `.docx`, `.odt` and text files; save `.wpd` (experimental) and `.txt`; export
+`.docx`, `.odt` and PDF; print and print preview; Reveal Codes (three dock positions, drag a code out to delete it); Page and
+Draft views, zoom; bold, italic, underline and other attributes, fonts, sizes, justification, line spacing, margins (ruler and
+dialog), tabs and indents; find and replace; undo and redo; multiple documents.
+
+Partial: only WordPerfect 6 files open (all 43 readable documents in libwpd's regression set open, lay out and render). Text
+in tables, lists, headers, footers and notes is kept as hidden codes and is not laid out. See `docs/feature-matrix.md`.
+
+Not done: the faithful libwpd port (WP5, WP4.2, WP3, WP1 readers; `wpd2raw`; `.raw` comparison), styles, headers and footers,
+footnotes, columns, tables, pictures, spell check, and the backlog in the matrix.
+
+Deviation from the plan: the plan put a faithful libwpd port first. A working editor over a lossless WP6 reader was built
+first instead, so the port's remaining parts are deferred.
+
+**The `.wpd` writer is experimental.** Reading real files and writing them back is byte-exact for all 43 readable
+documents, but nothing has opened a written file in WordPerfect. LibreOffice here has no WordPerfect import filter (it
+fails even on libwpd's own test files), so it cannot check the output either. Fonts and sizes chosen in the app are not
+written to `.wpd` yet. The first save over an existing file keeps a `.bak` copy.
+
+## Build
+
+```bash
+dotnet build
+dotnet test
+dotnet run --project src/Majorsilence.WP
+```
+
+Majorsilence.Forms is referenced from `../Majorsilence.Forms` when that checkout exists, otherwise from NuGet. Force
+either with `-p:UseLocalForms=true|false`. The local checkout contains changes this project needs (`Graphics.DrawRun` and `MeasureRunMetrics`), which the published
+package does not have yet, so `-p:UseLocalForms=false` does not build until a Forms release includes them. See
+`docs/forms-gaps.md`.
+
+## Regression documents
+
+```bash
+tools/fetch-testset.sh        # about 66 MB into ./testset (git-ignored)
+export WPD_TESTSET=$PWD/testset
+```
+
+Tests that need them are skipped when the variable is not set.
+
+## Licence
+
+LGPL 2.1 or later, see `COPYING.LESSER` and `NOTICE`. "WordPerfect" is a trademark of its owner; this project is
+not affiliated with Corel.

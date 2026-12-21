@@ -1,0 +1,462 @@
+using System.Buffers.Binary;
+using Majorsilence.Wpd.Wp6;
+
+namespace Majorsilence.WP.Document.Formats;
+
+/// <summary>
+/// Reads and writes WordPerfect 6.x documents as a stream of <see cref="Element"/>s. Anything not interpreted is kept as
+/// a <see cref="RawCode"/> with its original bytes, so reading a file and writing it back gives the same bytes. The group
+/// layouts follow libwpd (src/lib/WP6*.cpp), the format reference for this port.
+/// </summary>
+public static class Wp6Format
+{
+    private static readonly byte[] FixedGroupSize = [4, 5, 3, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6, 8, 8, 0];
+
+    private static readonly ushort[] ControlMap =
+    [
+        229, 197, 230, 198, 228, 196, 225, 224, 226, 227, 195, 231, 199, 235, 233, 201,
+        232, 234, 237, 241, 209, 248, 216, 245, 213, 246, 214, 252, 220, 250, 249, 223,
+    ];
+
+    private static readonly RawCode[] ControlCodes = Enumerable.Range(0, 32).Select(i => new RawCode(null, [(byte)(i + 1)])).ToArray();
+
+    private const int ExtendedGroup = 0xF0;
+    private const int PageGroupId = 0xD1;
+    private const int ColumnGroupId = 0xD2;
+    private const int ParagraphGroupId = 0xD3;
+    private const int CharacterGroupId = 0xD4;
+    private const int EolGroupId = 0xD0;
+    private const int TabGroupId = 0xE0;
+
+    private static readonly string[] GroupNames =
+    [
+        "EOL", "Page", "Column", "Para", "Char", "XRef", "Hdr/Ftr", "Ftnote", "Set Num", "Num Method", "Disp Num", "Inc Num",
+        "Dec Num", "Style", "Merge", "Box", "Tab", "Platform", "Format",
+    ];
+
+    /// <summary>Gets whether the bytes look like a WordPerfect 6.x document that this reader handles (not encrypted).</summary>
+    public static bool CanRead(ReadOnlySpan<byte> data)
+        => data.Length > 30 && data[0] == 0xFF && data[1] == 'W' && data[2] == 'P' && data[3] == 'C' && data[9] == 0x0A
+           && data[10] == 2 && data[12] == 0 && data[13] == 0;
+
+    /// <summary>Reads a document. Throws <see cref="InvalidDataException"/> when the bytes are not a readable WordPerfect 6 file.</summary>
+    public static WpDocument Read(byte[] data)
+    {
+        if (!CanRead(data)) throw new InvalidDataException("Not a WordPerfect 6 document, or it is encrypted.");
+        var docOffset = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(4));
+        if (docOffset < 16 || docOffset > data.Length) throw new InvalidDataException("The document offset is outside the file.");
+
+        var doc = new WpDocument { Preserved = data.AsSpan(0, (int)docOffset).ToArray() };
+        var fonts = ReadFontNames(data);
+        var items = new List<Element>(data.Length - (int)docOffset);
+        DecodeBody(data, (int)docOffset, items, fonts, doc);
+        doc.Load(items);
+        return doc;
+    }
+
+    // ---- prefix packets --------------------------------------------------------------------------------------------
+
+    private static Dictionary<int, string> ReadFontNames(byte[] data)
+    {
+        var fonts = new Dictionary<int, string>();
+        var indexHeader = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(14));
+        if (indexHeader < 16) indexHeader = 16;
+        if (indexHeader + 14 > data.Length) return fonts;
+        int count = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(indexHeader + 2));
+        for (var i = 1; i < count; i++)
+        {
+            var p = indexHeader + 14 + (i - 1) * 14;
+            if (p + 14 > data.Length) break;
+            var type = data[p + 1];
+            var size = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(p + 6));
+            var offset = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(p + 10));
+            if (type != 0x55 || size < 26 || offset + size > data.Length) continue;
+            // Font descriptor: 5 shorts, 12 bytes, then the name length and the name as (set, char) pairs.
+            var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan((int)offset + 22));
+            var sb = new System.Text.StringBuilder();
+            for (var k = 0; k < nameLength / 2 && offset + 24 + (k + 1) * 2 <= offset + size; k++)
+            {
+                var ch = data[offset + 24 + k * 2];
+                var set = data[offset + 25 + k * 2];
+                if (ch == 0 && set == 0) break;
+                if (Wp6Charsets.ToUnicode(ch, set) is { } cp) sb.Append(char.ConvertFromUtf32(cp));
+            }
+
+            if (sb.Length > 0) fonts[i] = sb.ToString();
+        }
+
+        return fonts;
+    }
+
+    // ---- reading the body ------------------------------------------------------------------------------------------
+
+    private static void DecodeBody(byte[] d, int start, List<Element> items, Dictionary<int, string> fonts, WpDocument doc)
+    {
+        var pos = start;
+        var seenText = false;
+        while (pos < d.Length)
+        {
+            var b = d[pos];
+            if (b == 0)
+            {
+                items.Add(Raw("Pad", d, pos, 1));
+                pos++;
+            }
+            else if (b <= 0x20)
+            {
+                items.Add(new Element(CodeKind.Char, ControlMap[b - 1], ControlCodes[b - 1]));
+                pos++;
+                seenText = true;
+            }
+            else if (b <= 0x7F)
+            {
+                items.Add(Element.Char(b));
+                pos++;
+                seenText = true;
+            }
+            else if (b <= 0xCF)
+            {
+                items.Add(SingleByte(b, d, pos));
+                if (items[^1].IsChar) seenText = true;
+                pos++;
+            }
+            else if (b <= 0xEF)
+            {
+                var len = VariableGroupLength(d, pos);
+                if (len == 0) { items.Add(Raw("?", d, pos, 1)); pos++; continue; }
+                items.Add(Variable(d, pos, len, fonts, doc, ref seenText));
+                pos += len;
+            }
+            else if (b <= 0xFE)
+            {
+                var len = FixedGroup(d, pos);
+                if (len == 0) { items.Add(Raw("?", d, pos, 1)); pos++; continue; }
+                if (d[pos] == 0xF1 && d[pos + 1] == 0)
+                {
+                    // Text WordPerfect keeps for undo ("invalid text") runs up to the matching end group. libwpd skips it, and so
+                    // do we: it is one hidden code holding the bytes as they were.
+                    var endAt = FindUndoEnd(d, pos + len);
+                    if (endAt > 0)
+                    {
+                        items.Add(Raw("Undo text", d, pos, endAt - pos));
+                        pos = endAt;
+                        continue;
+                    }
+                }
+
+                var e = Fixed(d, pos, len);
+                if (e.IsChar) seenText = true;
+                items.Add(e);
+                pos += len;
+            }
+            else
+            {
+                items.Add(Raw("?", d, pos, 1));
+                pos++;
+            }
+        }
+    }
+
+    // The position just after the group that ends invalid (undo) text, found by walking the groups; 0 when there is none.
+    private static int FindUndoEnd(byte[] d, int pos)
+    {
+        while (pos < d.Length)
+        {
+            var b = d[pos];
+            if (b is >= 0xD0 and <= 0xEF)
+            {
+                var len = VariableGroupLength(d, pos);
+                pos += len == 0 ? 1 : len;
+            }
+            else if (b is >= 0xF0 and <= 0xFE)
+            {
+                var len = FixedGroup(d, pos);
+                if (len > 0 && b == 0xF1 && d[pos + 1] == 1) return pos + len;
+                pos += len == 0 ? 1 : len;
+            }
+            else pos++;
+        }
+
+        return 0;
+    }
+
+    private static Element Raw(string label, byte[] d, int pos, int len, CodeKind kind = CodeKind.Unknown, int value = 0)
+        => new(kind, value, new RawCode(label, d.AsSpan(pos, len).ToArray()));
+
+    private static readonly Dictionary<byte, RawCode> SingleCodes = new();
+
+    private static Element SingleByte(byte b, byte[] d, int pos)
+    {
+        RawCode Cached(string? label)
+        {
+            lock (SingleCodes)
+            {
+                if (!SingleCodes.TryGetValue(b, out var rc)) SingleCodes[b] = rc = new RawCode(label, [b]);
+                return rc;
+            }
+        }
+
+        return b switch
+        {
+            0x80 => Element.Char(' '),
+            0x81 => new Element(CodeKind.Char, 0xA0, Cached(null)),
+            0x84 => new Element(CodeKind.Char, '-', Cached(null)),
+            0x82 or 0x83 => new Element(CodeKind.Unknown, 0, Cached("SHyph")),
+            0xCC or 0xCB or 0xCA or 0xB9 or 0xB8 or 0xB7 => new Element(CodeKind.HardReturn, 0, Cached(null)),
+            0xCF or 0xCE or 0xCD or 0xBC or 0xBB or 0xBA => new Element(CodeKind.SoftReturn, 0, Cached(null)),
+            0xC7 or 0xB4 => new Element(CodeKind.HardPage, 0, Cached(null)),
+            0xC8 or 0xC9 or 0xB5 or 0xB6 => new Element(CodeKind.Unknown, 0, Cached("HCol")),
+            >= 0xC0 and <= 0xC6 or >= 0xBD and <= 0xBF => new Element(CodeKind.Unknown, 0, Cached(b == 0xC6 ? "Cell" : b <= 0xBF ? "Row End" : "Row")),
+            0x87 => new Element(CodeKind.Unknown, 0, Cached("DormHRt")),
+            _ => new Element(CodeKind.Unknown, 0, Cached("Code" + b.ToString("X2", System.Globalization.CultureInfo.InvariantCulture))),
+        };
+    }
+
+    // The group's length in bytes, from its ID byte through its trailing ID byte; 0 when the framing is not consistent.
+    // As in libwpd: after the ID come the sub-group, the size, and so on; the size counts everything from the ID on, and the
+    // group ends with that size again (two bytes) and the ID again, so the next group starts at ID + size.
+    private static int VariableGroupLength(byte[] d, int g)
+    {
+        var start = g + 1;
+        if (start + 3 > d.Length) return 0;
+        int size = BinaryPrimitives.ReadUInt16LittleEndian(d.AsSpan(start + 1));
+        if (size < 8 || g + size > d.Length) return 0;
+        if (BinaryPrimitives.ReadUInt16LittleEndian(d.AsSpan(start + size - 4)) != size) return 0;
+        return d[start + size - 2] == d[g] ? size : 0;
+    }
+
+    private static int FixedGroup(byte[] d, int g)
+    {
+        var size = FixedGroupSize[d[g] - 0xF0];
+        if (size == 0 || g + size > d.Length) return 0;
+        return d[g + size - 1] == d[g] ? size : 0;
+    }
+
+    private static Element Fixed(byte[] d, int g, int len)
+    {
+        switch (d[g])
+        {
+            case ExtendedGroup:
+                var cp = Wp6Charsets.ToUnicode(d[g + 1], d[g + 2]);
+                return cp is { } c
+                    ? new Element(CodeKind.Char, c, new RawCode(null, d.AsSpan(g, len).ToArray()))
+                    : Raw("Char?", d, g, len);
+            case 0xF2 when d[g + 1] < Attr.Count:
+                return new Element(CodeKind.AttrOn, d[g + 1]);
+            case 0xF3 when d[g + 1] < Attr.Count:
+                return new Element(CodeKind.AttrOff, d[g + 1]);
+            case 0xF1: return Raw("Undo", d, g, len);
+            case 0xFB: return Raw("Hilite", d, g, len);
+            case 0xFC: return Raw("/Hilite", d, g, len);
+            default: return Raw("Code" + d[g].ToString("X2", System.Globalization.CultureInfo.InvariantCulture), d, g, len);
+        }
+    }
+
+    private static Element Variable(byte[] d, int g, int len, Dictionary<int, string> fonts, WpDocument doc, ref bool seenText)
+    {
+        var id = d[g];
+        int sub = d[g + 1];
+        var flags = d[g + 4];
+        var p = g + 5;
+        var prefix = new List<int>();
+        if ((flags & 0x80) != 0 && p < g + len)
+        {
+            int n = d[p++];
+            for (var i = 0; i < n && p + 2 <= g + len; i++, p += 2) prefix.Add(BinaryPrimitives.ReadUInt16LittleEndian(d.AsSpan(p)));
+        }
+
+        // p is now at the "size of non-deletable data" field; the contents follow it.
+        var content = p + 2;
+        var end = g + len - 3;   // the trailing size and ID
+        int U8(int at) => at < end ? d[at] : 0;
+        int U16(int at) => at + 2 <= end ? BinaryPrimitives.ReadUInt16LittleEndian(d.AsSpan(at)) : 0;
+        Element Mk(CodeKind kind, int value) => new(kind, value, new RawCode(null, d.AsSpan(g, len).ToArray()));
+        Element Unk(string label) => Raw(label, d, g, len);
+
+        switch (id)
+        {
+            case EolGroupId:
+                return sub switch
+                {
+                    0x04 or 0x05 or 0x06 or 0x17 or 0x18 or 0x19 => Mk(CodeKind.HardReturn, 0),
+                    0x01 or 0x02 or 0x03 or 0x14 or 0x15 or 0x16 => Mk(CodeKind.SoftReturn, 0),
+                    0x09 or 0x1C => Mk(CodeKind.HardPage, 0),
+                    0x07 or 0x08 or 0x1A or 0x1B => Unk("HCol"),
+                    0x0A => Unk("Cell"),
+                    >= 0x0B and <= 0x13 => Unk("Row"),
+                    _ => Unk("EOL"),
+                };
+            case TabGroupId:
+                if ((flags & 0x40) != 0) return Unk("Tab(ign)");
+                return sub switch
+                {
+                    0x01 or 0x02 or 0x04 or 0x0A or 0x12 or 0x1A => Mk(CodeKind.Tab, sub),
+                    0x06 => Mk(CodeKind.Indent, 0),
+                    0x07 => Mk(CodeKind.IndentBoth, 0),
+                    0x00 => Unk("BackTab"),
+                    0x08 or 0x09 => Unk("Center"),
+                    0x10 => Unk("Flsh Rgt"),
+                    _ => Unk("Tab?"),
+                };
+            case ParagraphGroupId when sub == 0x01:
+            {
+                // Line spacing: a 32-bit fixed point number, whole part in the high word.
+                var raw = (uint)(U16(content) | (U16(content + 2) << 16));
+                var spacing = (short)(raw >> 16) + (raw & 0xFFFF) / 65535.0;
+                return Mk(CodeKind.LineSpacing, (int)Math.Round(spacing * 100));
+            }
+            case ParagraphGroupId when sub == 0x05:
+                return Mk(CodeKind.Justification, Math.Min(U8(content), 4));
+            case CharacterGroupId when sub == 0x18:
+                return Mk(CodeKind.Color, (U8(content) << 16) | (U8(content + 1) << 8) | U8(content + 2));
+            case CharacterGroupId when sub == 0x1B:
+                return Mk(CodeKind.FontSize, U16(content) * 2);
+            case CharacterGroupId when sub == 0x1A && prefix.Count > 0:
+            {
+                var name = fonts.TryGetValue(prefix[0], out var n) ? n : "Font " + prefix[0];
+                return new Element(CodeKind.Font, U16(content + 6) * 2, new RawCode(name, d.AsSpan(g, len).ToArray()));
+            }
+            case PageGroupId when sub == 0x11:
+            {
+                // Paper: three hash bytes, then length, width (in 1/1200 inch), a type and the orientation.
+                var length = U16(content + 3) / 1200.0;
+                var width = U16(content + 5) / 1200.0;
+                var landscape = U8(content + 8) == 1;
+                if (!seenText && length > 1 && width > 1)
+                {
+                    doc.Page.Width = landscape ? length : width;
+                    doc.Page.Height = landscape ? width : length;
+                }
+
+                return Unk("Paper Sz/Typ");
+            }
+            case PageGroupId when sub is 0 or 1:
+            {
+                var inches = U16(content) / 1200.0;
+                if (!seenText && inches < doc.Page.Height / 2) { if (sub == 0) doc.Page.Top = inches; else doc.Page.Bottom = inches; }
+                return Unk(sub == 0 ? "Top Mar" : "Bot Mar");
+            }
+            case ColumnGroupId when sub is 0 or 1:
+            {
+                var inches = U16(content) / 1200.0;
+                // Both are distances from the paper's edges: the right margin is measured from the right edge.
+                if (!seenText && inches < doc.Page.Width / 2) { if (sub == 0) doc.Page.Left = inches; else doc.Page.Right = inches; }
+                return Unk(sub == 0 ? "Lft Mar" : "Rgt Mar");
+            }
+            default:
+                return Unk(id - 0xD0 < GroupNames.Length ? GroupNames[id - 0xD0] : "Code" + id.ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+
+    // ---- writing ---------------------------------------------------------------------------------------------------
+
+    /// <summary>Writes a document as WordPerfect 6.0. A document that was read from a file keeps that file's header and packets.</summary>
+    public static byte[] Write(WpDocument doc)
+    {
+        using var ms = new MemoryStream();
+        var minor61 = false;
+        if (doc.Preserved is { Length: > 30 } pre && pre[0] == 0xFF)
+        {
+            ms.Write(pre);
+            minor61 = pre[11] != 0;
+        }
+        else
+        {
+            Span<byte> header = stackalloc byte[30];
+            header.Clear();
+            header[0] = 0xFF; header[1] = (byte)'W'; header[2] = (byte)'P'; header[3] = (byte)'C';
+            BinaryPrimitives.WriteUInt32LittleEndian(header[4..], 30);   // the body starts after the index header
+            header[8] = 1; header[9] = 0x0A; header[10] = 2; header[11] = 0;
+            BinaryPrimitives.WriteUInt16LittleEndian(header[14..], 16);  // index header right after the 16-byte header
+            ms.Write(header);
+        }
+
+        var skipMargins = doc.Page.Edited;
+        if (skipMargins)
+        {
+            // Margins the user changed are written as codes at the start, in place of the ones that were read.
+            ushort Wpu(double inches) => (ushort)Math.Clamp(Math.Round(inches * 1200), 0, ushort.MaxValue);
+            var form = new List<byte> { 0, 0, 0 };
+            form.AddRange(BitConverter.GetBytes(Wpu(doc.Page.Height)));
+            form.AddRange(BitConverter.GetBytes(Wpu(doc.Page.Width)));
+            form.AddRange([0, 0]);   // type, portrait
+            Group(ms, PageGroupId, 0x11, 0, [], form.ToArray());
+            Group(ms, PageGroupId, 0, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Top)));
+            Group(ms, PageGroupId, 1, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Bottom)));
+            Group(ms, ColumnGroupId, 0, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Left)));
+            Group(ms, ColumnGroupId, 1, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Right)));
+        }
+
+        var seenText = false;
+        for (var i = 0; i < doc.Count; i++)
+        {
+            var e = doc[i];
+            if (e.IsChar) seenText = true;
+            if (skipMargins && !seenText && e.Data is RawCode { Label: "Top Mar" or "Bot Mar" or "Lft Mar" or "Rgt Mar" or "Paper Sz/Typ" }) continue;
+            WriteElement(ms, e);
+        }
+
+        var bytes = ms.ToArray();
+        if (minor61 && bytes.Length > 24) BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(20), (uint)bytes.Length);
+        return bytes;
+    }
+
+    private static void WriteElement(MemoryStream o, in Element e)
+    {
+        if (e.Original is { } raw) { o.Write(raw); return; }
+        switch (e.Kind)
+        {
+            case CodeKind.Char: WriteChar(o, e.Value); break;
+            case CodeKind.AttrOn: o.Write([0xF2, (byte)e.Value, 0xF2]); break;
+            case CodeKind.AttrOff: o.Write([0xF3, (byte)e.Value, 0xF3]); break;
+            case CodeKind.HardReturn: o.WriteByte(0xCC); break;
+            case CodeKind.SoftReturn: o.WriteByte(0xCF); break;
+            case CodeKind.HardPage: o.WriteByte(0xC7); break;
+            case CodeKind.Tab: Group(o, TabGroupId, 0x02, 0, [], [0, 0]); break;
+            case CodeKind.Indent: Group(o, TabGroupId, 0x06, 0, [], [0, 0]); break;
+            case CodeKind.IndentBoth: Group(o, TabGroupId, 0x07, 0, [], [0, 0]); break;
+            case CodeKind.Justification: Group(o, ParagraphGroupId, 0x05, 0, [], [(byte)e.Value]); break;
+            case CodeKind.LineSpacing:
+            {
+                var spacing = e.Value / 100.0;
+                var whole = (int)Math.Floor(spacing);
+                var frac = (uint)Math.Round((spacing - whole) * 65535);
+                Group(o, ParagraphGroupId, 0x01, 0, [], BitConverter.GetBytes(((uint)(ushort)whole << 16) | frac));
+                break;
+            }
+            case CodeKind.Color: Group(o, CharacterGroupId, 0x18, 0, [], [(byte)(e.Value >> 16), (byte)(e.Value >> 8), (byte)e.Value]); break;
+            // Font and Font Size need prefix packets this writer does not produce yet: codes made in the editor are not saved.
+        }
+    }
+
+    private static void WriteChar(MemoryStream o, int cp)
+    {
+        if (cp == ' ') o.WriteByte(0x80);
+        else if (cp == 0xA0) o.WriteByte(0x81);
+        else if (cp is > 0x20 and <= 0x7F) o.WriteByte((byte)cp);
+        else if (Wp6Charsets.FromUnicode(cp) is { } ext) o.Write([ExtendedGroup, ext.Character, ext.Set, ExtendedGroup]);
+        else o.WriteByte((byte)'?');
+    }
+
+    private static void Group(MemoryStream o, byte id, byte sub, byte flags, ushort[] prefixIds, byte[] nonDeletable)
+    {
+        var body = new List<byte> { sub, 0, 0, flags };
+        if ((flags & 0x80) != 0)
+        {
+            body.Add((byte)prefixIds.Length);
+            foreach (var pid in prefixIds) { body.Add((byte)pid); body.Add((byte)(pid >> 8)); }
+        }
+
+        body.Add((byte)nonDeletable.Length);
+        body.Add((byte)(nonDeletable.Length >> 8));
+        body.AddRange(nonDeletable);
+        var size = body.Count + 4;   // the ID in front, and the trailing size and ID
+        body[1] = (byte)size;
+        body[2] = (byte)(size >> 8);
+        body.Add((byte)size);
+        body.Add((byte)(size >> 8));
+        body.Add(id);
+        o.WriteByte(id);
+        o.Write(body.ToArray());
+    }
+}

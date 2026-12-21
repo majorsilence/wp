@@ -1,0 +1,790 @@
+using System.Drawing;
+using Majorsilence.Forms;
+using Majorsilence.Forms.Drawing;
+using Majorsilence.WP.Document;
+using Majorsilence.WP.Layout;
+using Color = System.Drawing.Color;
+using Font = Majorsilence.Forms.Drawing.Font;
+using Timer = Majorsilence.Forms.Timer;
+
+namespace Majorsilence.WP.Controls;
+
+/// <summary>How the document is shown.</summary>
+public enum ViewMode
+{
+    /// <summary>Pages with margins and page edges, as they will print.</summary>
+    Page,
+    /// <summary>Text only, filling the width, without page edges (WordPerfect's Draft view).</summary>
+    Draft,
+}
+
+/// <summary>
+/// Shows and edits a <see cref="WpDocument"/>: pages, the text on them, a caret and a selection. The caret is an index into
+/// the document's element list, so it can sit between codes as well as between characters.
+/// </summary>
+public class DocumentView : Control
+{
+    private const double PointsToPixels = 96.0 / 72.0;
+    private const int Gap = 14;
+
+    private readonly FormsTextMeasurer measurer = new();
+    private readonly VScrollBar vscroll = new() { Dock = DockStyle.Right, SmallChange = 24, Width = 17 };
+    private readonly Timer blink = new() { Interval = 530 };
+    private readonly Dictionary<(string, int, FontStyle), Font> fontCache = [];
+    private WpDocument document = null!;
+    private DocumentLayout layout = null!;
+    private double zoom = 1.0;
+    private int caret;
+    private int anchor;
+    private double? wantX;
+    private bool caretOn = true;
+    private bool dragging;
+    private int scrollY;
+    private ViewMode mode = ViewMode.Page;
+    private string? lastFindText;
+
+    /// <summary>Raised when the caret or selection moved, or the text under it changed.</summary>
+    public event EventHandler? SelectionChanged;
+
+    /// <summary>Raised when the zoom changed.</summary>
+    public event EventHandler? ZoomChanged;
+
+    /// <summary>Creates a view of an empty document.</summary>
+    public DocumentView() : this(new WpDocument()) { }
+
+    /// <summary>Creates a view of a document.</summary>
+    public DocumentView(WpDocument doc)
+    {
+        Cursor = Cursors.IBeam;
+        BackColor = Color.FromArgb(0x8A, 0x8F, 0x99);
+        TabStop = true;
+        Controls.Add(vscroll);
+        vscroll.ValueChanged += (_, _) =>
+        {
+            scrollY = vscroll.Value;
+            Invalidate();
+        };
+        blink.Tick += (_, _) =>
+        {
+            caretOn = !caretOn;
+            Invalidate();
+        };
+        blink.Start();
+        Document = doc;
+    }
+
+    /// <summary>Gets or sets the document shown. Setting it resets the caret and scroll.</summary>
+    public WpDocument Document
+    {
+        get => document;
+        set
+        {
+            if (document is not null) document.Changed -= OnDocumentChanged;
+            if (layout is not null) layout.LayoutChanged -= OnLayoutChanged;
+            document = value;
+            layout = new DocumentLayout(document, measurer);
+            document.Changed += OnDocumentChanged;
+            layout.LayoutChanged += OnLayoutChanged;
+            caret = anchor = 0;
+            scrollY = 0;
+            UpdateScrollRange();
+            Invalidate();
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Gets the layout of the document.</summary>
+    public DocumentLayout TextLayout => layout;
+
+    /// <summary>Gets or sets the view mode.</summary>
+    public ViewMode Mode
+    {
+        get => mode;
+        set
+        {
+            mode = value;
+            UpdateScrollRange();
+            Invalidate();
+        }
+    }
+
+    /// <summary>Gets or sets the zoom, 0.25 to 4 (1 is 100%).</summary>
+    public double Zoom
+    {
+        get => zoom;
+        set
+        {
+            value = Math.Clamp(value, 0.25, 4);
+            if (Math.Abs(value - zoom) < 0.0001) return;
+            var keep = layout.Locate(caret);
+            var ratio = value / zoom;
+            zoom = value;
+            UpdateScrollRange();
+            scrollY = Math.Clamp((int)(scrollY * ratio), 0, MaxScroll);
+            SyncScrollBar();
+            _ = keep;
+            Invalidate();
+            ZoomChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Gets or sets the caret position (an element index). Setting it clears the selection.</summary>
+    public int CaretIndex
+    {
+        get => caret;
+        set => MoveCaret(value, false);
+    }
+
+    /// <summary>Gets the selection as (start, end) with start at or before end; equal when nothing is selected.</summary>
+    public (int Start, int End) Selection => caret <= anchor ? (caret, anchor) : (anchor, caret);
+
+    /// <summary>Gets whether text is selected.</summary>
+    public bool HasSelection => caret != anchor;
+
+    /// <summary>Gets or sets whether typing replaces the character after the caret (Typeover) instead of inserting.</summary>
+    public bool Typeover { get; set; }
+
+    /// <summary>Gets the formatting at the caret.</summary>
+    public TextState StateAtCaret => document.StateAt(caret);
+
+    private double PxPerPoint => zoom * PointsToPixels;
+
+    // ---- geometry --------------------------------------------------------------------------------------------------
+
+    private double PageWidthPx => document.Page.Width * 72 * PxPerPoint;
+
+    private double PageHeightPx => document.Page.Height * 72 * PxPerPoint;
+
+    private int ViewWidth => Math.Max(10, ClientSize.Width - (vscroll.Visible ? vscroll.Width : 0));
+
+    private double PageLeft(int _) => Mode == ViewMode.Draft ? 12 : Math.Max(12, (ViewWidth - PageWidthPx) / 2);
+
+    private double PageTop(int page) => Gap + page * ((Mode == ViewMode.Draft ? DraftPageHeightPx(page) : PageHeightPx) + Gap) - scrollY;
+
+    private double DraftPageHeightPx(int page)
+    {
+        var lines = layout.Pages[page].Lines;
+        return lines.Count == 0 ? 20 : (lines[^1].Top + lines[^1].Height) * PxPerPoint + 4;
+    }
+
+    private double TextLeft(int page) => PageLeft(page) + (Mode == ViewMode.Draft ? 0 : document.Page.Left * 72 * PxPerPoint);
+
+    private double TextTop(int page) => PageTop(page) + (Mode == ViewMode.Draft ? 2 : document.Page.Top * 72 * PxPerPoint);
+
+    private int ContentHeight()
+    {
+        var pages = layout.Pages;
+        var total = Gap;
+        for (var i = 0; i < pages.Count; i++) total += (int)(Mode == ViewMode.Draft ? DraftPageHeightPx(i) : PageHeightPx) + Gap;
+        return total;
+    }
+
+    private int MaxScroll => Math.Max(0, ContentHeight() - ClientSize.Height);
+
+    private void UpdateScrollRange()
+    {
+        if (layout is null) return;
+        var h = ContentHeight();
+        var view = Math.Max(1, ClientSize.Height);
+        vscroll.Visible = h > view;
+        vscroll.Minimum = 0;
+        vscroll.Maximum = Math.Max(0, h);
+        vscroll.LargeChange = Math.Max(1, view);
+        scrollY = Math.Clamp(scrollY, 0, MaxScroll);
+        SyncScrollBar();
+    }
+
+    private void SyncScrollBar()
+    {
+        var v = Math.Clamp(scrollY, vscroll.Minimum, Math.Max(vscroll.Minimum, vscroll.Maximum - vscroll.LargeChange + 1));
+        if (vscroll.Value != v) vscroll.Value = v;
+    }
+
+    /// <summary>Gets where the page holding the caret starts, and how many pixels an inch is: what the ruler draws from.</summary>
+    public (double PageLeft, double PixelsPerInch, double TextLeftInches, double TextRightInches) RulerMetrics()
+    {
+        var page = layout.Locate(caret).Page;
+        var ppi = 72 * PxPerPoint;
+        return (PageLeft(page), ppi, document.Page.Left, document.Page.Width - document.Page.Right);
+    }
+
+    /// <summary>Lays the document out again after the page setup (margins, paper size) changed.</summary>
+    public void ApplyPageSetup()
+    {
+        document.Page.Edited = true;
+        document.Modified = true;
+        layout.Rebuild();
+        UpdateScrollRange();
+        Invalidate();
+    }
+
+    /// <summary>Gets the position of the caret in this control's coordinates, and the line height in pixels.</summary>
+    public (double X, double Y, double Height) CaretPoint()
+    {
+        var c = layout.Locate(caret);
+        return (TextLeft(c.Page) + c.X * PxPerPoint, TextTop(c.Page) + c.Top * PxPerPoint, c.Height * PxPerPoint);
+    }
+
+    /// <summary>Scrolls so the caret is visible.</summary>
+    public void ScrollToCaret()
+    {
+        if (ClientSize.Height < 60) return;   // not laid out yet: do not scroll to fit a window that has no room
+        var (_, y, h) = CaretPoint();
+        var view = ClientSize.Height;
+        var absolute = y + scrollY;
+        if (y < 0) scrollY = Math.Clamp((int)absolute - 20, 0, MaxScroll);
+        else if (y + h > view) scrollY = Math.Clamp((int)(absolute + h - view + 20), 0, MaxScroll);
+        else return;
+        SyncScrollBar();
+        Invalidate();
+    }
+
+    // ---- painting --------------------------------------------------------------------------------------------------
+
+    private Font GetFont(string name, double sizePx, FontStyle style)
+    {
+        var key = (name, (int)Math.Round(sizePx * 4), style);
+        if (!fontCache.TryGetValue(key, out var f))
+        {
+            if (fontCache.Count > 200)
+            {
+                foreach (var v in fontCache.Values) v.Dispose();
+                fontCache.Clear();
+            }
+
+            fontCache[key] = f = new Font(name, (float)sizePx, style, GraphicsUnit.Pixel);
+        }
+
+        return f;
+    }
+
+    /// <inheritdoc />
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var g = e.Graphics;
+        g.Clear(BackColor);
+        var pages = layout.Pages;
+        var viewH = ClientSize.Height;
+        var sel = Selection;
+        using var white = new SolidBrush(Color.White);
+        using var shadow = new SolidBrush(Color.FromArgb(70, 0, 0, 0));
+        using var selBrush = new SolidBrush(Color.FromArgb(0xB4, 0xD5, 0xFF));
+        using var edge = new Pen(Color.FromArgb(0x55, 0x55, 0x55));
+        using var marginPen = new Pen(Color.FromArgb(0xD8, 0xD8, 0xD8));
+
+        for (var pi = 0; pi < pages.Count; pi++)
+        {
+            var top = PageTop(pi);
+            var height = Mode == ViewMode.Draft ? DraftPageHeightPx(pi) : PageHeightPx;
+            if (top > viewH) break;
+            if (top + height < 0) continue;
+            var left = PageLeft(pi);
+            var width = Mode == ViewMode.Draft ? Math.Max(0, ViewWidth - 24) : PageWidthPx;
+            if (Mode == ViewMode.Page) g.FillRectangle(shadow, (float)left + 4, (float)top + 4, (float)width, (float)height);
+            g.FillRectangle(white, (float)left, (float)top, (float)width, (float)height);
+            if (Mode == ViewMode.Page)
+            {
+                g.DrawRectangle(edge, (float)left, (float)top, (float)width, (float)height);
+                // Faint corner marks show the text area.
+                DrawCornerMarks(g, marginPen, left + document.Page.Left * 72 * PxPerPoint, top + document.Page.Top * 72 * PxPerPoint,
+                    left + width - document.Page.Right * 72 * PxPerPoint, top + height - document.Page.Bottom * 72 * PxPerPoint);
+            }
+
+            var tl = TextLeft(pi);
+            var tt = TextTop(pi);
+            foreach (var line in pages[pi].Lines)
+            {
+                var ly = tt + line.Top * PxPerPoint;
+                if (ly > viewH) break;
+                if (ly + line.Height * PxPerPoint < 0) continue;
+                if (sel.End > sel.Start && sel.End > line.Start && sel.Start < line.End) PaintSelection(g, selBrush, line, sel, tl, ly);
+                PaintLine(g, line, tl, ly);
+            }
+        }
+
+        if (caretOn && Focused) PaintCaret(g);
+    }
+
+    private static void DrawCornerMarks(Graphics g, Pen pen, double l, double t, double r, double b)
+    {
+        const float m = 8;
+        g.DrawLine(pen, (float)l - m, (float)t, (float)l, (float)t);
+        g.DrawLine(pen, (float)l, (float)t - m, (float)l, (float)t);
+        g.DrawLine(pen, (float)r, (float)t, (float)r + m, (float)t);
+        g.DrawLine(pen, (float)r, (float)t - m, (float)r, (float)t);
+        g.DrawLine(pen, (float)l - m, (float)b, (float)l, (float)b);
+        g.DrawLine(pen, (float)l, (float)b, (float)l, (float)b + m);
+        g.DrawLine(pen, (float)r, (float)b, (float)r + m, (float)b);
+        g.DrawLine(pen, (float)r, (float)b, (float)r, (float)b + m);
+    }
+
+    private void PaintSelection(Graphics g, Brush brush, Line line, (int Start, int End) sel, double tl, double ly)
+    {
+        var from = Math.Max(sel.Start, line.Start);
+        var to = Math.Min(sel.End, line.EndsParagraph ? line.End : line.End);
+        var a = layout.Locate(from);
+        var b = to >= line.End && !line.EndsParagraph ? EndOfLineX(line) : layout.Locate(to).X;
+        if (to >= line.End && line.EndsParagraph) b = EndOfLineX(line) + 4 * PxPerPoint / PointsToPixels;   // show the paragraph mark selected
+        if (a.Line != line) return;
+        var x1 = tl + a.X * PxPerPoint;
+        var x2 = tl + b * PxPerPoint;
+        if (x2 > x1) g.FillRectangle(brush, (float)x1, (float)ly, (float)(x2 - x1), (float)(line.Height * PxPerPoint));
+    }
+
+    private static double EndOfLineX(Line line)
+    {
+        if (line.Atoms.Count == 0) return line.Offset;
+        var last = line.Atoms[^1];
+        return line.Offset + last.X + last.Width;
+    }
+
+    private void PaintLine(Graphics g, Line line, double tl, double ly)
+    {
+        foreach (var a in line.Atoms)
+        {
+            if (a.Kind == AtomKind.Gap) continue;
+            var x = tl + (line.Offset + a.X) * PxPerPoint;
+            var baseline = ly + (line.Baseline + a.BaselineShift) * PxPerPoint;
+            var style = (a.Font.Bold ? FontStyle.Bold : FontStyle.Regular) | (a.Font.Italic ? FontStyle.Italic : FontStyle.Regular);
+            var color = a.State.Has(Attr.Redline) ? Color.FromArgb(0xC0, 0, 0) : a.State.Color != 0 ? Color.FromArgb(a.State.Color | unchecked((int)0xFF000000)) : Color.Black;
+            using var brush = new SolidBrush(color);
+            if (a.Kind == AtomKind.Word)
+            {
+                var font = GetFont(a.Font.Name, a.Font.Size * PxPerPoint, style);
+                g.DrawRun(a.Text, font, brush, (float)x, (float)baseline);
+            }
+
+            var w = (float)(a.Width * PxPerPoint);
+            using var pen = new Pen(color, 1);
+            if (a.State.Has(Attr.Underline) || a.State.Has(Attr.DoubleUnderline))
+            {
+                var uy = (float)(baseline + a.Font.Size * PxPerPoint * 0.12);
+                g.DrawLine(pen, (float)x, uy, (float)x + w, uy);
+                if (a.State.Has(Attr.DoubleUnderline)) g.DrawLine(pen, (float)x, uy + 2, (float)x + w, uy + 2);
+            }
+
+            if (a.State.Has(Attr.Strikeout))
+            {
+                var sy = (float)(baseline - a.Font.Size * PxPerPoint * 0.3);
+                g.DrawLine(pen, (float)x, sy, (float)x + w, sy);
+            }
+        }
+    }
+
+    private void PaintCaret(Graphics g)
+    {
+        var (x, y, h) = CaretPoint();
+        if (y + h < 0 || y > ClientSize.Height) return;
+        using var pen = new Pen(Typeover ? Color.FromArgb(0xC0, 0, 0) : Color.Black, Typeover ? 3 : 1);
+        g.DrawLine(pen, (float)x, (float)y, (float)x, (float)(y + h));
+    }
+
+    // ---- caret and selection ---------------------------------------------------------------------------------------
+
+    private void OnDocumentChanged(DocumentChange c)
+    {
+        // Keep the caret on the same text when something changes before it.
+        var end = c.Index + c.Removed;
+        int Fix(int p) => p >= end ? p + c.Inserted - c.Removed : p > c.Index ? c.Index + Math.Min(c.Inserted, p - c.Index) : p;
+        caret = Math.Min(Fix(caret), document.Count);
+        anchor = Math.Min(Fix(anchor), document.Count);
+    }
+
+    private void OnLayoutChanged()
+    {
+        UpdateScrollRange();
+        Invalidate();
+    }
+
+    private void MoveCaret(int index, bool extend, bool keepX = false)
+    {
+        index = Math.Clamp(index, 0, document.Count);
+        caret = index;
+        if (!extend) anchor = index;
+        if (!keepX) wantX = null;
+        caretOn = true;
+        ScrollToCaret();
+        Invalidate();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Selects a range.</summary>
+    public void Select(int start, int end)
+    {
+        anchor = Math.Clamp(start, 0, document.Count);
+        caret = Math.Clamp(end, 0, document.Count);
+        ScrollToCaret();
+        Invalidate();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Selects everything.</summary>
+    public void SelectAll() => Select(0, document.Count);
+
+    /// <summary>Gets the selected text.</summary>
+    public string SelectedText => document.GetText(Selection.Start, Selection.End - Selection.Start);
+
+    // ---- editing ---------------------------------------------------------------------------------------------------
+
+    /// <summary>Types text at the caret, replacing the selection.</summary>
+    public void TypeText(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        var elements = WpDocument.ToElements(text).ToArray();
+        if (elements.Length == 0) return;
+        document.BeginGroup("Typing");
+        try
+        {
+            var (s, e) = Selection;
+            if (e > s) document.Delete(s, e - s);
+            else if (Typeover)
+            {
+                var n = 0;
+                while (n < elements.Length && s + n < document.Count && document[s + n].IsChar) n++;
+                if (n > 0) document.Delete(s, n);
+            }
+            document.Insert(s, elements, typing: elements.Length == 1 && e == s);
+            MoveCaret(s + elements.Length, false);
+        }
+        finally { document.EndGroup(); }
+    }
+
+    /// <summary>Deletes the selection, or the character before the caret.</summary>
+    public void Backspace()
+    {
+        var (s, e) = Selection;
+        if (e > s) { document.Delete(s, e - s); MoveCaret(s, false); return; }
+        if (s == 0) return;
+        // A deleted code takes its partner with it, as in WordPerfect.
+        if (document[s - 1].Kind is CodeKind.AttrOn or CodeKind.AttrOff) { document.DeleteCode(s - 1); MoveCaret(Math.Min(s - 1, document.Count), false); return; }
+        document.Delete(s - 1, 1);
+        MoveCaret(s - 1, false);
+    }
+
+    /// <summary>Deletes the selection, or the character after the caret.</summary>
+    public void DeleteForward()
+    {
+        var (s, e) = Selection;
+        if (e > s) { document.Delete(s, e - s); MoveCaret(s, false); return; }
+        if (s >= document.Count) return;
+        if (document[s].Kind is CodeKind.AttrOn or CodeKind.AttrOff) { document.DeleteCode(s); MoveCaret(Math.Min(s, document.Count), false); return; }
+        document.Delete(s, 1);
+        MoveCaret(s, false);
+    }
+
+    /// <summary>Toggles an attribute (see <see cref="Attr"/>) on the selection, or for the text typed next.</summary>
+    public void ToggleAttribute(int attribute)
+    {
+        var (s, e) = Selection;
+        var r = Formatting.ToggleAttribute(document, s, e, attribute);
+        if (s == e) MoveCaret(r.Start, false);
+        else Select(r.Start, r.End);
+    }
+
+    /// <summary>Sets the justification of the paragraphs the selection touches.</summary>
+    public void SetJustification(Justification j)
+    {
+        var (s, e) = Selection;
+        var before = document.Count;
+        Formatting.SetJustification(document, s, e, j);
+        var delta = document.Count - before;
+        if (HasSelection) Select(Selection.Start, Selection.End); else MoveCaret(caret, false);
+        _ = delta;
+    }
+
+    /// <summary>Undoes the last step.</summary>
+    public void Undo()
+    {
+        var at = document.Undo();
+        if (at >= 0) MoveCaret(at, false);
+    }
+
+    /// <summary>Redoes the last undone step.</summary>
+    public void Redo()
+    {
+        var at = document.Redo();
+        if (at >= 0) MoveCaret(at, false);
+    }
+
+    /// <summary>Copies the selection to the clipboard as text.</summary>
+    public void Copy()
+    {
+        if (HasSelection) Clipboard.SetText(SelectedText);
+    }
+
+    /// <summary>Cuts the selection to the clipboard.</summary>
+    public void Cut()
+    {
+        if (!HasSelection) return;
+        Copy();
+        Backspace();
+    }
+
+    /// <summary>Pastes text from the clipboard at the caret.</summary>
+    public void Paste()
+    {
+        var text = Clipboard.GetText();
+        if (!string.IsNullOrEmpty(text)) TypeText(text);
+    }
+
+    /// <summary>Finds text from the caret on (wrapping once) and selects it. Returns whether it was found.</summary>
+    public bool Find(string text, bool backwards = false, bool matchCase = false)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        lastFindText = text;
+        var all = document.GetText();
+        // GetText maps elements 1:1 to chars only when every element is a BMP char or whitespace; map by element instead.
+        var map = new List<int>(all.Length);
+        var sb = new System.Text.StringBuilder();
+        for (var i = 0; i < document.Count; i++)
+        {
+            var t = document.GetText(i, 1);
+            foreach (var ch in t) { sb.Append(ch); map.Add(i); }
+        }
+
+        var hay = sb.ToString();
+        var cmp = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        var startChar = map.FindIndex(i => i >= (backwards ? Selection.Start : Selection.End));
+        if (startChar < 0) startChar = hay.Length;
+        var hit = backwards
+            ? (startChar > 0 ? hay.LastIndexOf(text, Math.Max(0, startChar - 1), cmp) : -1)
+            : hay.IndexOf(text, Math.Min(startChar, hay.Length), cmp);
+        if (hit < 0) hit = backwards ? hay.LastIndexOf(text, cmp) : hay.IndexOf(text, cmp);
+        if (hit < 0) return false;
+        Select(map[hit], map[hit + text.Length - 1] + 1);
+        return true;
+    }
+
+    /// <summary>Finds the text last searched for again.</summary>
+    public bool FindNext(bool backwards = false) => lastFindText is not null && Find(lastFindText, backwards);
+
+    /// <summary>Replaces the selection if it equals the text to find, then finds the next one.</summary>
+    public int ReplaceAll(string find, string replacement, bool matchCase = false)
+    {
+        var count = 0;
+        document.BeginGroup("Replace all");
+        try
+        {
+            Select(0, 0);
+            while (Find(find, false, matchCase) && Selection.Start >= (count == 0 ? 0 : 0))
+            {
+                var (s, e) = Selection;
+                document.Replace(s, e - s, WpDocument.ToElements(replacement).ToArray(), "Replace");
+                MoveCaret(s + WpDocument.ToElements(replacement).Count(), false);
+                count++;
+                if (count > 100_000) break;
+            }
+        }
+        finally { document.EndGroup(); }
+
+        return count;
+    }
+
+    // ---- input -----------------------------------------------------------------------------------------------------
+
+    /// <inheritdoc />
+    protected override bool IsInputKey(Keys keyData) => true;
+
+    /// <inheritdoc />
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (HandleKey(e.KeyCode, e.Control, e.Shift, e.Alt))
+        {
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+        }
+    }
+
+    /// <summary>Handles a navigation or editing key. Returns whether it was used. (Also the entry point for tests and the shell.)</summary>
+    public bool HandleKey(Keys key, bool ctrl, bool shift, bool alt)
+    {
+        if (alt) return false;
+        switch (key)
+        {
+            case Keys.Left: MoveCaret(ctrl ? WordLeft(caret) : caret - 1, shift); return true;
+            case Keys.Right: MoveCaret(ctrl ? WordRight(caret) : caret + 1, shift); return true;
+            case Keys.Up when ctrl: MoveCaret(document.ParagraphStart(caret > 0 && document.ParagraphStart(caret) == caret ? caret - 1 : caret), shift); return true;
+            case Keys.Down when ctrl: MoveCaret(Math.Min(document.Count, document.ParagraphEnd(caret) + 1), shift); return true;
+            case Keys.Up: MoveVertical(-1, shift); return true;
+            case Keys.Down: MoveVertical(1, shift); return true;
+            case Keys.PageUp: MoveVertical(-Math.Max(1, (int)(ClientSize.Height / (14 * PxPerPoint))), shift); return true;
+            case Keys.PageDown: MoveVertical(Math.Max(1, (int)(ClientSize.Height / (14 * PxPerPoint))), shift); return true;
+            case Keys.Home when ctrl: MoveCaret(0, shift); return true;
+            case Keys.End when ctrl: MoveCaret(document.Count, shift); return true;
+            case Keys.Home: MoveCaret(layout.LineBounds(caret).Start, shift); return true;
+            case Keys.End: MoveCaret(layout.LineBounds(caret).End, shift); return true;
+            case Keys.Back: Backspace(); return true;
+            case Keys.Delete: DeleteForward(); return true;
+            case Keys.Enter: TypeElements([Element.HRt]); return true;
+            case Keys.Tab: TypeElements([Element.Tab]); return true;
+            case Keys.Insert: Typeover = !Typeover; Invalidate(); SelectionChanged?.Invoke(this, EventArgs.Empty); return true;
+            case Keys.A when ctrl: SelectAll(); return true;
+            case Keys.Z when ctrl && shift: Redo(); return true;
+            case Keys.Z when ctrl: Undo(); return true;
+            case Keys.Y when ctrl: Redo(); return true;
+            case Keys.C when ctrl: Copy(); return true;
+            case Keys.X when ctrl: Cut(); return true;
+            case Keys.V when ctrl: Paste(); return true;
+            case Keys.B when ctrl: ToggleAttribute(Attr.Bold); return true;
+            case Keys.I when ctrl: ToggleAttribute(Attr.Italic); return true;
+            case Keys.U when ctrl: ToggleAttribute(Attr.Underline); return true;
+            case Keys.L when ctrl: SetJustification(Justification.Left); return true;
+            case Keys.E when ctrl: SetJustification(Justification.Center); return true;
+            case Keys.R when ctrl: SetJustification(Justification.Right); return true;
+            case Keys.J when ctrl: SetJustification(Justification.Full); return true;
+        }
+
+        return false;
+    }
+
+    private void TypeElements(Element[] items)
+    {
+        document.BeginGroup("Typing");
+        try
+        {
+            var (s, e) = Selection;
+            if (e > s) document.Delete(s, e - s);
+            document.Insert(s, items);
+            MoveCaret(s + items.Length, false);
+        }
+        finally { document.EndGroup(); }
+    }
+
+    private void MoveVertical(int lines, bool extend)
+    {
+        wantX ??= layout.Locate(caret).X;
+        MoveCaret(layout.MoveVertical(caret, lines, wantX), extend, keepX: true);
+    }
+
+    private int WordLeft(int i)
+    {
+        while (i > 0 && !IsWordChar(i - 1)) i--;
+        while (i > 0 && IsWordChar(i - 1)) i--;
+        return i;
+    }
+
+    private int WordRight(int i)
+    {
+        while (i < document.Count && IsWordChar(i)) i++;
+        while (i < document.Count && !IsWordChar(i)) i++;
+        return i;
+    }
+
+    private bool IsWordChar(int i) => document[i].IsChar && document[i].Value != ' ' && document[i].Value != 0xA0;
+
+    /// <inheritdoc />
+    protected override void OnKeyPress(KeyPressEventArgs e)
+    {
+        base.OnKeyPress(e);
+        if (e.Handled) return;
+        var text = e.Text;
+        if (string.IsNullOrEmpty(text)) text = e.KeyChar.ToString();
+        if (text.Length == 1 && text[0] < ' ') return;
+        TypeText(text.Replace("\r", "\n"));
+        e.Handled = true;
+    }
+
+    private (int Page, double X, double Y) ToPage(int px, int py)
+    {
+        var pages = layout.Pages;
+        var page = 0;
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var h = Mode == ViewMode.Draft ? DraftPageHeightPx(i) : PageHeightPx;
+            if (py >= PageTop(i) - Gap / 2.0) page = i;
+            if (py < PageTop(i) + h + Gap / 2.0) { page = i; break; }
+        }
+
+        return (page, (px - TextLeft(page)) / PxPerPoint, (py - TextTop(page)) / PxPerPoint);
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        Focus();
+        if (e.Button != MouseButtons.Left) return;
+        var (page, x, y) = ToPage(e.X, e.Y);
+        var index = layout.HitTest(page, x, y);
+        if (e.Clicks >= 3) Select(document.ParagraphStart(index), Math.Min(document.Count, document.ParagraphEnd(index) + 1));
+        else if (e.Clicks == 2) Select(WordLeftOrSelf(index), WordEnd(index));
+        else
+        {
+            MoveCaret(index, (ModifierKeys & Keys.Shift) != 0);
+            dragging = true;
+        }
+    }
+
+    private int WordLeftOrSelf(int i)
+    {
+        while (i > 0 && IsWordChar(i - 1)) i--;
+        return i;
+    }
+
+    private int WordEnd(int i)
+    {
+        while (i < document.Count && IsWordChar(i)) i++;
+        return i;
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (!dragging) return;
+        var (page, x, y) = ToPage(e.X, e.Y);
+        MoveCaret(layout.HitTest(page, x, y), true);
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        dragging = false;
+    }
+
+    /// <inheritdoc />
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if ((ModifierKeys & Keys.Control) != 0)
+        {
+            Zoom *= e.Delta > 0 ? 1.1 : 1 / 1.1;
+            return;
+        }
+
+        scrollY = Math.Clamp(scrollY - e.Delta / 2, 0, MaxScroll);
+        SyncScrollBar();
+        Invalidate();
+    }
+
+    /// <inheritdoc />
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        UpdateScrollRange();
+    }
+
+    /// <inheritdoc />
+    protected override void OnGotFocus(EventArgs e)
+    {
+        base.OnGotFocus(e);
+        Invalidate();
+    }
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            blink.Stop();
+            blink.Dispose();
+            measurer.Dispose();
+            foreach (var f in fontCache.Values) f.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+}

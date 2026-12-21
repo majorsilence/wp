@@ -1,0 +1,148 @@
+using Majorsilence.WP.Document;
+using Majorsilence.WP.Layout;
+using Xunit;
+
+namespace Majorsilence.WP.Layout.Tests;
+
+public class LayoutTests
+{
+    // 12 pt text, 6 pt per character, 468 pt line: 78 characters fit.
+    private static (WpDocument, DocumentLayout) Make(string text)
+    {
+        var d = WpDocument.FromText(text);
+        return (d, new DocumentLayout(d, new FixedWidthMeasurer()));
+    }
+
+    private static string[] Lines(DocumentLayout l)
+        => l.Pages.SelectMany(p => p.Lines).Select(x => string.Concat(x.Atoms.Select(a => a.Text)).TrimEnd()).ToArray();
+
+    [Fact]
+    public void Words_wrap_at_the_margin()
+    {
+        var words = string.Join(' ', Enumerable.Repeat("abcdefgh", 20));   // 9 chars per word with its space
+        var (_, l) = Make(words);
+        var lines = Lines(l);
+        Assert.Equal(3, lines.Length);
+        Assert.All(lines, x => Assert.True(x.Length <= 78));
+        Assert.Equal(words, string.Join(' ', lines));
+    }
+
+    [Fact]
+    public void A_hard_return_starts_a_new_paragraph_and_a_trailing_one_leaves_an_empty_line()
+    {
+        var (_, l) = Make("one\ntwo\n");
+        Assert.Equal(["one", "two", ""], Lines(l));
+        Assert.Equal(3, l.Paragraphs.Count);
+    }
+
+    [Fact]
+    public void Centre_and_right_justification_move_the_line()
+    {
+        var (d, l) = Make("abcd");   // 24 pt wide
+        Formatting.SetJustification(d, 0, 0, Justification.Center);
+        Assert.Equal((468 - 24) / 2.0, l.Pages[0].Lines[0].Offset, 3);
+        Formatting.SetJustification(d, 0, 0, Justification.Right);
+        Assert.Equal(468 - 24, l.Pages[0].Lines[0].Offset, 3);
+    }
+
+    [Fact]
+    public void Full_justification_fills_every_line_but_the_last()
+    {
+        var words = string.Join(' ', Enumerable.Repeat("abcdefgh", 20));
+        var (d, l) = Make(words);
+        Formatting.SetJustification(d, 0, 0, Justification.Full);
+        var lines = l.Pages[0].Lines;
+        var first = lines[0];
+        var visible = first.Atoms.Where(a => a.Kind != AtomKind.Space || a != first.Atoms[^1]).ToList();
+        var last = first.Atoms.Last(a => a.Kind != AtomKind.Space);
+        Assert.Equal(468, last.X + last.Width, 3);
+        var finalLine = lines[^1];
+        var tail = finalLine.Atoms.Last(a => a.Kind != AtomKind.Space);
+        Assert.True(tail.X + tail.Width < 468);
+        _ = visible;
+    }
+
+    [Fact]
+    public void Tabs_go_to_the_next_half_inch()
+    {
+        var (_, l) = Make("ab\tcd");
+        var line = l.Pages[0].Lines[0];
+        var cd = line.Atoms.Last();
+        Assert.Equal(36, cd.X, 3);
+    }
+
+    [Fact]
+    public void Lines_flow_onto_new_pages()
+    {
+        var text = string.Join('\n', Enumerable.Range(0, 120).Select(i => "line " + i));
+        var (_, l) = Make(text);
+        Assert.True(l.Pages.Count >= 2);
+        var perPage = l.Pages[0].Lines.Count;
+        Assert.InRange(perPage, 40, 60);
+        Assert.Equal(0, l.Pages[1].Lines[0].Top);
+        Assert.Equal(1, l.Pages[1].Lines[0].Page);
+    }
+
+    [Fact]
+    public void A_hard_page_forces_a_new_page()
+    {
+        var d = WpDocument.FromText("a");
+        d.Insert(1, Element.HPg);
+        d.InsertText(2, "b");
+        var l = new DocumentLayout(d, new FixedWidthMeasurer());
+        Assert.Equal(2, l.Pages.Count);
+        Assert.Equal("b", string.Concat(l.Pages[1].Lines[0].Atoms.Select(x => x.Text)));
+    }
+
+    [Fact]
+    public void Caret_positions_follow_characters_and_round_trip_through_hit_testing()
+    {
+        var (d, l) = Make("hello world\nsecond");
+        for (var i = 0; i <= d.Count; i++)
+        {
+            var c = l.Locate(i);
+            var back = l.HitTest(c.Page, c.X, c.Top + c.Height / 2);
+            Assert.Equal(i, back);
+        }
+
+        Assert.Equal(6 * 5, l.Locate(5).X, 3);
+        Assert.Equal(0, l.Locate(12).X, 3);   // start of the second paragraph
+    }
+
+    [Fact]
+    public void Bold_changes_split_atoms_but_not_words_for_wrapping()
+    {
+        var (d, l) = Make("abcdef");
+        Formatting.ToggleAttribute(d, 2, 4, Attr.Bold);
+        var atoms = l.Pages[0].Lines[0].Atoms;
+        Assert.Equal(["ab", "cd", "ef"], atoms.Select(a => a.Text));
+        Assert.True(atoms[1].Font.Bold);
+        Assert.False(atoms[0].Font.Bold);
+    }
+
+    [Fact]
+    public void Incremental_layout_equals_layout_from_scratch_after_random_edits()
+    {
+        var rnd = new Random(7);
+        var d = WpDocument.FromText(string.Join('\n', Enumerable.Range(0, 30).Select(i => string.Join(' ', Enumerable.Repeat("word" + i, 40)))));
+        var l = new DocumentLayout(d, new FixedWidthMeasurer());
+        for (var step = 0; step < 300; step++)
+        {
+            var at = rnd.Next(0, d.Count + 1);
+            switch (rnd.Next(5))
+            {
+                case 0: d.InsertText(at, "xyz abc "); break;
+                case 1: d.Insert(at, Element.HRt); break;
+                case 2 when d.Count > 4: d.Delete(Math.Min(at, d.Count - 3), 3); break;
+                case 3: Formatting.ToggleAttribute(d, at, Math.Min(d.Count, at + 20), Attr.Bold); break;
+                case 4 when d.CanUndo: d.Undo(); break;
+            }
+
+            if (step % 25 != 0) continue;
+            var fresh = new DocumentLayout(d, new FixedWidthMeasurer());
+            Assert.Equal(Lines(fresh), Lines(l));
+            Assert.Equal(fresh.Paragraphs.Count, l.Paragraphs.Count);
+            Assert.Equal(fresh.Pages.Count, l.Pages.Count);
+        }
+    }
+}

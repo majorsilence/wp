@@ -1,0 +1,25 @@
+Majorsilence.WP
+Copyright (C) Majorsilence
+
+This program is free software; you can redistribute it and/or modify it under the terms of the GNU Lesser
+General Public License as published by the Free Software Foundation; either version 2.1 of the License, or
+(at your option) any later version. See COPYING.LESSER.
+
+Third-party work this repository is derived from
+------------------------------------------------
+libwpd (https://libwpd.sourceforge.net)
+  Majorsilence.Wpd is a C# port of libwpd 0.10.x. libwpd is dual-licensed MPL 2.0 / LGPL 2.1+; this port is
+  used under the LGPL 2.1+ option, as the file headers of libwpd state ("Alternatively, the contents of this
+  file may be used under the terms of the GNU Lesser General Public License Version 2.1 or later").
+  Copyright (C) 2002-2006 William Lachance, Marc Maurer, Fridrich Strba and other contributors; see the
+  libwpd git history. Each ported file names the C++ file it came from and keeps its upstream copyright lines.
+  librevenge (the property-list, raw-text-generator and stream layer libwpd sits on) is ported the same way, under the
+  same dual licence; ported files say so in their headers.
+  The OLE2 compound-file reader (Streams/CompoundFile.cs) is original code, not a port of POLE (Ariya Hidayat, BSD-style,
+  which librevenge uses), so no POLE code is included.
+
+Majorsilence.Forms (https://github.com/majorsilence/Majorsilence.Forms), MIT, is used as a dependency and is
+not part of this repository.
+
+"WordPerfect" is a trademark of its owner. This project is not affiliated with or endorsed by Corel and uses
+none of its names, icons, artwork or templates as product branding.

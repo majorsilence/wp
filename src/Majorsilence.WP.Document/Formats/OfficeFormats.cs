@@ -1,0 +1,458 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace Majorsilence.WP.Document.Formats;
+
+/// <summary>Writes and reads Office Open XML (.docx) documents: paragraphs, runs with character formatting, tabs, page breaks and page setup.</summary>
+public static class DocxFormat
+{
+    private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+    /// <summary>Writes a document as .docx.</summary>
+    public static byte[] Write(WpDocument doc)
+    {
+        var body = new XElement(W + "body");
+        foreach (var p in ExportModel.Build(doc))
+        {
+            var pPr = new XElement(W + "pPr");
+            if (p.PageBreakBefore) pPr.Add(new XElement(W + "pageBreakBefore"));
+            if (Math.Abs(p.LineSpacing - 1) > 0.001)
+                pPr.Add(new XElement(W + "spacing", new XAttribute(W + "line", (int)Math.Round(p.LineSpacing * 240)), new XAttribute(W + "lineRule", "auto")));
+            var jc = p.Justification switch { Justification.Center => "center", Justification.Right => "right", Justification.Full or Justification.FullAllLines => "both", _ => null };
+            if (jc is not null) pPr.Add(new XElement(W + "jc", new XAttribute(W + "val", jc)));
+            var para = new XElement(W + "p");
+            if (pPr.HasElements) para.Add(pPr);
+            foreach (var run in p.Runs) AddRun(para, run);
+            body.Add(para);
+        }
+
+        var pg = doc.Page;
+        Func<double, int> tw = inches => (int)Math.Round(inches * 1440);
+        body.Add(new XElement(W + "sectPr",
+            new XElement(W + "pgSz", new XAttribute(W + "w", tw(pg.Width)), new XAttribute(W + "h", tw(pg.Height))),
+            new XElement(W + "pgMar", new XAttribute(W + "top", tw(pg.Top)), new XAttribute(W + "right", tw(pg.Right)), new XAttribute(W + "bottom", tw(pg.Bottom)),
+                new XAttribute(W + "left", tw(pg.Left)), new XAttribute(W + "header", 720), new XAttribute(W + "footer", 720), new XAttribute(W + "gutter", 0))));
+
+        var document = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), new XElement(W + "document", new XAttribute(XNamespace.Xmlns + "w", W), body));
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
+        {
+            Add(zip, "[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>");
+            Add(zip, "_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>");
+            Add(zip, "word/document.xml", document.Declaration + Environment.NewLine + document.Root);
+        }
+
+        return ms.ToArray();
+    }
+
+    private static void AddRun(XElement para, ExportRun run)
+    {
+        var s = run.State;
+        var rPr = new XElement(W + "rPr");
+        if (s.FontName != TextState.DefaultFont) rPr.Add(new XElement(W + "rFonts", new XAttribute(W + "ascii", s.FontName), new XAttribute(W + "hAnsi", s.FontName)));
+        if (s.Has(Attr.Bold)) rPr.Add(new XElement(W + "b"));
+        if (s.Has(Attr.Italic)) rPr.Add(new XElement(W + "i"));
+        if (s.Has(Attr.Strikeout)) rPr.Add(new XElement(W + "strike"));
+        if (s.Has(Attr.SmallCaps)) rPr.Add(new XElement(W + "smallCaps"));
+        if (s.Color != 0) rPr.Add(new XElement(W + "color", new XAttribute(W + "val", (s.Color & 0xFFFFFF).ToString("X6", CultureInfo.InvariantCulture))));
+        rPr.Add(new XElement(W + "sz", new XAttribute(W + "val", (int)Math.Round(s.EffectiveSize * 2))));
+        if (s.Has(Attr.Underline) || s.Has(Attr.DoubleUnderline))
+            rPr.Add(new XElement(W + "u", new XAttribute(W + "val", s.Has(Attr.DoubleUnderline) ? "double" : "single")));
+        if (s.Has(Attr.Superscript)) rPr.Add(new XElement(W + "vertAlign", new XAttribute(W + "val", "superscript")));
+        else if (s.Has(Attr.Subscript)) rPr.Add(new XElement(W + "vertAlign", new XAttribute(W + "val", "subscript")));
+
+        var r = new XElement(W + "r", rPr);
+        var sb = new StringBuilder();
+        void FlushText()
+        {
+            if (sb.Length == 0) return;
+            r.Add(new XElement(W + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), Clean(sb.ToString())));
+            sb.Clear();
+        }
+
+        foreach (var c in run.Text)
+        {
+            if (c == '\t') { FlushText(); r.Add(new XElement(W + "tab")); }
+            else sb.Append(c);
+        }
+
+        FlushText();
+        para.Add(r);
+    }
+
+    // XML 1.0 cannot hold most control characters.
+    internal static string Clean(string s) => new(s.Where(c => c >= ' ' || c is '\t' or '\n' or '\r').ToArray());
+
+    private static void Add(ZipArchive zip, string name, string content)
+    {
+        var entry = zip.CreateEntry(name, CompressionLevel.Optimal);
+        using var s = entry.Open();
+        s.Write(new UTF8Encoding(false).GetBytes(content));
+    }
+
+    /// <summary>Reads a .docx. Text, character formatting, tabs, justification, page breaks and page setup are kept; everything else (tables, pictures, styles) is not.</summary>
+    public static WpDocument Read(byte[] data)
+    {
+        using var zip = new ZipArchive(new MemoryStream(data), ZipArchiveMode.Read);
+        var entry = zip.GetEntry("word/document.xml") ?? throw new InvalidDataException("Not a Word document: word/document.xml is missing.");
+        XDocument xml;
+        using (var s = entry.Open())
+            xml = XDocument.Load(s);
+        var body = xml.Root?.Element(W + "body") ?? throw new InvalidDataException("The document has no body.");
+
+        var doc = new WpDocument();
+        var items = new List<Element>();
+        var state = new TextState();
+        var first = true;
+        foreach (var p in body.Elements(W + "p"))
+        {
+            if (!first) items.Add(Element.HRt);
+            first = false;
+            var pPr = p.Element(W + "pPr");
+            if (pPr?.Element(W + "pageBreakBefore") is not null && items.Count > 0) { items.RemoveAt(items.Count - 1); items.Add(Element.HPg); }
+            var jc = pPr?.Element(W + "jc")?.Attribute(W + "val")?.Value;
+            var just = jc switch { "center" => Justification.Center, "right" => Justification.Right, "both" => Justification.Full, _ => Justification.Left };
+            if (just != state.Justification)
+            {
+                items.Add(new Element(CodeKind.Justification, (int)just));
+                state.Justification = just;
+            }
+
+            var line = pPr?.Element(W + "spacing")?.Attribute(W + "line")?.Value;
+            if (line is not null && int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out var l240) && l240 > 0)
+            {
+                var spacing = Math.Round(l240 / 240.0 * 100);
+                if (Math.Abs(spacing - state.LineSpacing * 100) > 0.5)
+                {
+                    items.Add(new Element(CodeKind.LineSpacing, (int)spacing));
+                    state.LineSpacing = spacing / 100;
+                }
+            }
+
+            foreach (var r in p.Descendants(W + "r"))
+            {
+                var rPr = r.Element(W + "rPr");
+                var wanted = Attributes(rPr);
+                SwitchAttributes(items, state, wanted);
+                var size = rPr?.Element(W + "sz")?.Attribute(W + "val")?.Value;
+                if (size is not null && double.TryParse(size, NumberStyles.Float, CultureInfo.InvariantCulture, out var half) && half > 0 && Math.Abs(half / 2 - state.FontSize) > 0.01)
+                {
+                    items.Add(new Element(CodeKind.FontSize, (int)Math.Round(half * 50)));
+                    state.FontSize = half / 2;
+                }
+
+                var font = rPr?.Element(W + "rFonts")?.Attribute(W + "ascii")?.Value;
+                if (font is not null && font != state.FontName)
+                {
+                    items.Add(new Element(CodeKind.Font, 0, font));
+                    state.FontName = font;
+                }
+
+                foreach (var part in r.Elements())
+                {
+                    if (part.Name == W + "t") items.AddRange(WpDocument.ToElements(part.Value.Replace("\n", " ", StringComparison.Ordinal)));
+                    else if (part.Name == W + "tab") items.Add(Element.Tab);
+                    else if (part.Name == W + "br" && part.Attribute(W + "type")?.Value == "page") items.Add(Element.HPg);
+                }
+            }
+        }
+
+        SwitchAttributes(items, state, 0);
+        if (body.Element(W + "sectPr") is { } sect)
+        {
+            double Inches(XElement? e, string a, double dflt) => e?.Attribute(W + a)?.Value is { } v && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t / 1440 : dflt;
+            var sz = sect.Element(W + "pgSz");
+            var mar = sect.Element(W + "pgMar");
+            doc.Page.Width = Inches(sz, "w", 8.5);
+            doc.Page.Height = Inches(sz, "h", 11);
+            doc.Page.Left = Inches(mar, "left", 1);
+            doc.Page.Right = Inches(mar, "right", 1);
+            doc.Page.Top = Inches(mar, "top", 1);
+            doc.Page.Bottom = Inches(mar, "bottom", 1);
+        }
+
+        doc.Load(items);
+        return doc;
+    }
+
+    private static uint Attributes(XElement? rPr)
+    {
+        uint a = 0;
+        if (rPr is null) return a;
+        bool On(string n) => rPr.Element(W + n) is { } e && e.Attribute(W + "val")?.Value is not ("0" or "false");
+        if (On("b")) a |= 1u << Attr.Bold;
+        if (On("i")) a |= 1u << Attr.Italic;
+        if (On("strike")) a |= 1u << Attr.Strikeout;
+        if (On("smallCaps")) a |= 1u << Attr.SmallCaps;
+        var u = rPr.Element(W + "u")?.Attribute(W + "val")?.Value;
+        if (u is not null and not "none") a |= u == "double" ? 1u << Attr.DoubleUnderline : 1u << Attr.Underline;
+        var va = rPr.Element(W + "vertAlign")?.Attribute(W + "val")?.Value;
+        if (va == "superscript") a |= 1u << Attr.Superscript;
+        else if (va == "subscript") a |= 1u << Attr.Subscript;
+        return a;
+    }
+
+    internal static void SwitchAttributes(List<Element> items, TextState state, uint wanted)
+    {
+        for (var attr = 0; attr < Attr.Count; attr++)
+        {
+            var has = state.Has(attr);
+            var want = (wanted & (1u << attr)) != 0;
+            if (has == want) continue;
+            items.Add(want ? Element.On(attr) : Element.Off(attr));
+            state.Apply(items[^1]);
+        }
+    }
+}
+
+/// <summary>Writes and reads OpenDocument text (.odt) documents with the same coverage as <see cref="DocxFormat"/>.</summary>
+public static class OdtFormat
+{
+    private const string Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+    private const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+    private const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+    private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+    private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+
+    /// <summary>Writes a document as .odt.</summary>
+    public static byte[] Write(WpDocument doc)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        var styles = new List<string>();
+        var runStyles = new Dictionary<string, string>();
+        var body = new StringBuilder();
+
+        string RunStyle(TextState s)
+        {
+            var props = new StringBuilder();
+            props.Append(CultureInfo.InvariantCulture, $" style:font-name=\"{Esc(s.FontName)}\" fo:font-size=\"{s.EffectiveSize.ToString("0.##", inv)}pt\"");
+            if (s.Has(Attr.Bold)) props.Append(" fo:font-weight=\"bold\"");
+            if (s.Has(Attr.Italic)) props.Append(" fo:font-style=\"italic\"");
+            if (s.Has(Attr.Underline)) props.Append(" style:text-underline-style=\"solid\" style:text-underline-type=\"single\"");
+            if (s.Has(Attr.DoubleUnderline)) props.Append(" style:text-underline-style=\"solid\" style:text-underline-type=\"double\"");
+            if (s.Has(Attr.Strikeout)) props.Append(" style:text-line-through-style=\"solid\"");
+            if (s.Has(Attr.SmallCaps)) props.Append(" fo:font-variant=\"small-caps\"");
+            if (s.Has(Attr.Superscript)) props.Append(" style:text-position=\"super 58%\"");
+            else if (s.Has(Attr.Subscript)) props.Append(" style:text-position=\"sub 58%\"");
+            if (s.Color != 0) props.Append(CultureInfo.InvariantCulture, $" fo:color=\"#{s.Color & 0xFFFFFF:X6}\"");
+            var key = props.ToString();
+            if (!runStyles.TryGetValue(key, out var name))
+            {
+                name = "T" + (runStyles.Count + 1);
+                runStyles[key] = name;
+                styles.Add($"<style:style style:name=\"{name}\" style:family=\"text\"><style:text-properties{key}/></style:style>");
+            }
+
+            return name;
+        }
+
+        var paraStyles = new Dictionary<string, string>();
+        string ParaStyle(ExportParagraph p)
+        {
+            var align = p.Justification switch { Justification.Center => "center", Justification.Right => "end", Justification.Full or Justification.FullAllLines => "justify", _ => "start" };
+            var attrs = $" fo:text-align=\"{align}\" fo:line-height=\"{(p.LineSpacing * 100).ToString("0.##", inv)}%\"" + (p.PageBreakBefore ? " fo:break-before=\"page\"" : "");
+            if (!paraStyles.TryGetValue(attrs, out var name))
+            {
+                name = "P" + (paraStyles.Count + 1);
+                paraStyles[attrs] = name;
+                styles.Add($"<style:style style:name=\"{name}\" style:family=\"paragraph\"><style:paragraph-properties{attrs}/></style:style>");
+            }
+
+            return name;
+        }
+
+        foreach (var p in ExportModel.Build(doc))
+        {
+            body.Append(CultureInfo.InvariantCulture, $"<text:p text:style-name=\"{ParaStyle(p)}\">");
+            foreach (var run in p.Runs)
+            {
+                body.Append(CultureInfo.InvariantCulture, $"<text:span text:style-name=\"{RunStyle(run.State)}\">");
+                var sb = new StringBuilder();
+                foreach (var c in DocxFormat.Clean(run.Text))
+                {
+                    if (c == '\t') { body.Append(Esc(sb.ToString())); sb.Clear(); body.Append("<text:tab/>"); }
+                    else if (c == ' ') { sb.Append(' '); }
+                    else sb.Append(c);
+                }
+
+                body.Append(SpaceEscape(Esc(sb.ToString())));
+                body.Append("</text:span>");
+            }
+
+            body.Append("</text:p>");
+        }
+
+        var pg = doc.Page;
+        string In(double v) => v.ToString("0.####", inv) + "in";
+        var content = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"{Office}\" xmlns:text=\"{Text}\" xmlns:style=\"{Style}\" xmlns:fo=\"{Fo}\" xmlns:svg=\"{Svg}\" office:version=\"1.2\"><office:automatic-styles>{string.Concat(styles)}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>";
+        var stylesXml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"{Office}\" xmlns:style=\"{Style}\" xmlns:fo=\"{Fo}\" office:version=\"1.2\"><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{In(pg.Width)}\" fo:page-height=\"{In(pg.Height)}\" fo:margin-top=\"{In(pg.Top)}\" fo:margin-bottom=\"{In(pg.Bottom)}\" fo:margin-left=\"{In(pg.Left)}\" fo:margin-right=\"{In(pg.Right)}\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\"/></office:master-styles></office:document-styles>";
+
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
+        {
+            // The mimetype entry comes first and is stored, as the format requires.
+            var mime = zip.CreateEntry("mimetype", CompressionLevel.NoCompression);
+            using (var s = mime.Open()) s.Write(Encoding.ASCII.GetBytes("application/vnd.oasis.opendocument.text"));
+            Add(zip, "content.xml", content);
+            Add(zip, "styles.xml", stylesXml);
+            Add(zip, "META-INF/manifest.xml", $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.2\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>");
+        }
+
+        return ms.ToArray();
+    }
+
+    private static string Esc(string s) => System.Security.SecurityElement.Escape(s) ?? "";
+
+    // Runs of spaces must be written as text:s, or ODF collapses them.
+    private static string SpaceEscape(string s)
+    {
+        var sb = new StringBuilder();
+        for (var i = 0; i < s.Length; i++)
+        {
+            if (s[i] == ' ' && (i == 0 || s[i - 1] == ' ' || i == s.Length - 1))
+            {
+                var j = i;
+                while (j < s.Length && s[j] == ' ') j++;
+                sb.Append(CultureInfo.InvariantCulture, $"<text:s text:c=\"{j - i}\"/>");
+                i = j - 1;
+            }
+            else sb.Append(s[i]);
+        }
+
+        return sb.ToString();
+    }
+
+    private static void Add(ZipArchive zip, string name, string content)
+    {
+        var entry = zip.CreateEntry(name, CompressionLevel.Optimal);
+        using var s = entry.Open();
+        s.Write(new UTF8Encoding(false).GetBytes(content));
+    }
+
+    /// <summary>Reads an .odt: paragraphs, spans with character formatting, tabs, justification and page setup.</summary>
+    public static WpDocument Read(byte[] data)
+    {
+        using var zip = new ZipArchive(new MemoryStream(data), ZipArchiveMode.Read);
+        var contentEntry = zip.GetEntry("content.xml") ?? throw new InvalidDataException("Not an OpenDocument file: content.xml is missing.");
+        XDocument content;
+        using (var s = contentEntry.Open()) content = XDocument.Load(s);
+        XDocument? stylesDoc = null;
+        if (zip.GetEntry("styles.xml") is { } se)
+            using (var s = se.Open()) stylesDoc = XDocument.Load(s);
+
+        XNamespace officeNs = Office, textNs = Text, styleNs = Style, foNs = Fo;
+        var textStyles = new Dictionary<string, (uint Attrs, double Size, string? Font, int Color)>();
+        var paraStyles = new Dictionary<string, (Justification J, double Spacing, bool Break)>();
+        foreach (var st in content.Descendants(styleNs + "style"))
+        {
+            var name = st.Attribute(styleNs + "name")?.Value;
+            if (name is null) continue;
+            if (st.Element(styleNs + "text-properties") is { } tp)
+            {
+                uint a = 0;
+                if (tp.Attribute(foNs + "font-weight")?.Value == "bold") a |= 1u << Attr.Bold;
+                if (tp.Attribute(foNs + "font-style")?.Value == "italic") a |= 1u << Attr.Italic;
+                var ut = tp.Attribute(styleNs + "text-underline-style")?.Value;
+                if (ut is not null and not "none") a |= tp.Attribute(styleNs + "text-underline-type")?.Value == "double" ? 1u << Attr.DoubleUnderline : 1u << Attr.Underline;
+                if (tp.Attribute(styleNs + "text-line-through-style")?.Value is not null and not "none") a |= 1u << Attr.Strikeout;
+                if (tp.Attribute(foNs + "font-variant")?.Value == "small-caps") a |= 1u << Attr.SmallCaps;
+                var pos = tp.Attribute(styleNs + "text-position")?.Value;
+                if (pos is not null && pos.StartsWith("super", StringComparison.Ordinal)) a |= 1u << Attr.Superscript;
+                else if (pos is not null && pos.StartsWith("sub", StringComparison.Ordinal)) a |= 1u << Attr.Subscript;
+                var size = 0.0;
+                var fs = tp.Attribute(foNs + "font-size")?.Value;
+                if (fs is not null && fs.EndsWith("pt", StringComparison.Ordinal)) double.TryParse(fs[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out size);
+                var color = 0;
+                var col = tp.Attribute(foNs + "color")?.Value;
+                if (col is { Length: 7 } && col[0] == '#') int.TryParse(col.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out color);
+                textStyles[name] = (a, size, tp.Attribute(styleNs + "font-name")?.Value, color);
+            }
+
+            if (st.Element(styleNs + "paragraph-properties") is { } pp)
+            {
+                var j = pp.Attribute(foNs + "text-align")?.Value switch { "center" => Justification.Center, "end" or "right" => Justification.Right, "justify" => Justification.Full, _ => Justification.Left };
+                var sp = 1.0;
+                var lh = pp.Attribute(foNs + "line-height")?.Value;
+                if (lh is not null && lh.EndsWith('%')) double.TryParse(lh[..^1], NumberStyles.Float, CultureInfo.InvariantCulture, out sp);
+                paraStyles[name] = (j, sp is > 0 ? sp / 100 : 1, pp.Attribute(foNs + "break-before")?.Value == "page");
+            }
+        }
+
+        var doc = new WpDocument();
+        var items = new List<Element>();
+        var state = new TextState();
+        var textEl = content.Descendants(officeNs + "text").FirstOrDefault() ?? throw new InvalidDataException("The document has no text.");
+        var first = true;
+        foreach (var p in textEl.Elements(textNs + "p"))
+        {
+            if (!first) items.Add(Element.HRt);
+            first = false;
+            if (p.Attribute(textNs + "style-name")?.Value is { } pn && paraStyles.TryGetValue(pn, out var ps))
+            {
+                if (ps.Break && items.Count > 0) { items.RemoveAt(items.Count - 1); items.Add(Element.HPg); }
+                if (ps.J != state.Justification) { items.Add(new Element(CodeKind.Justification, (int)ps.J)); state.Justification = ps.J; }
+                if (Math.Abs(ps.Spacing - state.LineSpacing) > 0.001) { items.Add(new Element(CodeKind.LineSpacing, (int)Math.Round(ps.Spacing * 100))); state.LineSpacing = ps.Spacing; }
+            }
+
+            void Walk(XNode node)
+            {
+                switch (node)
+                {
+                    case XText t:
+                        items.AddRange(WpDocument.ToElements(t.Value.Replace("\n", " ", StringComparison.Ordinal)));
+                        break;
+                    case XElement e when e.Name == textNs + "tab":
+                        items.Add(Element.Tab);
+                        break;
+                    case XElement e when e.Name == textNs + "s":
+                        var c = int.TryParse(e.Attribute(textNs + "c")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 1;
+                        for (var i = 0; i < c; i++) items.Add(Element.Char(' '));
+                        break;
+                    case XElement e when e.Name == textNs + "span":
+                        var style = e.Attribute(textNs + "style-name")?.Value;
+                        if (style is not null && textStyles.TryGetValue(style, out var ts))
+                        {
+                            DocxFormat.SwitchAttributes(items, state, ts.Attrs);
+                            if (ts.Size > 0 && Math.Abs(ts.Size - state.FontSize) > 0.01) { items.Add(new Element(CodeKind.FontSize, (int)Math.Round(ts.Size * 100))); state.FontSize = ts.Size; }
+                            if (ts.Font is not null && ts.Font != state.FontName) { items.Add(new Element(CodeKind.Font, 0, ts.Font)); state.FontName = ts.Font; }
+                            if (ts.Color != state.Color) { items.Add(new Element(CodeKind.Color, ts.Color)); state.Color = ts.Color; }
+                        }
+
+                        foreach (var child in e.Nodes()) Walk(child);
+                        break;
+                    case XElement e:
+                        foreach (var child in e.Nodes()) Walk(child);
+                        break;
+                }
+            }
+
+            foreach (var n in p.Nodes()) Walk(n);
+        }
+
+        DocxFormat.SwitchAttributes(items, state, 0);
+        var layout = stylesDoc?.Descendants(styleNs + "page-layout-properties").FirstOrDefault();
+        if (layout is not null)
+        {
+            double Inches(string a, double dflt)
+            {
+                var v = layout.Attribute(foNs + a)?.Value;
+                if (v is null) return dflt;
+                var unit = v.EndsWith("in", StringComparison.Ordinal) ? 1.0 : v.EndsWith("cm", StringComparison.Ordinal) ? 1 / 2.54 : v.EndsWith("mm", StringComparison.Ordinal) ? 1 / 25.4 : 0;
+                return unit > 0 && double.TryParse(v[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d * unit : dflt;
+            }
+
+            doc.Page.Width = Inches("page-width", 8.5);
+            doc.Page.Height = Inches("page-height", 11);
+            doc.Page.Left = Inches("margin-left", 1);
+            doc.Page.Right = Inches("margin-right", 1);
+            doc.Page.Top = Inches("margin-top", 1);
+            doc.Page.Bottom = Inches("margin-bottom", 1);
+        }
+
+        doc.Load(items);
+        return doc;
+    }
+}

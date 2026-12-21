@@ -1,0 +1,176 @@
+using Majorsilence.Forms;
+using Majorsilence.Forms.Drawing;
+using Majorsilence.Forms.Headless;
+using Majorsilence.WP.Controls;
+using Majorsilence.WP.Document;
+using Xunit;
+
+namespace Majorsilence.WP.Controls.Tests;
+
+[Collection("process-wide UI state")]
+public class DocumentViewTests
+{
+    private static (Form, DocumentView) Open(string text = "")
+    {
+        HeadlessRenderer.Use();
+        var form = new Form { Width = 900, Height = 700, Text = "test" };
+        var view = new DocumentView(WpDocument.FromText(text)) { Dock = DockStyle.Fill };
+        form.Controls.Add(view);
+        form.Show();
+        view.Focus();
+        return (form, view);
+    }
+
+    [Fact]
+    public void Typing_inserts_text_and_moves_the_caret()
+    {
+        var (form, view) = Open();
+        HeadlessRenderer.TextInput(form, "Hello");
+        HeadlessRenderer.KeyDown(form, Keys.Enter);
+        HeadlessRenderer.TextInput(form, "World");
+        Assert.Equal("Hello\nWorld", view.Document.GetText());
+        Assert.Equal(11, view.CaretIndex);
+    }
+
+    [Fact]
+    public void Arrows_home_end_and_backspace_edit()
+    {
+        var (form, view) = Open("abc def");
+        view.CaretIndex = 7;
+        HeadlessRenderer.KeyDown(form, Keys.Left);
+        HeadlessRenderer.KeyDown(form, Keys.Back);
+        Assert.Equal("abc df", view.Document.GetText());
+        HeadlessRenderer.KeyDown(form, Keys.Home);
+        Assert.Equal(0, view.CaretIndex);
+        HeadlessRenderer.KeyDown(form, Keys.End);
+        Assert.Equal(6, view.CaretIndex);
+        HeadlessRenderer.KeyDown(form, Keys.Delete);   // nothing after the caret
+        Assert.Equal("abc df", view.Document.GetText());
+    }
+
+    [Fact]
+    public void Shift_arrow_selects_and_typing_replaces_the_selection()
+    {
+        var (form, view) = Open("hello world");
+        view.CaretIndex = 0;
+        for (var i = 0; i < 5; i++) Assert.True(view.HandleKey(Keys.Right, false, true, false));
+        Assert.Equal((0, 5), view.Selection);
+        Assert.Equal("hello", view.SelectedText);
+        HeadlessRenderer.TextInput(form, "Howdy");
+        Assert.Equal("Howdy world", view.Document.GetText());
+        Assert.False(view.HasSelection);
+    }
+
+    [Fact]
+    public void Ctrl_B_wraps_the_selection_in_bold_codes_and_undo_removes_them()
+    {
+        var (_, view) = Open("make bold");
+        view.Select(5, 9);
+        Assert.True(view.HandleKey(Keys.B, true, false, false));
+        Assert.True(view.Document.StateAt(6).Has(Attr.Bold));
+        Assert.False(view.Document.StateAt(0).Has(Attr.Bold));
+        Assert.Equal("make bold", view.Document.GetText());
+        view.Undo();
+        Assert.Equal(9, view.Document.Count);
+        Assert.False(view.Document.StateAt(6).Has(Attr.Bold));
+    }
+
+    [Fact]
+    public void Up_and_down_keep_the_column_across_short_lines()
+    {
+        var (_, view) = Open("a long first line\nxy\nanother long line");
+        view.CaretIndex = 12;   // inside the first line
+        view.HandleKey(Keys.Down, false, false, false);
+        Assert.Equal(20, view.CaretIndex);   // end of "xy"
+        view.HandleKey(Keys.Down, false, false, false);
+        Assert.InRange(view.CaretIndex, 29, 36);   // back near the original column
+    }
+
+    [Fact]
+    public void Clicking_places_the_caret_where_the_text_is_drawn()
+    {
+        var (form, view) = Open("The quick brown fox");
+        var c = view.TextLayout.Locate(10);
+        var (cx, cy, ch) = view.CaretPoint();
+        _ = (cx, cy, ch);
+        view.CaretIndex = 10;
+        var (x, y, h) = view.CaretPoint();
+        view.CaretIndex = 0;
+        HeadlessRenderer.Click(form, (int)x + HeadlessRenderer.ChromeOffset.Width, (int)(y + h / 2) + HeadlessRenderer.ChromeOffset.Height);
+        Assert.Equal(10, view.CaretIndex);
+        _ = c;
+    }
+
+    [Fact]
+    public void The_page_renders_text_and_the_caret_lands_on_glyph_edges()
+    {
+        var (form, view) = Open("Hello world");
+        view.CaretIndex = 11;
+        var png = HeadlessRenderer.CapturePng(form, 900, 700);
+        Assert.True(png.Length > 500);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png[..4]);
+        // Ink checks need pixels; decode with Forms' own bitmap.
+        var (x, y, h) = view.CaretPoint();
+        view.CaretIndex = 0;
+        var (x0, _, _) = view.CaretPoint();
+        png = HeadlessRenderer.CapturePng(form, 900, 700);
+        using var bmp0 = new Bitmap(new MemoryStream(png));
+        // The capture includes the window's title bar and border: find where the control's grey background begins.
+        var dy = 0;
+        while (dy < 100 && !IsBackground(bmp0.GetPixel(10, dy))) dy++;
+        var dx = 0;
+        while (dx < 100 && !IsBackground(bmp0.GetPixel(dx, dy + 5))) dx++;
+        int inkLeft = int.MaxValue, inkRight = -1;
+        for (var py = (int)y + dy; py < (int)(y + h) + dy; py++)
+            for (var px = 0; px < bmp0.Width - 20; px++)
+            {
+                var c = bmp0.GetPixel(px, py);
+                if (px > x0 + dx - 6 && px < x0 + dx + 300 && c.R < 140 && c.G < 140 && c.B < 140) { inkLeft = Math.Min(inkLeft, px); inkRight = Math.Max(inkRight, px); }
+            }
+
+        Assert.True(inkRight > inkLeft, $"no text ink found: y={y} h={h} dx={dx} dy={dy} x0={x0}");
+        // The ink starts at the caret for index 0, and the caret after the last character is just past the ink's right edge.
+        Assert.True(Math.Abs(inkLeft - (x0 + dx)) <= 3, $"ink starts at {inkLeft}, caret 0 at {x0 + dx}");
+        Assert.True(x + dx - inkRight is >= -2 and <= 6, $"ink ends at {inkRight}, caret at {x + dx}");
+    }
+
+    private static bool IsBackground(System.Drawing.Color c) => c.R == 0x8A && c.G == 0x8F && c.B == 0x99;
+
+    [Fact]
+    public void Long_documents_scroll_and_zoom_changes_the_page_size()
+    {
+        var (_, view) = Open(string.Join('\n', Enumerable.Range(0, 300).Select(i => "Line " + i)));
+        Assert.True(view.TextLayout.Pages.Count > 3);
+        view.CaretIndex = view.Document.Count;
+        var (_, y, _) = view.CaretPoint();
+        Assert.InRange(y, 0, 700);   // scrolled so the caret is visible
+        var before = view.CaretPoint().Height;
+        view.Zoom = 2;
+        Assert.True(view.CaretPoint().Height > before * 1.5);
+    }
+
+    [Fact]
+    public void Find_selects_matches_and_replace_all_counts_them()
+    {
+        var (_, view) = Open("one two one three one");
+        Assert.True(view.Find("one"));
+        Assert.Equal((0, 3), view.Selection);
+        Assert.True(view.FindNext());
+        Assert.Equal((8, 11), view.Selection);
+        Assert.Equal(3, view.ReplaceAll("one", "1"));
+        Assert.Equal("1 two 1 three 1", view.Document.GetText());
+        view.Undo();
+        Assert.Equal("one two one three one", view.Document.GetText());
+    }
+
+    [Fact]
+    public void Typeover_replaces_characters()
+    {
+        var (form, view) = Open("abcd");
+        view.CaretIndex = 1;
+        HeadlessRenderer.KeyDown(form, Keys.Insert);
+        Assert.True(view.Typeover);
+        HeadlessRenderer.TextInput(form, "XY");
+        Assert.Equal("aXYd", view.Document.GetText());
+    }
+}

@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+*.user
+nupkg/
+# Regression documents are downloaded by tools/fetch-testset, never committed (licence unconfirmed).
+testset/
+TestResults/

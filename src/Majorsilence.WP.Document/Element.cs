@@ -1,0 +1,174 @@
+namespace Majorsilence.WP.Document;
+
+/// <summary>What an <see cref="Element"/> is. Everything except <see cref="Char"/> is a WordPerfect "code".</summary>
+public enum CodeKind : byte
+{
+    /// <summary>A character; <see cref="Element.Value"/> is the Unicode code point.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Reads best as CodeKind.Char")]
+    Char,
+    /// <summary>Turns a character attribute on; Value is an <see cref="Attr"/> number.</summary>
+    AttrOn,
+    /// <summary>Turns a character attribute off; Value is an <see cref="Attr"/> number.</summary>
+    AttrOff,
+    /// <summary>[HRt] ends a paragraph.</summary>
+    HardReturn,
+    /// <summary>[SRt] a line break the formatter inserted (kept when read from a file).</summary>
+    SoftReturn,
+    /// <summary>[HPg] a page break.</summary>
+    HardPage,
+    /// <summary>[Tab] moves to the next tab stop.</summary>
+    Tab,
+    /// <summary>[-&gt;Indent] indents the paragraph to the next tab stop.</summary>
+    Indent,
+    /// <summary>[-&gt;Indent&lt;-] indents both margins.</summary>
+    IndentBoth,
+    /// <summary>[Just] paragraph justification; Value is a <see cref="Justification"/>.</summary>
+    Justification,
+    /// <summary>[Ln Spacing] line spacing; Value is the spacing times 100 (150 = one and a half lines).</summary>
+    LineSpacing,
+    /// <summary>[Font] a typeface; Data is the name (a string, or a <see cref="RawCode"/> whose label is the name). A non-zero Value also sets the size, in points times 100.</summary>
+    Font,
+    /// <summary>[Font Size] a size; Value is the size in points times 100.</summary>
+    FontSize,
+    /// <summary>[Color] text colour; Value is 0xRRGGBB.</summary>
+    Color,
+    /// <summary>A code this program does not interpret. It is kept, shown in Reveal Codes and written back unchanged.</summary>
+    Unknown,
+}
+
+/// <summary>Paragraph justification, numbered as WordPerfect numbers it.</summary>
+public enum Justification
+{
+    /// <summary>Flush left.</summary>
+    Left = 0,
+    /// <summary>Justified, except the last line.</summary>
+    Full = 1,
+    /// <summary>Centred.</summary>
+    Center = 2,
+    /// <summary>Flush right.</summary>
+    Right = 3,
+    /// <summary>Justified, including the last line.</summary>
+    FullAllLines = 4,
+}
+
+/// <summary>Character attribute numbers, as WordPerfect 6 numbers them.</summary>
+public static class Attr
+{
+    /// <summary>Extra large.</summary>
+    public const int ExtraLarge = 0;
+    /// <summary>Very large.</summary>
+    public const int VeryLarge = 1;
+    /// <summary>Large.</summary>
+    public const int Large = 2;
+    /// <summary>Small print.</summary>
+    public const int Small = 3;
+    /// <summary>Fine print.</summary>
+    public const int Fine = 4;
+    /// <summary>Superscript.</summary>
+    public const int Superscript = 5;
+    /// <summary>Subscript.</summary>
+    public const int Subscript = 6;
+    /// <summary>Outline.</summary>
+    public const int Outline = 7;
+    /// <summary>Italics.</summary>
+    public const int Italic = 8;
+    /// <summary>Shadow.</summary>
+    public const int Shadow = 9;
+    /// <summary>Redline.</summary>
+    public const int Redline = 10;
+    /// <summary>Double underline.</summary>
+    public const int DoubleUnderline = 11;
+    /// <summary>Bold.</summary>
+    public const int Bold = 12;
+    /// <summary>Strikeout.</summary>
+    public const int Strikeout = 13;
+    /// <summary>Underline.</summary>
+    public const int Underline = 14;
+    /// <summary>Small caps.</summary>
+    public const int SmallCaps = 15;
+    /// <summary>Blink.</summary>
+    public const int Blink = 16;
+
+    /// <summary>The number of attributes.</summary>
+    public const int Count = 17;
+
+    private static readonly string[] Names =
+    [
+        "Ext Large", "Very Large", "Large", "Small", "Fine", "Suprscpt", "Subscpt", "Outln", "Italc", "Shadw", "Redln",
+        "Dbl Und", "Bold", "StkOut", "Und", "Sm Cap", "Blink",
+    ];
+
+    /// <summary>Gets the name Reveal Codes shows for an attribute, e.g. <c>Bold</c>, <c>Und</c>.</summary>
+    public static string Name(int attribute) => (uint)attribute < Names.Length ? Names[attribute] : "Attr" + attribute;
+}
+
+/// <summary>
+/// The original bytes of a code read from a file, plus the name Reveal Codes shows for codes this program does not
+/// interpret. The file writer puts <paramref name="Bytes"/> back unchanged.
+/// </summary>
+/// <param name="Label">The Reveal Codes name, or null to use the element's own.</param>
+/// <param name="Bytes">The bytes as they were in the file.</param>
+public sealed record RawCode(string? Label, byte[] Bytes);
+
+/// <summary>
+/// One item of the document: a character or a code. The document is a flat list of these, as in WordPerfect, so Reveal
+/// Codes is just another way of looking at it.
+/// </summary>
+/// <param name="Kind">What it is.</param>
+/// <param name="Value">The number for the kind (code point, attribute, justification...).</param>
+/// <param name="Data">Extra payload: a font name, or for <see cref="CodeKind.Unknown"/> the raw bytes. For a code read from a
+/// file it may also be the original bytes (<c>byte[]</c>), which the file writer reuses so nothing is lost.</param>
+public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data = null)
+{
+    /// <summary>Gets whether this is a character.</summary>
+    public bool IsChar => Kind == CodeKind.Char;
+
+    /// <summary>Makes a character element.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Mirrors CodeKind.Char")]
+    public static Element Char(int codePoint) => new(CodeKind.Char, codePoint);
+
+    /// <summary>Makes an attribute-on code.</summary>
+    public static Element On(int attribute) => new(CodeKind.AttrOn, attribute);
+
+    /// <summary>Makes an attribute-off code.</summary>
+    public static Element Off(int attribute) => new(CodeKind.AttrOff, attribute);
+
+    /// <summary>The paragraph-ending [HRt].</summary>
+    public static Element HRt => new(CodeKind.HardReturn);
+
+    /// <summary>The page-ending [HPg].</summary>
+    public static Element HPg => new(CodeKind.HardPage);
+
+    /// <summary>A [Tab].</summary>
+    public static Element Tab => new(CodeKind.Tab);
+
+    /// <summary>Gets the original file bytes of this code if it was read from a file and not changed.</summary>
+    public byte[]? Original => (Data as RawCode)?.Bytes ?? Data as byte[];
+
+    /// <summary>Gets the text Reveal Codes shows for a code, e.g. <c>Bold</c>, <c>HRt</c>, <c>Just:Center</c>.</summary>
+    public string RevealName => Kind switch
+    {
+        CodeKind.Char => char.ConvertFromUtf32(Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) ? Value : 0xFFFD),
+        CodeKind.AttrOn => Attr.Name(Value),
+        CodeKind.AttrOff => "/" + Attr.Name(Value),
+        CodeKind.HardReturn => "HRt",
+        CodeKind.SoftReturn => "SRt",
+        CodeKind.HardPage => "HPg",
+        CodeKind.Tab => "Tab",
+        CodeKind.Indent => "->Indent",
+        CodeKind.IndentBoth => "->Indent<-",
+        CodeKind.Justification => "Just:" + ((Justification)Value) switch
+        {
+            Document.Justification.Left => "Left",
+            Document.Justification.Full => "Full",
+            Document.Justification.Center => "Center",
+            Document.Justification.Right => "Right",
+            _ => "Full All",
+        },
+        CodeKind.LineSpacing => "Ln Spacing:" + (Value / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
+        CodeKind.Font => "Font:" + (Data as string ?? (Data as RawCode)?.Label),
+        CodeKind.FontSize => "Font Size:" + (Value / 100.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "pt",
+        CodeKind.Color => "Color:" + Value.ToString("X6", System.Globalization.CultureInfo.InvariantCulture),
+        _ => (Data as RawCode)?.Label ?? (Data is byte[] b ? $"Code:{b.Length}b" : "Code"),
+    };
+}

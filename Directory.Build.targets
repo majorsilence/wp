@@ -1,0 +1,13 @@
+<Project>
+  <!-- A project opts in with <UsesForms>true</UsesForms>, and gets the right kind of reference. -->
+  <ItemGroup Condition="'$(UsesForms)' == 'true' and '$(UseLocalForms)' == 'true'">
+    <ProjectReference Include="$(FormsRoot)/src/Majorsilence.Forms/Majorsilence.Forms.csproj" />
+    <ProjectReference Include="$(FormsRoot)/src/Majorsilence.Forms.Avalonia/Majorsilence.Forms.Avalonia.csproj" Condition="'$(UsesFormsAvalonia)' == 'true'" />
+    <ProjectReference Include="$(FormsRoot)/src/Majorsilence.Forms.Headless/Majorsilence.Forms.Headless.csproj" Condition="'$(UsesFormsHeadless)' == 'true'" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UsesForms)' == 'true' and '$(UseLocalForms)' != 'true'">
+    <PackageReference Include="Majorsilence.Forms" />
+    <PackageReference Include="Majorsilence.Forms.Avalonia" Condition="'$(UsesFormsAvalonia)' == 'true'" />
+    <PackageReference Include="Majorsilence.Forms.Headless" Condition="'$(UsesFormsHeadless)' == 'true'" />
+  </ItemGroup>
+</Project>

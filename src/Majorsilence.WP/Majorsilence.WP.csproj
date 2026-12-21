@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UsesForms>true</UsesForms>
+    <UsesFormsAvalonia>true</UsesFormsAvalonia>
+    <AssemblyName>majorsilence-wp</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Majorsilence.WP.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Majorsilence.WP.Document\Majorsilence.WP.Document.csproj" />
+    <ProjectReference Include="..\Majorsilence.WP.Controls\Majorsilence.WP.Controls.csproj" />
+  </ItemGroup>
+</Project>

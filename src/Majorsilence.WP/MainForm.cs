@@ -1,0 +1,348 @@
+using System.Drawing;
+using Majorsilence.Forms;
+using Majorsilence.WP.Controls;
+using Majorsilence.WP.Document;
+
+namespace Majorsilence.WP;
+
+/// <summary>Where Reveal Codes sits relative to the document.</summary>
+public enum RevealCodesPosition
+{
+    /// <summary>Below the document.</summary>
+    Bottom,
+    /// <summary>Left of the document.</summary>
+    Left,
+    /// <summary>Right of the document.</summary>
+    Right,
+}
+
+/// <summary>The application window: menu bar, toolbar, property bar, ruler, document window, Reveal Codes and application bar.</summary>
+public sealed partial class MainForm : Form
+{
+    private readonly MenuStrip menu = new();
+    private readonly ToolStrip toolbar = new();
+    private readonly ToolStrip propertyBar = new();
+    private readonly StatusStrip appBar = new();
+    private readonly SplitContainer split = new() { Dock = DockStyle.Fill };
+    private readonly DocumentView view = new();
+    private readonly RevealCodesView reveal;
+    private readonly RulerControl ruler;
+    private readonly List<OpenDocument> documents = [];
+    private OpenDocument current;
+    private int untitledCount;
+    private FindReplaceDialog? findDialog;
+    private bool updatingBars;
+    private RevealCodesPosition revealPosition = RevealCodesPosition.Bottom;
+
+    /// <summary>Creates the window with one empty document.</summary>
+    public MainForm()
+    {
+        Text = "Majorsilence.WP";
+        Width = 1100;
+        Height = 780;
+        reveal = new RevealCodesView(view) { Dock = DockStyle.Fill };
+        ruler = new RulerControl(view) { Dock = DockStyle.Top };
+        view.Dock = DockStyle.Fill;
+
+        BuildMenus();
+        BuildToolbar();
+        BuildPropertyBar();
+        BuildAppBar();
+
+        Controls.Add(ruler);
+        Controls.Add(propertyBar);
+        Controls.Add(toolbar);
+        Controls.Add(menu);
+        Controls.Add(appBar);
+        MainMenuStrip = menu;
+        ApplyRevealLayout(false);   // adds the document view
+
+        current = new OpenDocument(new WpDocument(), NextUntitled());
+        documents.Add(current);
+        ShowDocument(current);
+
+        view.SelectionChanged += (_, _) => UpdateBars();
+        view.ZoomChanged += (_, _) => UpdateBars();
+        reveal.CodeActivated += (_, index) => EditCode(index);
+        FormClosing += OnFormClosing;
+        UpdateBars();
+    }
+
+    /// <summary>Gets the document view (for tests and automation).</summary>
+    public DocumentView View => view;
+
+    /// <summary>Gets the Reveal Codes view.</summary>
+    public RevealCodesView Reveal => reveal;
+
+    private string NextUntitled() => "Document" + ++untitledCount;
+
+    // ---- documents -------------------------------------------------------------------------------------------------
+
+    private void ShowDocument(OpenDocument doc)
+    {
+        current.Caret = view.CaretIndex;
+        current = doc;
+        doc.Document.Changed -= OnDocumentChanged;
+        doc.Document.Changed += OnDocumentChanged;
+        view.Document = doc.Document;
+        view.CaretIndex = Math.Min(doc.Caret, doc.Document.Count);
+        view.Focus();
+        UpdateTitle();
+        RebuildWindowMenu();
+        UpdateBars();
+    }
+
+    private void OnDocumentChanged(DocumentChange change) => UpdateTitle();
+
+    private void UpdateTitle()
+    {
+        Text = $"{(current.Document.Modified ? "*" : "")}{current.Title} - Majorsilence.WP";
+    }
+
+    /// <summary>Opens a document in a new window of the application and shows it.</summary>
+    public void OpenDocument(WpDocument document, string title)
+    {
+        var doc = new OpenDocument(document, title);
+        // A fresh, untouched untitled document is replaced rather than left behind.
+        if (documents.Count == 1 && !current.Document.Modified && current.Document.FilePath is null && current.Document.Count == 0)
+        {
+            documents.Clear();
+            current = doc;
+        }
+
+        documents.Add(doc);
+        ShowDocument(doc);
+    }
+
+    private bool ConfirmDiscard(OpenDocument doc)
+    {
+        if (!doc.Document.Modified) return true;
+        var answer = MessageBox.Show(this, $"Save changes to {doc.Title}?", "Majorsilence.WP", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+        if (answer == DialogResult.Cancel) return false;
+        if (answer == DialogResult.No) return true;
+        var saved = current;
+        if (doc != current) ShowDocument(doc);
+        var ok = SaveCurrent(false);
+        _ = saved;
+        return ok;
+    }
+
+    private void OnFormClosing(object? sender, FormClosingEventArgs e)
+    {
+        foreach (var d in documents.ToArray())
+        {
+            if (!ConfirmDiscard(d)) { e.Cancel = true; return; }
+        }
+    }
+
+    private void CloseCurrent()
+    {
+        if (!ConfirmDiscard(current)) return;
+        var closing = current;
+        closing.Document.Changed -= OnDocumentChanged;
+        documents.Remove(closing);
+        if (documents.Count == 0)
+        {
+            var fresh = new OpenDocument(new WpDocument(), NextUntitled());
+            documents.Add(fresh);
+            current = fresh;
+            ShowDocument(fresh);
+        }
+        else ShowDocument(documents[^1]);
+    }
+
+    private void NewDocument() => OpenDocument(new WpDocument(), NextUntitled());
+
+    private void OpenFile()
+    {
+        using var dialog = new OpenFileDialog { Filter = FileOperations.OpenFilter, Title = "Open" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        OpenPath(dialog.FileName);
+    }
+
+    /// <summary>Opens a file, showing a message if it cannot be read.</summary>
+    public bool OpenPath(string path)
+    {
+        var existing = documents.FirstOrDefault(d => string.Equals(d.Document.FilePath, path, StringComparison.Ordinal));
+        if (existing is not null) { ShowDocument(existing); return true; }
+        try
+        {
+            OpenDocument(FileOperations.Load(path), Path.GetFileName(path));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, ex.Message, "Open", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+    }
+
+    private bool SaveCurrent(bool saveAs)
+    {
+        var path = current.Document.FilePath;
+        if (saveAs || path is null)
+        {
+            using var dialog = new SaveFileDialog { Filter = FileOperations.SaveFilter, Title = "Save As", FileName = current.Title, DefaultExt = "wpd" };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+            path = dialog.FileName;
+            if (!Path.HasExtension(path)) path += ".wpd";
+        }
+
+        try
+        {
+            FileOperations.Save(current.Document, path);
+            current.Title = Path.GetFileName(path);
+            UpdateTitle();
+            RebuildWindowMenu();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, ex.Message, "Save", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+    }
+
+    private void ExportCopy()
+    {
+        using var dialog = new SaveFileDialog { Filter = FileOperations.ExportFilter, Title = "Export", FileName = Path.GetFileNameWithoutExtension(current.Title) };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var path = dialog.FileName;
+        if (!Path.HasExtension(path)) path += ".docx";
+        try
+        {
+            if (path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) WritePdf(path);
+            else FileOperations.Export(current.Document, path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, ex.Message, "Export", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void SaveAsPdf()
+    {
+        using var dialog = new SaveFileDialog { Filter = "PDF (*.pdf)|*.pdf", Title = "Save as PDF", FileName = Path.GetFileNameWithoutExtension(current.Title), DefaultExt = "pdf" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var path = dialog.FileName;
+        if (!Path.HasExtension(path)) path += ".pdf";
+        try { WritePdf(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, ex.Message, "Save as PDF", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    /// <summary>Writes the current document's pages, as laid out for the screen, to a PDF.</summary>
+    public void WritePdf(string path)
+    {
+        using var printDoc = DocumentPrinter.Create(current.Document, view.TextLayout, current.Title);
+        printDoc.PrintToPdf(path);
+    }
+
+    private void PrintDocument()
+    {
+        using var printDoc = DocumentPrinter.Create(current.Document, view.TextLayout, current.Title);
+        printDoc.Print();
+    }
+
+    private void PrintPreview()
+    {
+        using var printDoc = DocumentPrinter.Create(current.Document, view.TextLayout, current.Title);
+        using var preview = new PrintPreviewDialog { Document = printDoc };
+        preview.ShowDialog(this);
+    }
+
+    // ---- Reveal Codes ----------------------------------------------------------------------------------------------
+
+    /// <summary>Shows or hides Reveal Codes.</summary>
+    public void SetRevealCodes(bool show)
+    {
+        ApplyRevealLayout(show);
+        UpdateBars();
+    }
+
+    private void SetRevealPosition(RevealCodesPosition position)
+    {
+        revealPosition = position;
+        ApplyRevealLayout(revealVisible);
+        UpdateBars();
+    }
+
+    // Reveal Codes hidden: the document view is the form's own fill control, with no SplitContainer (a collapsed Panel2 left
+    // Panel1 at its splitter distance before the Forms fix, so the app does not depend on that fix). Shown: a split holds both.
+    private void ApplyRevealLayout(bool show)
+    {
+        SuspendLayout();
+        Controls.Remove(split);
+        Controls.Remove(view);
+        split.Panel1.Controls.Clear();
+        split.Panel2.Controls.Clear();
+        view.Dock = DockStyle.Fill;
+        reveal.Dock = DockStyle.Fill;
+        if (!show)
+        {
+            Controls.Add(view);
+        }
+        else
+        {
+            split.Orientation = revealPosition == RevealCodesPosition.Bottom ? Orientation.Horizontal : Orientation.Vertical;
+            if (revealPosition == RevealCodesPosition.Left)
+            {
+                split.Panel1.Controls.Add(reveal);
+                split.Panel2.Controls.Add(view);
+            }
+            else
+            {
+                split.Panel1.Controls.Add(view);
+                split.Panel2.Controls.Add(reveal);
+            }
+
+            Controls.Add(split);
+        }
+
+        // The fill control goes at the back of the child order (index 0) so the bars dock outside it.
+        if (show) Controls.SetChildIndex(split, 0);
+        else Controls.SetChildIndex(view, 0);
+        ResumeLayout(true);
+
+        if (show)
+        {
+            PerformLayout();
+            split.SplitterDistance = revealPosition switch
+            {
+                RevealCodesPosition.Bottom => Math.Max(100, split.Height * 2 / 3),
+                RevealCodesPosition.Left => Math.Max(150, split.Width / 3),
+                _ => Math.Max(150, split.Width * 2 / 3),
+            };
+        }
+
+        revealVisible = show;
+        view.Focus();
+    }
+
+    private bool revealVisible;
+
+    /// <summary>Gets whether Reveal Codes is showing.</summary>
+    public bool IsRevealCodesShown => revealVisible;
+
+    private void EditCode(int index)
+    {
+        var e = view.Document[index];
+        switch (e.Kind)
+        {
+            case CodeKind.Justification:
+            {
+                var next = (Justification)(((int)(Justification)e.Value + 1) % 5);
+                view.Document.Replace(index, 1, [new Element(CodeKind.Justification, (int)next)], "Edit code");
+                break;
+            }
+            case CodeKind.Font or CodeKind.FontSize or CodeKind.Color or CodeKind.LineSpacing:
+                ShowFontDialog();
+                break;
+            default:
+                MessageBox.Show(this, $"[{e.RevealName}] cannot be edited yet. Drag it out of Reveal Codes to delete it.", "Edit code", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                break;
+        }
+    }
+}

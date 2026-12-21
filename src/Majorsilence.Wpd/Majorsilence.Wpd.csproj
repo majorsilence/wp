@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>C# port of libwpd (WordPerfect document reader) with a WP6 writer. No UI dependency.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CA1711: IRvngInputStream and friends mirror librevenge's names; they are not System.IO.Stream. -->
+    <NoWarn>$(NoWarn);CA1711</NoWarn>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Majorsilence.Wpd.Tests" />
+  </ItemGroup>
+</Project>

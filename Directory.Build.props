@@ -1,0 +1,26 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Version>0.1.0</Version>
+    <Authors>Majorsilence</Authors>
+    <PackageLicenseExpression>LGPL-2.1-or-later</PackageLicenseExpression>
+    <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- CA1707: underscored test names (Thing_does_x) are the convention in the test projects. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+
+  <!--
+    Majorsilence.Forms is referenced from the sibling checkout when one exists, so a framework fix can be
+    tried in this app at once; otherwise from NuGet, so the repo still builds for everyone else.
+    Force either way with -p:UseLocalForms=true|false.
+  -->
+  <PropertyGroup>
+    <FormsRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Majorsilence.Forms'))</FormsRoot>
+    <UseLocalForms Condition="'$(UseLocalForms)' == '' and Exists('$(FormsRoot)/src/Majorsilence.Forms/Majorsilence.Forms.csproj')">true</UseLocalForms>
+    <UseLocalForms Condition="'$(UseLocalForms)' == ''">false</UseLocalForms>
+  </PropertyGroup>
+</Project>

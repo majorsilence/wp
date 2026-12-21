@@ -1,0 +1,117 @@
+using Majorsilence.WP.Document;
+
+namespace Majorsilence.WP.Layout;
+
+/// <summary>What an <see cref="Atom"/> is.</summary>
+public enum AtomKind : byte
+{
+    /// <summary>A run of non-space characters in one style.</summary>
+    Word,
+    /// <summary>One or more spaces.</summary>
+    Space,
+    /// <summary>A [Tab] or [-&gt;Indent] gap.</summary>
+    Gap,
+}
+
+/// <summary>The smallest drawn piece of a line: a word fragment, spaces or a tab gap, in one style.</summary>
+public sealed class Atom
+{
+    internal int Shift;
+
+    /// <summary>Gets the first element index.</summary>
+    public int Start { get => start + Shift; init => start = value; }
+
+    private readonly int start;
+
+    /// <summary>Gets the number of elements.</summary>
+    public int Count { get; init; }
+
+    /// <summary>Gets the kind.</summary>
+    public AtomKind Kind { get; init; }
+
+    /// <summary>Gets the text to draw (empty for gaps).</summary>
+    public string Text { get; init; } = "";
+
+    /// <summary>Gets the font.</summary>
+    public FontSpec Font { get; init; }
+
+    /// <summary>Gets the formatting state the atom is drawn in.</summary>
+    public TextState State { get; init; } = new();
+
+    /// <summary>Gets or sets the left edge from the start of the line, in points.</summary>
+    public double X { get; set; }
+
+    /// <summary>Gets or sets the width, in points.</summary>
+    public double Width { get; set; }
+
+    /// <summary>Gets the vertical shift of the baseline for superscript (negative, up) and subscript (positive).</summary>
+    public double BaselineShift { get; init; }
+}
+
+/// <summary>One line of text.</summary>
+public sealed class Line
+{
+    /// <summary>Gets or sets the first element index of the line.</summary>
+    public int Start { get; set; }
+
+    /// <summary>Gets or sets the index after the last element of the line (including the [HRt] that ends it).</summary>
+    public int End { get; set; }
+
+    /// <summary>Gets the atoms.</summary>
+    public List<Atom> Atoms { get; } = [];
+
+    /// <summary>Gets or sets the left edge of the first atom from the text area's left edge, in points.</summary>
+    public double Offset { get; set; }
+
+    /// <summary>Gets or sets the line height, in points.</summary>
+    public double Height { get; set; }
+
+    /// <summary>Gets or sets the distance from the top of the line to its baseline, in points.</summary>
+    public double Baseline { get; set; }
+
+    /// <summary>Gets or sets the top of the line from the top of the page's text area, in points. Set by pagination.</summary>
+    public double Top { get; set; }
+
+    /// <summary>Gets or sets the number of the page, from 0. Set by pagination.</summary>
+    public int Page { get; set; }
+
+    /// <summary>Gets or sets whether this ends its paragraph.</summary>
+    public bool EndsParagraph { get; set; }
+
+    /// <summary>Gets or sets the formatting in force at the start of the line.</summary>
+    public TextState StartState { get; set; } = new();
+
+    internal double[]? Caret;   // caret x for each element index Start..End, built on demand
+
+    /// <summary>Gets or sets the paragraph this line belongs to (index into <see cref="DocumentLayout.Paragraphs"/>).</summary>
+    public int Paragraph { get; set; }
+}
+
+/// <summary>The lines of one paragraph, from its first element up to and including its ending code.</summary>
+public sealed class ParagraphLayout
+{
+    /// <summary>Gets or sets the first element index.</summary>
+    public int Start { get; set; }
+
+    /// <summary>Gets or sets the number of elements.</summary>
+    public int Count { get; set; }
+
+    /// <summary>Gets the lines.</summary>
+    public List<Line> Lines { get; } = [];
+
+    /// <summary>Gets or sets the formatting in force before the paragraph.</summary>
+    public TextState StartState { get; set; } = new();
+
+    /// <summary>Gets or sets the formatting in force after it.</summary>
+    public TextState EndState { get; set; } = new();
+
+    /// <summary>Gets or sets whether the paragraph ends with a hard page break.</summary>
+    public bool PageBreakAfter { get; set; }
+}
+
+/// <summary>A page of laid-out lines.</summary>
+public sealed class PageLayout
+{
+    /// <summary>Gets the lines on the page.</summary>
+    public List<Line> Lines { get; } = [];
+}

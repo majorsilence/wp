@@ -1,0 +1,614 @@
+using Majorsilence.WP.Document;
+
+namespace Majorsilence.WP.Layout;
+
+/// <summary>A position on a page: the element index, the page, and where the caret goes, in points from the page's text area.</summary>
+public readonly record struct Caret(int Index, int Page, double X, double Top, double Height, Line? Line);
+
+/// <summary>
+/// Lays a document out in lines and pages. Paragraphs are laid out one at a time and kept, so an edit re-lays out only the
+/// paragraphs it touched (plus any after them whose starting format changed), then pages are filled again.
+/// </summary>
+public sealed class DocumentLayout
+{
+    private const double DefaultTabStop = 36;   // 0.5 inch
+    private readonly WpDocument doc;
+    private readonly ITextMeasurer measurer;
+    private readonly List<ParagraphLayout> paragraphs = [];
+    private readonly List<PageLayout> pages = [];
+    private bool dirtyPages = true;
+
+    /// <summary>Raised after layout changed (the view should repaint and fix its scroll size).</summary>
+    public event Action? LayoutChanged;
+
+    /// <summary>Creates a layout for a document and lays it out.</summary>
+    public DocumentLayout(WpDocument document, ITextMeasurer textMeasurer)
+    {
+        doc = document;
+        measurer = textMeasurer;
+        doc.Changed += OnChanged;
+        Rebuild();
+    }
+
+    /// <summary>Gets the paragraphs.</summary>
+    public IReadOnlyList<ParagraphLayout> Paragraphs => paragraphs;
+
+    /// <summary>Gets the pages. Never empty.</summary>
+    public IReadOnlyList<PageLayout> Pages
+    {
+        get
+        {
+            if (dirtyPages) Paginate();
+            return pages;
+        }
+    }
+
+    /// <summary>Lays everything out again (after a page setup or font change).</summary>
+    public void Rebuild()
+    {
+        paragraphs.Clear();
+        var state = new TextState(doc.InitialFontName, doc.InitialFontSize);
+        var at = 0;
+        do
+        {
+            var p = LayoutParagraph(at, state);
+            paragraphs.Add(p);
+            state = p.EndState;
+            at += p.Count;
+        }
+        while (at < doc.Count);
+        if (doc.Count > 0 && ParagraphEndsWithBreak(paragraphs[^1])) paragraphs.Add(LayoutParagraph(doc.Count, state));
+        dirtyPages = true;
+        LayoutChanged?.Invoke();
+    }
+
+    private bool ParagraphEndsWithBreak(ParagraphLayout p) => p.Count > 0 && doc[p.Start + p.Count - 1].Kind is CodeKind.HardReturn or CodeKind.HardPage;
+
+    private void OnChanged(DocumentChange c)
+    {
+        // Find the first paragraph touched, drop it and every paragraph the change reached, then lay them out again.
+        var first = ParagraphAt(Math.Min(c.Index, Math.Max(0, doc.Count - 1)), c.Index);
+        if (first < 0) { Rebuild(); return; }
+        var delta = c.Inserted - c.Removed;
+        var oldEnd = c.Index + c.Removed;                 // end of the change in old coordinates
+        var last = first;
+        while (last < paragraphs.Count - 1 && paragraphs[last].Start + paragraphs[last].Count <= oldEnd) last++;
+        // The paragraph that held the old end of the change may also be the last one.
+        var oldStartOfNext = last + 1 < paragraphs.Count ? paragraphs[last + 1].Start : -1;
+        paragraphs.RemoveRange(first, last - first + 1);
+
+        // Everything after the removed paragraphs just moved.
+        for (var i = first; i < paragraphs.Count; i++) ShiftParagraph(paragraphs[i], delta);
+
+        var state = first > 0 ? paragraphs[first - 1].EndState : new TextState(doc.InitialFontName, doc.InitialFontSize);
+        var at = first > 0 ? paragraphs[first - 1].Start + paragraphs[first - 1].Count : 0;
+        var insertAt = first;
+        var stop = oldStartOfNext >= 0 ? oldStartOfNext + delta : doc.Count;
+        while (at < doc.Count)
+        {
+            var p = LayoutParagraph(at, state);
+            paragraphs.Insert(insertAt++, p);
+            at += p.Count;
+            state = p.EndState;
+            // Old paragraphs this one swallowed (a removed [HRt] joins two) are stale.
+            while (insertAt < paragraphs.Count && paragraphs[insertAt].Start < at) paragraphs.RemoveAt(insertAt);
+            if (at >= stop)
+            {
+                // Resynchronised with the old layout once we land on an old paragraph start with the same starting format.
+                if (insertAt < paragraphs.Count && paragraphs[insertAt].Start == at)
+                {
+                    if (SameState(paragraphs[insertAt].StartState, state)) break;
+                    paragraphs.RemoveAt(insertAt);   // the format changed under it: lay it out again too
+                    continue;
+                }
+            }
+        }
+
+        if (paragraphs.Count == 0 || (doc.Count > 0 && ParagraphEndsWithBreak(paragraphs[^1]) && paragraphs[^1].Start + paragraphs[^1].Count == doc.Count))
+        {
+            paragraphs.Add(LayoutParagraph(doc.Count, paragraphs.Count > 0 ? paragraphs[^1].EndState : new TextState(doc.InitialFontName, doc.InitialFontSize)));
+        }
+
+        dirtyPages = true;
+        LayoutChanged?.Invoke();
+    }
+
+    private static void ShiftParagraph(ParagraphLayout p, int delta)
+    {
+        if (delta == 0) return;
+        p.Start += delta;
+        foreach (var l in p.Lines)
+        {
+            l.Start += delta;
+            l.End += delta;
+            foreach (var a in l.Atoms) ShiftAtom(a, delta);
+        }
+    }
+
+    private static void ShiftAtom(Atom a, int delta) => AtomStart(a, delta);
+
+    // Atom.Start is init-only for tidy construction; shifting goes through reflection-free replacement of the field.
+    private static void AtomStart(Atom a, int delta) => a.Shift += delta;
+
+    private static bool SameState(TextState a, TextState b)
+        => a.Attributes == b.Attributes && a.FontName == b.FontName && a.FontSize == b.FontSize && a.Color == b.Color
+           && a.Justification == b.Justification && a.LineSpacing == b.LineSpacing;
+
+    // The paragraph holding element index i; for an index at the very end, the last paragraph.
+    private int ParagraphAt(int i, int exact)
+    {
+        if (paragraphs.Count == 0) return -1;
+        var lo = 0;
+        var hi = paragraphs.Count - 1;
+        while (lo < hi)
+        {
+            var mid = (lo + hi + 1) / 2;
+            if (paragraphs[mid].Start <= exact) lo = mid; else hi = mid - 1;
+        }
+
+        return lo;
+    }
+
+    // ---- laying out one paragraph ----------------------------------------------------------------------------------
+
+    private ParagraphLayout LayoutParagraph(int start, TextState startState)
+    {
+        var p = new ParagraphLayout { Start = start, StartState = startState.Clone() };
+        var state = startState.Clone();
+        var avail = doc.Page.TextWidth * 72;
+        var tabs = DefaultTabStop;
+        var i = start;
+        var indent = 0.0;
+        var rightIndent = 0.0;
+
+        var line = NewLine(start, state, p);
+        var x = 0.0;                                  // current x on the line, from the line's left edge
+        var pending = new List<Atom>();               // atoms of the word being built (no break allowed inside)
+        var pendingWidth = 0.0;
+        var lineWidth = 0.0;
+        var firstLineLayout = true;
+
+        void Flush(bool force, bool endsParagraph, int endIndex, bool lastLine = false)
+        {
+            line.End = endIndex;
+            line.EndsParagraph = endsParagraph;
+            Finish(line, avail - indent - rightIndent, endsParagraph || lastLine, state);
+            p.Lines.Add(line);
+        }
+
+        void StartNext(int at)
+        {
+            line = NewLine(at, state, p);
+            firstLineLayout = false;
+            x = indent;
+            lineWidth = 0;
+            line.Offset = 0;
+        }
+
+        void CommitPending()
+        {
+            foreach (var a in pending)
+            {
+                a.X = x;
+                x += a.Width;
+                line.Atoms.Add(a);
+            }
+
+            lineWidth = x - indent;
+            pending.Clear();
+            pendingWidth = 0;
+        }
+
+        x = 0;
+        var wordStart = -1;
+        var wordText = new System.Text.StringBuilder();
+        var wordState = state.Clone();
+        var spaceStart = -1;
+        var spaceCount = 0;
+        var spaceState = state.Clone();
+
+        void EndWord(int endIndex)
+        {
+            if (wordStart < 0) return;
+            var font = FontOf(wordState);
+            var text = wordText.ToString();
+            var a = new Atom
+            {
+                Start = wordStart, Count = endIndex - wordStart, Kind = AtomKind.Word, Text = text, Font = font, State = wordState,
+                Width = measurer.Width(text, font), BaselineShift = ShiftOf(wordState),
+            };
+            pending.Add(a);
+            pendingWidth += a.Width;
+            wordStart = -1;
+            wordText.Clear();
+        }
+
+        void EndSpace(int endIndex)
+        {
+            if (spaceStart < 0) return;
+            // A word ends at a space: it wraps if it does not fit, then the spaces hang after it.
+            var font = FontOf(spaceState);
+            var text = new string(' ', spaceCount);
+            var width = measurer.Width(text, font);
+            if (pending.Count > 0 && x + pendingWidth - indent > avail - indent - rightIndent + 0.001 && line.Atoms.Count > 0)
+            {
+                Flush(false, false, pending[0].Start);
+                StartNext(pending[0].Start);
+            }
+
+            CommitPending();
+            line.Atoms.Add(new Atom
+            {
+                Start = spaceStart, Count = endIndex - spaceStart, Kind = AtomKind.Space, Text = text, Font = font, State = spaceState,
+                X = x, Width = width,
+            });
+            x += width;
+            lineWidth = x - indent;
+            spaceStart = -1;
+            spaceCount = 0;
+        }
+
+        void CloseTokens(int at) { EndWord(at); EndSpace(at); }
+
+        var ended = false;
+        while (i < doc.Count && !ended)
+        {
+            var e = doc[i];
+            switch (e.Kind)
+            {
+                case CodeKind.Char when e.Value == ' ':
+                    EndWord(i);
+                    if (spaceStart < 0) { spaceStart = i; spaceState = state.Clone(); }
+                    spaceCount++;
+                    break;
+                case CodeKind.Char:
+                    if (spaceStart >= 0) EndSpace(i);
+                    if (wordStart >= 0 && !SameDrawState(wordState, state)) EndWord(i);
+                    if (wordStart < 0) { wordStart = i; wordState = state.Clone(); }
+                    wordText.Append(char.ConvertFromUtf32(e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) ? e.Value : 0xFFFD));
+                    break;
+                case CodeKind.SoftReturn:
+                    // A soft return was a space the formatter turned into a line break: treat it as a space.
+                    EndWord(i);
+                    if (spaceStart < 0) { spaceStart = i; spaceState = state.Clone(); }
+                    spaceCount++;
+                    break;
+                case CodeKind.Tab:
+                case CodeKind.Indent:
+                case CodeKind.IndentBoth:
+                {
+                    CloseTokens(i);
+                    CommitPending();
+                    var next = (Math.Floor((x - 0.001) / tabs) + 1) * tabs;
+                    if (e.Kind != CodeKind.Tab)
+                    {
+                        indent = next;
+                        if (e.Kind == CodeKind.IndentBoth) rightIndent = tabs;
+                    }
+
+                    if (next > avail - rightIndent) next = Math.Max(x, avail - rightIndent);
+                    line.Atoms.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Gap, Font = FontOf(state), State = state.Clone(), X = x, Width = next - x });
+                    x = next;
+                    lineWidth = x - indent;
+                    break;
+                }
+                case CodeKind.HardReturn:
+                case CodeKind.HardPage:
+                    CloseTokens(i);
+                    CommitPending();
+                    i++;
+                    p.PageBreakAfter = e.Kind == CodeKind.HardPage;
+                    Flush(true, true, i);
+                    ended = true;
+                    continue;
+            }
+
+            if (e.Kind is not (CodeKind.Char or CodeKind.SoftReturn or CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth))
+            {
+                // A code: it ends nothing visible, but a style change splits atoms, and spaces keep their own style.
+                if (e.Kind is CodeKind.AttrOn or CodeKind.AttrOff or CodeKind.Font or CodeKind.FontSize or CodeKind.Color)
+                {
+                    EndWord(i);
+                    if (spaceStart >= 0) EndSpace(i);
+                }
+
+                state.Apply(e);
+            }
+
+            i++;
+            // Wrap a word that is wider than the line by itself.
+            if (wordStart >= 0 && lineWidthWithWord() > avail - indent - rightIndent + 0.001 && line.Atoms.Count == 0 && pending.Count == 0 && wordText.Length > 1)
+                BreakLongWord();
+        }
+
+        if (!ended)
+        {
+            CloseTokens(i);
+            CommitPending();
+            Flush(true, false, i, lastLine: true);
+        }
+
+        p.Count = i - start;
+        p.EndState = state;
+        if (p.Lines.Count == 0) { }
+        _ = firstLineLayout;
+        return p;
+
+        double lineWidthWithWord() => x - indent + measurer.Width(wordText.ToString(), FontOf(wordState));
+
+        void BreakLongWord()
+        {
+            // Split the word at the character where it stops fitting.
+            var text = wordText.ToString();
+            var font = FontOf(wordState);
+            var room = avail - indent - rightIndent - (x - indent);
+            var n = 1;
+            while (n < text.Length && measurer.Width(text[..(n + 1)], font) <= room) n++;
+            if (n >= text.Length) return;
+            var head = text[..n];
+            var count = CountElements(wordStart, head.Length);
+            var a = new Atom
+            {
+                Start = wordStart, Count = count, Kind = AtomKind.Word, Text = head, Font = font, State = wordState,
+                Width = measurer.Width(head, font), BaselineShift = ShiftOf(wordState), X = x,
+            };
+            line.Atoms.Add(a);
+            x += a.Width;
+            Flush(false, false, wordStart + count);
+            StartNext(wordStart + count);
+            wordStart += count;
+            wordText.Remove(0, head.Length);
+        }
+    }
+
+    private int CountElements(int from, int utf16Length)
+    {
+        var n = 0;
+        var len = 0;
+        while (len < utf16Length && from + n < doc.Count)
+        {
+            var v = doc[from + n].Value;
+            len += v > 0xFFFF ? 2 : 1;
+            n++;
+        }
+
+        return n;
+    }
+
+    private Line NewLine(int start, TextState state, ParagraphLayout p) => new() { Start = start, StartState = state.Clone(), Paragraph = paragraphs.Count };
+
+    private static bool SameDrawState(TextState a, TextState b)
+        => a.Attributes == b.Attributes && a.FontName == b.FontName && a.FontSize == b.FontSize && a.Color == b.Color;
+
+    private static FontSpec FontOf(TextState s) => new(s.FontName, s.EffectiveSize, s.Has(Attr.Bold), s.Has(Attr.Italic));
+
+    private static double ShiftOf(TextState s) => s.Has(Attr.Superscript) ? -s.FontSize * 0.35 : s.Has(Attr.Subscript) ? s.FontSize * 0.15 : 0;
+
+    // Sets the height, baseline and justification offset of a finished line.
+    private void Finish(Line line, double avail, bool endsParagraph, TextState endState)
+    {
+        double asc = 0, desc = 0;
+        void Take(FontSpec f)
+        {
+            var (a, d) = measurer.Metrics(f);
+            asc = Math.Max(asc, a);
+            desc = Math.Max(desc, d);
+        }
+
+        foreach (var a in line.Atoms) Take(a.Font);
+        if (line.Atoms.Count == 0) Take(FontOf(endState));
+        var spacing = Math.Max(0.5, endState.LineSpacing);
+        line.Height = (asc + desc) * 1.15 * spacing;
+        line.Baseline = asc * 1.15 * spacing - (asc + desc) * 0.15 * spacing * 0.5 + 0;
+        line.Baseline = Math.Min(line.Baseline, line.Height - desc);
+
+        // Trailing spaces hang: they do not count when aligning.
+        var last = line.Atoms.Count - 1;
+        while (last >= 0 && line.Atoms[last].Kind == AtomKind.Space) last--;
+        var visibleEnd = last >= 0 ? line.Atoms[last].X + line.Atoms[last].Width : 0;
+        var indent = line.Atoms.Count > 0 ? line.Atoms[0].X : 0;
+        var startX = 0.0;
+        var just = endState.Justification;
+        var room = avail - (visibleEnd - indent);
+        switch (just)
+        {
+            case Justification.Center: startX = Math.Max(0, room / 2); break;
+            case Justification.Right: startX = Math.Max(0, room); break;
+            case Justification.Full when !endsParagraph && room > 0:
+            case Justification.FullAllLines when room > 0:
+                Stretch(line, last, room);
+                break;
+        }
+
+        line.Offset = startX;
+    }
+
+    private static void Stretch(Line line, int last, double room)
+    {
+        var gaps = 0;
+        for (var i = 0; i < last; i++) if (line.Atoms[i].Kind == AtomKind.Space) gaps++;
+        if (gaps == 0) return;
+        var extra = room / gaps;
+        var shift = 0.0;
+        for (var i = 0; i <= last; i++)
+        {
+            var a = line.Atoms[i];
+            a.X += shift;
+            if (a.Kind == AtomKind.Space && i < last) { a.Width += extra; shift += extra; }
+        }
+    }
+
+    // ---- pages -----------------------------------------------------------------------------------------------------
+
+    private void Paginate()
+    {
+        pages.Clear();
+        var page = new PageLayout();
+        pages.Add(page);
+        var avail = doc.Page.TextHeight * 72;
+        var top = 0.0;
+        foreach (var p in paragraphs)
+        {
+            foreach (var line in p.Lines)
+            {
+                if (top + line.Height > avail + 0.001 && page.Lines.Count > 0)
+                {
+                    page = new PageLayout();
+                    pages.Add(page);
+                    top = 0;
+                }
+
+                line.Top = top;
+                line.Page = pages.Count - 1;
+                page.Lines.Add(line);
+                top += line.Height;
+            }
+
+            if (p.PageBreakAfter)
+            {
+                page = new PageLayout();
+                pages.Add(page);
+                top = 0;
+            }
+        }
+
+        // A trailing empty page created by a page break after the last line stays: that is where the caret goes.
+        dirtyPages = false;
+    }
+
+    // ---- positions -------------------------------------------------------------------------------------------------
+
+    /// <summary>Finds the line holding an element index. An index at the start of a wrapped line belongs to that line.</summary>
+    public Line? LineAt(int index)
+    {
+        _ = Pages;
+        if (paragraphs.Count == 0) return null;
+        var pi = ParagraphAt(index, index);
+        var p = paragraphs[pi];
+        Line? found = null;
+        foreach (var l in p.Lines)
+        {
+            if (index >= l.Start && (index < l.End || (index == l.End && l == p.Lines[^1] && !l.EndsParagraph))) { found = l; break; }
+            found = l;
+        }
+
+        // The caret before a paragraph's ending [HRt] sits at the end of its last line, not at the start of the next.
+        return found;
+    }
+
+    /// <summary>Gets where the caret goes for an element index.</summary>
+    public Caret Locate(int index)
+    {
+        index = Math.Clamp(index, 0, doc.Count);
+        var line = LineAt(index);
+        if (line is null) return new Caret(index, 0, 0, 0, 12, null);
+        var x = line.Offset + CaretX(line, index);
+        return new Caret(index, line.Page, x, line.Top, line.Height, line);
+    }
+
+    private double CaretX(Line line, int index)
+    {
+        if (line.Caret is null) BuildCaret(line);
+        var k = Math.Clamp(index - line.Start, 0, line.Caret!.Length - 1);
+        return line.Caret[k];
+    }
+
+    private void BuildCaret(Line line)
+    {
+        var n = line.End - line.Start;
+        var xs = new double[n + 1];
+        var lineX = line.Atoms.Count > 0 ? line.Atoms[0].X : 0;
+        var cursor = lineX;
+        var ai = 0;
+        for (var k = 0; k <= n; k++)
+        {
+            var idx = line.Start + k;
+            while (ai < line.Atoms.Count && idx >= line.Atoms[ai].Start + line.Atoms[ai].Count)
+            {
+                cursor = line.Atoms[ai].X + line.Atoms[ai].Width;
+                ai++;
+            }
+
+            if (ai < line.Atoms.Count && idx >= line.Atoms[ai].Start)
+            {
+                var a = line.Atoms[ai];
+                xs[k] = a.Kind == AtomKind.Word && idx > a.Start
+                    ? a.X + measurer.Width(PrefixText(a, idx - a.Start), a.Font)
+                    : a.Kind == AtomKind.Space && idx > a.Start ? a.X + a.Width * (idx - a.Start) / Math.Max(1, a.Count) : a.X;
+            }
+            else xs[k] = ai < line.Atoms.Count ? line.Atoms[ai].X : cursor;
+        }
+
+        line.Caret = xs;
+    }
+
+    private string PrefixText(Atom a, int elements)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (var k = 0; k < elements && a.Start + k < doc.Count; k++)
+        {
+            var e = doc[a.Start + k];
+            if (e.IsChar) sb.Append(char.ConvertFromUtf32(e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) ? e.Value : 0xFFFD));
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>Finds the element index nearest to a point (points from the page's text area) on a page.</summary>
+    public int HitTest(int page, double x, double y)
+    {
+        var pgs = Pages;
+        if (page < 0) return 0;
+        if (page >= pgs.Count) return doc.Count;
+        var lines = pgs[page].Lines;
+        if (lines.Count == 0) return doc.Count == 0 ? 0 : (page > 0 ? LastIndexBefore(page) : 0);
+        var line = lines[^1];
+        foreach (var l in lines)
+        {
+            if (y < l.Top + l.Height) { line = l; break; }
+        }
+
+        return IndexInLine(line, x);
+    }
+
+    private int LastIndexBefore(int page) => pages[page - 1].Lines.Count > 0 ? pages[page - 1].Lines[^1].End : doc.Count;
+
+    private int IndexInLine(Line line, double x)
+    {
+        if (line.Caret is null) BuildCaret(line);
+        var xs = line.Caret!;
+        var limit = line.End - line.Start;
+        // The caret may not go after the [HRt] that ends the paragraph; it goes before it.
+        if (line.EndsParagraph) limit = Math.Max(0, limit - 1);
+        var best = 0;
+        var bestDist = double.MaxValue;
+        for (var k = 0; k <= limit; k++)
+        {
+            var d = Math.Abs(line.Offset + xs[k] - x);
+            if (d < bestDist) { bestDist = d; best = k; }
+        }
+
+        return line.Start + best;
+    }
+
+    /// <summary>Gets the position of the line above or below the caret at the same x, or the same index if there is none.</summary>
+    public int MoveVertical(int index, int lines, double? wantX = null)
+    {
+        var c = Locate(index);
+        if (c.Line is null) return index;
+        var pgs = Pages;
+        var all = pgs.SelectMany(p => p.Lines).ToList();
+        var at = all.IndexOf(c.Line);
+        var to = Math.Clamp(at + lines, 0, all.Count - 1);
+        if (to == at) return lines < 0 ? 0 : (c.Line.EndsParagraph ? c.Line.End - 1 : c.Line.End);
+        return IndexInLine(all[to], wantX ?? c.X);
+    }
+
+    /// <summary>Gets the first and last element index of the line holding <paramref name="index"/>, for Home and End.</summary>
+    public (int Start, int End) LineBounds(int index)
+    {
+        var l = LineAt(index);
+        if (l is null) return (0, 0);
+        return (l.Start, l.EndsParagraph ? Math.Max(l.Start, l.End - 1) : l.End);
+    }
+}

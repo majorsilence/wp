@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Line, paragraph and page layout for Majorsilence.WP documents, independent of any UI toolkit.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Majorsilence.WP.Document\Majorsilence.WP.Document.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,29 @@
+# Feature matrix
+
+Source of truth for what Majorsilence.WP does. Each row is checked against the WordPerfect Office 2021 handbook
+unless noted. Status: **todo**, **partial**, **done**. A command that is not built is shown disabled in the UI.
+
+| Area | Feature | Phase | Status | Notes |
+|---|---|---|---|---|
+| Files | Read WP6 `.wpd` | 1 | partial | Lossless: unknown bytes are kept as hidden codes. All 43 readable regression documents open. Tables, lists, headers, footers and notes are not laid out; text inside notes is not shown. Undo text (WordPerfect's "invalid text") is hidden as libwpd does |
+| Files | Read WP 5 / 4.2 / 3 / 1 | 1 | todo | Detected (all 235 regression documents recognised) but not parsed; the app says so. The faithful libwpd port, `wpd2raw` and `.raw` comparison are deferred |
+| Files | Save WP6 `.wpd` | 4 | partial | Experimental: byte-exact round trip of real files, never opened in WordPerfect. Fonts and sizes set in the app are not written |
+| Files | Export DOCX, ODT; import DOCX, ODT | 6 | partial | Text, character attributes, font, size, colour, justification, line spacing, tabs, page breaks and page setup. Tables, pictures and styles are dropped |
+| Files | Plain text open and save | 2 | done | |
+| Window | Menu bar, toolbar, property bar, application bar | 3 | partial | Unbuilt menu items are disabled. Toolbar buttons are text, not icons (no artwork copied) |
+| Window | Ruler with draggable margins | 3 | partial | Margins only; tab stops are not draggable |
+| Window | Guidelines, shadow cursor | 6 | todo | |
+| Views | Draft, Page, zoom | 2 | done | Two Pages: todo |
+| Codes | Reveal Codes, docked bottom/left/right, drag out to delete | 3 | done | Alt+F3; double-click raises an event, no code dialogs yet |
+| Editing | Undo/redo, clipboard (text), Typeover | 2 | done | RTF/HTML clipboard needs a Forms change |
+| Editing | Find and replace text | 4 | done | Finding and replacing codes: todo |
+| Format | Attributes, font, size, justification, line spacing, margins, tabs, indent | 2 | done | |
+| Format | Styles, QuickFormat, columns, page numbering | 5 | todo | |
+| Insert | Headers/footers, footnotes/endnotes, tables | 5 | todo | Preserved on a read-save, not shown |
+| Insert | Pictures, text boxes, lines | 6 | todo | WPG needs a libwpg port |
+| Output | Print, print preview, PDF | 4 | done | Uses the screen layout |
+| Files | Autosave, backup | 4 | partial | `.bak` of the original on first save; no timed autosave |
+| Tools | Spell-as-you-go, QuickCorrect, Make It Fit | 6 | todo | |
+
+Backlog (not planned): macros, merge, PDF forms/import, eBook, legal tools, redaction, Grammatik, thesaurus,
+Classic 5.1 and Word workspace modes, equation editor, WP6 encryption.

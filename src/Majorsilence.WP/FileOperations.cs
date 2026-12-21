@@ -1,0 +1,102 @@
+using System.Text;
+using Majorsilence.WP.Document;
+using Majorsilence.WP.Document.Formats;
+
+namespace Majorsilence.WP;
+
+/// <summary>Loading and saving documents.</summary>
+internal static class FileOperations
+{
+    public const string OpenFilter = "All documents|*.wpd;*.docx;*.odt;*.txt|WordPerfect 6 documents (*.wpd)|*.wpd|Word documents (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|Text files (*.txt)|*.txt|All files (*.*)|*.*";
+    public const string ExportFilter = "Word document (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|PDF (*.pdf)|*.pdf";
+    public const string SaveFilter = "WordPerfect 6 document (*.wpd)|*.wpd|Text file (*.txt)|*.txt";
+
+    /// <summary>Reads a document from a file. Throws <see cref="InvalidDataException"/> with a message for the user when the format is not supported.</summary>
+    public static WpDocument Load(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        WpDocument doc;
+        if (bytes.Length > 4 && bytes[0] == 0xFF && bytes[1] == 'W' && bytes[2] == 'P' && bytes[3] == 'C')
+        {
+            if (!Wp6Format.CanRead(bytes))
+                throw new InvalidDataException("This WordPerfect file is an older format (or is password-protected). Only WordPerfect 6 documents can be opened so far.");
+            doc = Wp6Format.Read(bytes);
+        }
+        else if (bytes.Length > 4 && bytes[0] == 'P' && bytes[1] == 'K')
+        {
+            try
+            {
+                doc = path.EndsWith(".odt", StringComparison.OrdinalIgnoreCase) ? OdtFormat.Read(bytes) : DocxFormat.Read(bytes);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or System.Xml.XmlException)
+            {
+                throw new InvalidDataException("This file could not be read as a Word or OpenDocument document: " + ex.Message);
+            }
+
+            // Saving writes WordPerfect, so the file is a new document until saved.
+            doc.FilePath = null;
+            doc.Modified = false;
+            return doc;
+        }
+        else if (LooksLikeText(bytes))
+        {
+            doc = WpDocument.FromText(DecodeText(bytes));
+        }
+        else
+        {
+            throw new InvalidDataException("This file is not a format Majorsilence.WP can open yet.");
+        }
+
+        doc.FilePath = path;
+        doc.Modified = false;
+        return doc;
+    }
+
+    private static bool LooksLikeText(byte[] bytes)
+    {
+        var n = Math.Min(bytes.Length, 4096);
+        for (var i = 0; i < n; i++)
+            if (bytes[i] == 0 || (bytes[i] < 9) || (bytes[i] is > 13 and < 32 && bytes[i] != 27)) return false;
+        return true;
+    }
+
+    private static string DecodeText(byte[] bytes)
+    {
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+        try { return new UTF8Encoding(false, true).GetString(bytes); }
+        catch (ArgumentException) { return Encoding.Latin1.GetString(bytes); }
+    }
+
+    /// <summary>
+    /// Saves a document. A .wpd is written as WordPerfect 6 (experimental: nothing has checked the result against WordPerfect
+    /// itself) to a temporary file that then replaces the original, and the first save over an existing file keeps a .bak copy.
+    /// </summary>
+    public static void Save(WpDocument doc, string path)
+    {
+        var bytes = path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+            ? new UTF8Encoding(false).GetBytes(doc.GetText().Replace("\n", Environment.NewLine, StringComparison.Ordinal))
+            : Wp6Format.Write(doc);
+
+        var temp = path + ".tmp";
+        File.WriteAllBytes(temp, bytes);
+        if (File.Exists(path))
+        {
+            var backup = path + ".bak";
+            if (!File.Exists(backup)) File.Copy(path, backup);
+            File.Move(temp, path, true);
+        }
+        else File.Move(temp, path);
+
+        doc.FilePath = path;
+        doc.Modified = false;
+    }
+
+    /// <summary>Writes a copy in another format (.docx or .odt) without changing the document's own file or its modified state.</summary>
+    public static void Export(WpDocument doc, string path)
+    {
+        var bytes = path.EndsWith(".odt", StringComparison.OrdinalIgnoreCase) ? OdtFormat.Write(doc) : DocxFormat.Write(doc);
+        var temp = path + ".tmp";
+        File.WriteAllBytes(temp, bytes);
+        File.Move(temp, path, true);
+    }
+}

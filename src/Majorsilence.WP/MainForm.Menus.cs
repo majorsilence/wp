@@ -1,0 +1,310 @@
+using System.Drawing;
+using Majorsilence.Forms;
+using Majorsilence.WP.Controls;
+using Majorsilence.WP.Document;
+
+namespace Majorsilence.WP;
+
+public sealed partial class MainForm
+{
+    private ToolStripMenuItem? windowMenu;
+    private ToolStripMenuItem? revealItem;
+    private ToolStripMenuItem? rulerItem;
+    private ToolStripMenuItem? draftItem;
+    private ToolStripMenuItem? pageItem;
+    private readonly List<ToolStripMenuItem> justifyItems = [];
+    private ToolStripMenuItem? boldItem;
+    private ToolStripMenuItem? italicItem;
+    private ToolStripMenuItem? underlineItem;
+    private ToolStripMenuItem? undoItem;
+    private ToolStripMenuItem? redoItem;
+    private readonly List<ToolStripMenuItem> revealPositionItems = [];
+
+    // A menu item. A null handler means the feature is not built yet: the item is shown disabled so the menu matches
+    // WordPerfect's but nothing pretends to work.
+    private static ToolStripMenuItem Item(string text, Action? handler, Keys shortcut = Keys.None, string? shortcutText = null)
+    {
+        var item = new ToolStripMenuItem(text);
+        if (handler is null) item.Enabled = false;
+        else item.Click += (_, _) => handler();
+        if (shortcut != Keys.None)
+        {
+            item.ShortcutKeys = shortcut;
+        }
+        else if (shortcutText is not null) item.ShortcutKeyDisplayString = shortcutText;
+        return item;
+    }
+
+    private static ToolStripMenuItem SubMenu(string text, params ToolStripItem[] items)
+    {
+        var m = new ToolStripMenuItem(text);
+        foreach (var i in items) m.DropDownItems.Add(i);
+        return m;
+    }
+
+    private static ToolStripSeparator Sep() => new();
+
+    private void BuildMenus()
+    {
+        undoItem = Item("&Undo", () => view.Undo(), Keys.Control | Keys.Z);
+        redoItem = Item("&Redo", () => view.Redo(), Keys.Control | Keys.Shift | Keys.Z);
+
+        boldItem = Item("&Bold", () => view.ToggleAttribute(Attr.Bold), Keys.Control | Keys.B);
+        italicItem = Item("&Italic", () => view.ToggleAttribute(Attr.Italic), Keys.Control | Keys.I);
+        underlineItem = Item("&Underline", () => view.ToggleAttribute(Attr.Underline), Keys.Control | Keys.U);
+
+        menu.Items.Add(SubMenu("&File",
+            Item("&New", NewDocument, Keys.Control | Keys.N),
+            Item("New from &Project...", null),
+            Item("&Open...", OpenFile, Keys.Control | Keys.O),
+            Item("&Close", CloseCurrent, Keys.Control | Keys.F4),
+            Sep(),
+            Item("&Save", () => SaveCurrent(false), Keys.Control | Keys.S),
+            Item("Save &As...", () => SaveCurrent(true), Keys.F3),
+            Item("Save as &PDF...", SaveAsPdf),
+            Item("&Export to DOCX / ODT...", ExportCopy),
+            Sep(),
+            Item("&Print...", PrintDocument, Keys.Control | Keys.P),
+            Item("Print Pre&view", PrintPreview),
+            Sep(),
+            Item("Document &Properties...", null),
+            Sep(),
+            Item("E&xit", Close, Keys.Alt | Keys.F4)));
+
+        menu.Items.Add(SubMenu("&Edit",
+            undoItem,
+            redoItem,
+            Sep(),
+            Item("Cu&t", () => view.Cut(), Keys.Control | Keys.X),
+            Item("&Copy", () => view.Copy(), Keys.Control | Keys.C),
+            Item("&Paste", () => view.Paste(), Keys.Control | Keys.V),
+            Item("Paste &Special...", null),
+            Sep(),
+            Item("Select &All", () => view.SelectAll(), Keys.Control | Keys.A),
+            Sep(),
+            Item("&Find and Replace...", ShowFind, Keys.Control | Keys.F),
+            Item("Find &Next", () => view.FindNext(), Keys.Shift | Keys.F2),
+            Item("Find Pre&vious", () => view.FindNext(true), Keys.Alt | Keys.F2),
+            Item("&Go To...", GoToPage, Keys.Control | Keys.G)));
+
+        draftItem = Item("&Draft", () => SetViewMode(ViewMode.Draft), Keys.Control | Keys.F5);
+        pageItem = Item("&Page", () => SetViewMode(ViewMode.Page), Keys.Alt | Keys.F5);
+        revealItem = Item("Reveal &Codes", () => SetRevealCodes(!revealVisible), Keys.Alt | Keys.F3);
+        rulerItem = Item("&Ruler", () => ruler.Visible = !ruler.Visible, Keys.Alt | Keys.Shift | Keys.F3);
+        foreach (var (text, pos) in new[] { ("&Bottom", RevealCodesPosition.Bottom), ("&Left", RevealCodesPosition.Left), ("&Right", RevealCodesPosition.Right) })
+        {
+            var item = Item(text, () => SetRevealPosition(pos));
+            revealPositionItems.Add(item);
+        }
+
+        menu.Items.Add(SubMenu("&View",
+            draftItem,
+            pageItem,
+            Item("&Two Page", null),
+            Sep(),
+            SubMenu("&Zoom",
+                Item("&50%", () => view.Zoom = 0.5),
+                Item("&75%", () => view.Zoom = 0.75),
+                Item("&100%", () => view.Zoom = 1.0),
+                Item("1&50%", () => view.Zoom = 1.5),
+                Item("&200%", () => view.Zoom = 2.0),
+                Item("Page &Width", ZoomPageWidth),
+                Item("&Full Page", ZoomFullPage)),
+            Sep(),
+            revealItem,
+            SubMenu("Reveal Codes &Position", [.. revealPositionItems]),
+            rulerItem,
+            Item("&Toolbars...", null),
+            Item("&Guidelines", null),
+            Item("&Shadow Cursor", null),
+            Item("Show &Symbols", null)));
+
+        menu.Items.Add(SubMenu("&Insert",
+            Item("&Date/Time", InsertDate, Keys.Control | Keys.D),
+            Item("&Symbol...", null, shortcutText: "Ctrl+W"),
+            Item("&Page Break", () => InsertCode(Element.HPg), Keys.Control | Keys.Shift | Keys.Enter),
+            Sep(),
+            Item("&Header/Footer...", null),
+            Item("&Footnote / Endnote...", null),
+            Item("Page &Number...", null),
+            Item("&Table...", null, shortcutText: "F12"),
+            Item("&Image / Text Box...", null),
+            Item("&Line / Shape...", null)));
+
+        justifyItems.Clear();
+        foreach (var (text, j, key) in new[]
+                 {
+                     ("&Left", Justification.Left, Keys.Control | Keys.L), ("&Center", Justification.Center, Keys.Control | Keys.E),
+                     ("&Right", Justification.Right, Keys.Control | Keys.R), ("&Full", Justification.Full, Keys.Control | Keys.J),
+                     ("&All", Justification.FullAllLines, Keys.None),
+                 })
+        {
+            justifyItems.Add(Item(text, () => view.SetJustification(j), key));
+        }
+
+        menu.Items.Add(SubMenu("F&ormat",
+            Item("&Font...", ShowFontDialog, Keys.F9),
+            SubMenu("&Text",
+                boldItem,
+                italicItem,
+                underlineItem,
+                Item("&Double Underline", () => view.ToggleAttribute(Attr.DoubleUnderline)),
+                Item("&Strikeout", () => view.ToggleAttribute(Attr.Strikeout)),
+                Item("Su&perscript", () => view.ToggleAttribute(Attr.Superscript)),
+                Item("Su&bscript", () => view.ToggleAttribute(Attr.Subscript)),
+                Item("S&mall Caps", () => view.ToggleAttribute(Attr.SmallCaps)),
+                Item("&Redline", () => view.ToggleAttribute(Attr.Redline))),
+            SubMenu("&Justification", [.. justifyItems]),
+            SubMenu("Line &Spacing",
+                Item("&Single", () => SetSpacing(1)),
+                Item("&1.5 lines", () => SetSpacing(1.5)),
+                Item("&Double", () => SetSpacing(2))),
+            Sep(),
+            Item("&Margins / Page Setup...", ShowPageSetup, Keys.Control | Keys.F8),
+            Item("&Indent", () => InsertCode(new Element(CodeKind.Indent)), Keys.F7),
+            Item("&Columns...", null),
+            Item("&Styles...", null, shortcutText: "Alt+F8"),
+            Item("&QuickFormat", null)));
+
+        menu.Items.Add(SubMenu("T&able",
+            Item("&Create...", null, shortcutText: "F12"),
+            Item("&Format...", null, shortcutText: "Ctrl+F12"),
+            Item("&Borders / Fill...", null, shortcutText: "Shift+F12"),
+            Item("&Delete", null),
+            Item("&Formula...", null)));
+
+        menu.Items.Add(SubMenu("&Tools",
+            Item("&Spell Check...", null, shortcutText: "Ctrl+F1"),
+            Item("&Thesaurus...", null, shortcutText: "Alt+F1"),
+            Item("&Grammatik", null),
+            Item("&QuickCorrect...", null),
+            Sep(),
+            Item("&Word Count", ShowWordCount),
+            Item("&Sort...", null, shortcutText: "Alt+F9"),
+            Item("&Merge...", null, shortcutText: "Shift+F9"),
+            Item("Ma&cro", null),
+            Sep(),
+            Item("Se&ttings...", null, shortcutText: "Alt+F12")));
+
+        windowMenu = SubMenu("&Window",
+            Item("&Cascade", null),
+            Item("Tile &Horizontally", null),
+            Item("Tile &Vertically", null),
+            Sep());
+        menu.Items.Add(windowMenu);
+
+        menu.Items.Add(SubMenu("&Help",
+            Item("&About Majorsilence.WP", ShowAbout)));
+    }
+
+    private void RebuildWindowMenu()
+    {
+        if (windowMenu is null) return;
+        while (windowMenu.DropDownItems.Count > 4) windowMenu.DropDownItems.RemoveAt(4);
+        for (var i = 0; i < documents.Count; i++)
+        {
+            var doc = documents[i];
+            var item = new ToolStripMenuItem($"&{i + 1} {doc.Title}") { Checked = doc == current };
+            item.Click += (_, _) => ShowDocument(doc);
+            windowMenu.DropDownItems.Add(item);
+        }
+    }
+
+    // ---- commands ----------------------------------------------------------------------------------------------
+
+    private void SetViewMode(ViewMode mode)
+    {
+        view.Mode = mode;
+        UpdateBars();
+    }
+
+    private void ZoomPageWidth()
+    {
+        var available = view.ClientSize.Width - 60;
+        view.Zoom = available / (view.Document.Page.Width * 96.0);
+    }
+
+    private void ZoomFullPage()
+    {
+        var available = view.ClientSize.Height - 40;
+        view.Zoom = available / (view.Document.Page.Height * 96.0);
+    }
+
+    private void InsertCode(Element e)
+    {
+        var (s, en) = view.Selection;
+        var doc = view.Document;
+        doc.BeginGroup("Insert");
+        try
+        {
+            if (en > s) doc.Delete(s, en - s);
+            doc.Insert(s, e);
+            view.CaretIndex = s + 1;
+        }
+        finally { doc.EndGroup(); }
+    }
+
+    private void InsertDate() => view.TypeText(DateTime.Now.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.CurrentCulture));
+
+    private void SetSpacing(double spacing)
+    {
+        var (s, e) = view.Selection;
+        Formatting.SetLineSpacing(view.Document, s, e, spacing);
+    }
+
+    private void ShowFind()
+    {
+        findDialog ??= new FindReplaceDialog(view);
+        findDialog.Prepare();
+        findDialog.Show(this);
+    }
+
+    private void GoToPage()
+    {
+        var pages = view.TextLayout.Pages.Count;
+        var answer = Prompt.Ask(this, "Go To", $"Page number (1 to {pages}):", "1");
+        if (answer is null || !int.TryParse(answer, out var page)) return;
+        page = Math.Clamp(page, 1, pages);
+        var first = view.TextLayout.Pages[page - 1].Lines.FirstOrDefault();
+        view.CaretIndex = first?.Start ?? view.Document.Count;
+    }
+
+    private void ShowFontDialog()
+    {
+        using var dialog = new FontDialog();
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var f = dialog.Font;
+        var (s, e) = view.Selection;
+        var doc = view.Document;
+        doc.BeginGroup("Font");
+        try
+        {
+            Formatting.SetFont(doc, s, e, f.FamilyName);
+            Formatting.SetFontSize(doc, s, e, f.SizeInPoints);
+        }
+        finally { doc.EndGroup(); }
+    }
+
+    private void ShowPageSetup()
+    {
+        using var dialog = new PageSetupDialog(view.Document.Page);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (!dialog.Apply()) { MessageBox.Show(this, "The margins leave no room for text.", "Page Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+        view.ApplyPageSetup();
+    }
+
+    private void ShowWordCount()
+    {
+        var text = view.Document.GetText();
+        var words = text.Split([' ', '\n', '\t', '\f'], StringSplitOptions.RemoveEmptyEntries).Length;
+        var chars = text.Count(c => !char.IsWhiteSpace(c));
+        var paragraphs = text.Split('\n').Count(p => p.Trim().Length > 0);
+        MessageBox.Show(this, $"Pages: {view.TextLayout.Pages.Count}\nWords: {words}\nCharacters (without spaces): {chars}\nParagraphs: {paragraphs}",
+            "Word Count", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void ShowAbout()
+        => MessageBox.Show(this,
+            "Majorsilence.WP\n\nA word processor in the style of WordPerfect, written to exercise Majorsilence.Forms.\nLicensed under the LGPL 2.1 or later; file reading is derived from libwpd.\n\n\"WordPerfect\" is a trademark of its owner; this project is not affiliated with or endorsed by it.",
+            "About", MessageBoxButtons.OK, MessageBoxIcon.Information);
+}

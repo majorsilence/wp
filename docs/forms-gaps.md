@@ -1,0 +1,16 @@
+# Majorsilence.Forms gaps found while building Majorsilence.WP
+
+Changes made in `../Majorsilence.Forms` (uncommitted there; the Forms repo's own rules apply):
+
+| Gap | What was done |
+|---|---|
+| `DrawString` rounds the font size and snaps position; the editor needs a run at an exact baseline that matches `MeasureRunWidth` | Added `Graphics.DrawRun` and `Graphics.MeasureRunMetrics` (`DrawRunTests.cs`, 5 tests). |
+| `SplitContainer.Panel2Collapsed` left Panel1 at the splitter distance | Fixed in `SplitContainer.cs`; two tests fail without the fix. The app does not rely on it: with Reveal Codes hidden the view is a plain Fill control. |
+
+Gaps found and **not** changed:
+
+- The font engine keeps whole pixel sizes (14pt and 14.5pt render alike at 96 DPI). Layout measures at a 200px reference size and scales.
+- The clipboard carries text and images only. RTF and HTML copy and paste are not available.
+- No IME composition or caret-rectangle hook for custom controls was found, so input-method text is not supported.
+- Some `ToolStrip` members (`CanOverflow`, `GripStyle`, `LayoutStyle`) are stubs; the app's bars are plain strips.
+- `CapturePng` includes the window chrome and `ChromeOffset` reports 0; tests find the client origin by scanning for the background colour.

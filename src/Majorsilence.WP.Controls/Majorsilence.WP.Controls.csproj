@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UsesForms>true</UsesForms>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CA1812</NoWarn>
+    <Description>The document editing controls of Majorsilence.WP: the page view, Reveal Codes and the ruler.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Majorsilence.WP.Layout\Majorsilence.WP.Layout.csproj" />
+    <ProjectReference Include="..\Majorsilence.WP.Document\Majorsilence.WP.Document.csproj" />
+  </ItemGroup>
+</Project>

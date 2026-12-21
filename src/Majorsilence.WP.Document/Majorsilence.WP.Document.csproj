@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Code-stream document model, editing and undo for Majorsilence.WP. No UI dependency.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Majorsilence.Wpd\Majorsilence.Wpd.csproj" />
+  </ItemGroup>
+</Project>
