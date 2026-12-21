@@ -13,6 +13,7 @@ public sealed partial class MainForm
     private ToolStripMenuItem? draftItem;
     private ToolStripMenuItem? pageItem;
     private ToolStripMenuItem? twoPagesItem;
+    private ToolStripMenuItem? spellItem;
     private readonly List<ToolStripMenuItem> justifyItems = [];
     private ToolStripMenuItem? boldItem;
     private ToolStripMenuItem? italicItem;
@@ -90,6 +91,8 @@ public sealed partial class MainForm
 
         draftItem = Item("&Draft", () => SetViewMode(ViewMode.Draft), Keys.Control | Keys.F5);
         pageItem = Item("&Page", () => SetViewMode(ViewMode.Page), Keys.Alt | Keys.F5);
+        spellItem = Item("Spell &as You Go", () => view.SpellCheckAsYouGo = !view.SpellCheckAsYouGo);
+        spellItem.Checked = true;
         twoPagesItem = Item("&Two Pages", () => SetViewMode(ViewMode.TwoPages));
         revealItem = Item("Reveal &Codes", () => SetRevealCodes(!revealVisible), Keys.Alt | Keys.F3);
         rulerItem = Item("&Ruler", () => ruler.Visible = !ruler.Visible, Keys.Alt | Keys.Shift | Keys.F3);
@@ -177,7 +180,8 @@ public sealed partial class MainForm
             Item("&Formula...", null)));
 
         menu.Items.Add(SubMenu("&Tools",
-            Item("&Spell Check...", null, shortcutText: "Ctrl+F1"),
+            Item("&Spell Check...", ShowSpellCheck, Keys.Control | Keys.F1),
+            spellItem,
             Item("&Thesaurus...", null, shortcutText: "Alt+F1"),
             Item("&Grammatik", null),
             Item("&QuickCorrect...", null),
@@ -286,6 +290,12 @@ public sealed partial class MainForm
             Formatting.SetFontSize(doc, s, e, f.SizeInPoints);
         }
         finally { doc.EndGroup(); }
+    }
+
+    private void ShowSpellCheck()
+    {
+        using var dialog = new SpellCheckDialog(view);
+        dialog.ShowDialog(this);
     }
 
     private void InsertPageNumber()

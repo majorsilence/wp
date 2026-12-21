@@ -162,6 +162,7 @@ public sealed partial class MainForm
 
             draftItem!.Checked = view.Mode == ViewMode.Draft;
             pageItem!.Checked = view.Mode == ViewMode.Page;
+            spellItem!.Checked = view.SpellCheckAsYouGo;
             twoPagesItem!.Checked = view.Mode == ViewMode.TwoPages;
             revealItem!.Checked = revealVisible;
             rulerItem!.Checked = ruler.Visible;

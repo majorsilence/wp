@@ -230,6 +230,60 @@ public class DocumentView : Control
         Invalidate();
     }
 
+    private readonly Majorsilence.Forms.SpellCheck.SpellChecker spellChecker = new();
+    private readonly HashSet<string> ignoredWords = [];
+    private List<MisspelledWord> misspelled = [];
+    private bool spellDirty = true;
+    private bool spellAsYouGo = true;
+
+    /// <summary>Gets or sets whether misspelled words get a red wavy underline as you type.</summary>
+    public bool SpellCheckAsYouGo
+    {
+        get => spellAsYouGo;
+        set { spellAsYouGo = value; spellDirty = true; Invalidate(); }
+    }
+
+    /// <summary>Gets the misspelled words in the document (empty while spell checking is off).</summary>
+    public IReadOnlyList<MisspelledWord> MisspelledWords
+    {
+        get
+        {
+            if (spellDirty)
+            {
+                misspelled = spellAsYouGo ? SpellingScan.Find(document, spellChecker, ignoredWords) : [];
+                spellDirty = false;
+            }
+
+            return misspelled;
+        }
+    }
+
+    /// <summary>Gets suggestions for a misspelled word.</summary>
+    public IReadOnlyList<string> Suggestions(string word) => spellChecker.GetSuggestions(word);
+
+    /// <summary>Adds a word to the dictionary for this session.</summary>
+    public void AddToDictionary(string word)
+    {
+        spellChecker.AddToDictionary(word);
+        spellDirty = true;
+        Invalidate();
+    }
+
+    /// <summary>Stops flagging a word in this document until the program closes.</summary>
+    public void IgnoreWord(string word)
+    {
+        ignoredWords.Add(word);
+        spellDirty = true;
+        Invalidate();
+    }
+
+    /// <summary>Replaces the letters of a misspelled word with new text (the word's attribute codes inside it are replaced too).</summary>
+    public void ReplaceWord(MisspelledWord word, string replacement)
+    {
+        document.Replace(word.Start, word.End - word.Start, WpDocument.ToElements(replacement).ToArray(), "Spelling");
+        CaretIndex = word.Start + replacement.Length;
+    }
+
     /// <summary>Redraws the pages after a header or footer changed.</summary>
     public void ApplyHeaderFooter()
     {
@@ -389,6 +443,7 @@ public class DocumentView : Control
             }
 
             var w = (float)(a.Width * PxPerPoint);
+            if (a.Kind == AtomKind.Word && IsMisspelled(a.Start, a.Start + a.Count)) PaintSquiggle(g, (float)x, w, (float)(baseline + a.Font.Size * PxPerPoint * 0.18));
             using var pen = new Pen(color, 1);
             if (a.State.Has(Attr.Underline) || a.State.Has(Attr.DoubleUnderline))
             {
@@ -405,6 +460,39 @@ public class DocumentView : Control
         }
     }
 
+    // True when a word the checker flagged overlaps the elements [from, to) and the caret is not at the end of it (still being typed).
+    private bool IsMisspelled(int from, int to)
+    {
+        var words = MisspelledWords;
+        var lo = 0;
+        var hi = words.Count;
+        while (lo < hi)
+        {
+            var mid = (lo + hi) / 2;
+            if (words[mid].End <= from) lo = mid + 1;
+            else hi = mid;
+        }
+
+        for (var i = lo; i < words.Count && words[i].Start < to; i++)
+            if (!(caret >= words[i].Start && caret <= words[i].End && Focused)) return true;
+        return false;
+    }
+
+    private static void PaintSquiggle(Graphics g, float x, float width, float y)
+    {
+        using var pen = new Pen(Color.FromArgb(0xD0, 0, 0), 1);
+        const float step = 2;
+        var up = false;
+        var px = x;
+        for (var cx = x + step; cx <= x + width + step; cx += step)
+        {
+            var nx = Math.Min(cx, x + width);
+            g.DrawLine(pen, px, y + (up ? 0 : 2), nx, y + (up ? 2 : 0));
+            px = nx;
+            up = !up;
+        }
+    }
+
     private void PaintCaret(Graphics g)
     {
         var (x, y, h) = CaretPoint();
@@ -417,6 +505,7 @@ public class DocumentView : Control
 
     private void OnDocumentChanged(DocumentChange c)
     {
+        spellDirty = true;
         // Keep the caret on the same text when something changes before it.
         var end = c.Index + c.Removed;
         int Fix(int p) => p >= end ? p + c.Inserted - c.Removed : p > c.Index ? c.Index + Math.Min(c.Inserted, p - c.Index) : p;

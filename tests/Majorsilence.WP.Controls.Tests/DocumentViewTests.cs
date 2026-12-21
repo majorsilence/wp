@@ -193,4 +193,29 @@ public class DocumentViewTests
         HeadlessRenderer.Click(form, (int)x2 + 4, (int)y2 + 4);
         Assert.InRange(view.CaretIndex, secondStart, secondStart + "second page".Length);
     }
+
+    [Fact]
+    public void Spell_scan_finds_misspelled_words_through_formatting_codes_and_skips_acronyms_and_numbers()
+    {
+        var doc = WpDocument.FromText("The quick brwon fox. NASA saw 42 teh dogs.");
+        Formatting.ToggleAttribute(doc, 10, 12, Attr.Bold);   // "br" bold, "won" not: still one word
+        var found = SpellingScan.Find(doc, new Majorsilence.Forms.SpellCheck.SpellChecker());
+        Assert.Equal(["brwon", "teh"], found.Select(w => w.Word));
+        Assert.DoesNotContain(found, w => w.Word is "NASA" or "42");
+    }
+
+    [Fact]
+    public void Replacing_a_misspelled_word_fixes_it_and_undo_restores_it()
+    {
+        var (_, view) = Open("a speling error");
+        var word = Assert.Single(view.MisspelledWords);
+        Assert.Equal("speling", word.Word);
+        view.ReplaceWord(word, "spelling");
+        Assert.Equal("a spelling error", view.Document.GetText());
+        Assert.Empty(view.MisspelledWords);
+        view.Undo();
+        Assert.Equal("a speling error", view.Document.GetText());
+        view.SpellCheckAsYouGo = false;
+        Assert.Empty(view.MisspelledWords);
+    }
 }
