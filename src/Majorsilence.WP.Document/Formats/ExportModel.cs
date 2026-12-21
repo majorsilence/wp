@@ -25,6 +25,9 @@ public sealed class ExportParagraph
     /// <summary>Gets or sets whether a page break comes before the paragraph.</summary>
     public bool PageBreakBefore { get; set; }
 
+    /// <summary>Gets or sets whether the paragraph is drawn with a rule (a horizontal line) under it.</summary>
+    public bool Rule { get; set; }
+
     /// <summary>Gets or sets the number of the table the paragraph is in (counted from 0 through the document), or -1 outside tables.</summary>
     public int TableId { get; set; } = -1;
 
@@ -103,6 +106,12 @@ public static class ExportModel
                     // The office formats get the number as text, indented with tabs: they have no outline codes here.
                     FlushRun();
                     current.Runs.Add(new ExportRun(new string('\t', Math.Clamp(e.Value, 1, Outline.MaxLevel) - 1) + outline.Next(e.Value) + "\t", state.Clone()));
+                    break;
+                case CodeKind.HorizontalLine:
+                    // A horizontal line becomes a paragraph of its own with a border under it.
+                    FlushRun();
+                    if (current.Runs.Count > 0) EndParagraph();
+                    current.Rule = true;
                     break;
                 case CodeKind.Picture:
                     FlushRun();

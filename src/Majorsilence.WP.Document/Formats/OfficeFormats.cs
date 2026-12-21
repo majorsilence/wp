@@ -22,6 +22,7 @@ public static class DocxFormat
         {
             var pPr = new XElement(W + "pPr");
             if (p.PageBreakBefore) pPr.Add(new XElement(W + "pageBreakBefore"));
+            if (p.Rule) pPr.Add(new XElement(W + "pBdr", new XElement(W + "bottom", new XAttribute(W + "val", "single"), new XAttribute(W + "sz", 6), new XAttribute(W + "space", 1), new XAttribute(W + "color", "000000"))));
             if (Math.Abs(p.LineSpacing - 1) > 0.001)
                 pPr.Add(new XElement(W + "spacing", new XAttribute(W + "line", (int)Math.Round(p.LineSpacing * 240)), new XAttribute(W + "lineRule", "auto")));
             var jc = p.Justification switch { Justification.Center => "center", Justification.Right => "right", Justification.Full or Justification.FullAllLines => "both", _ => null };
@@ -332,6 +333,7 @@ public static class DocxFormat
             first = false;
             var pPr = p.Element(W + "pPr");
             if (pPr?.Element(W + "pageBreakBefore") is not null && items.Count > 0 && items[^1].Kind == CodeKind.HardReturn) { items.RemoveAt(items.Count - 1); items.Add(Element.HPg); }
+            if (pPr?.Element(W + "pBdr")?.Element(W + "bottom") is not null && !p.Elements(W + "r").Any()) items.Add(new Element(CodeKind.HorizontalLine));
             var jc = pPr?.Element(W + "jc")?.Attribute(W + "val")?.Value;
             var just = jc switch { "center" => Justification.Center, "right" => Justification.Right, "both" => Justification.Full, _ => Justification.Left };
             if (just != state.Justification)
@@ -543,7 +545,7 @@ public static class OdtFormat
         string ParaStyle(ExportParagraph p)
         {
             var align = p.Justification switch { Justification.Center => "center", Justification.Right => "end", Justification.Full or Justification.FullAllLines => "justify", _ => "start" };
-            var attrs = $" fo:text-align=\"{align}\" fo:line-height=\"{(p.LineSpacing * 100).ToString("0.##", inv)}%\"" + (p.PageBreakBefore ? " fo:break-before=\"page\"" : "");
+            var attrs = $" fo:text-align=\"{align}\" fo:line-height=\"{(p.LineSpacing * 100).ToString("0.##", inv)}%\"" + (p.PageBreakBefore ? " fo:break-before=\"page\"" : "") + (p.Rule ? " fo:border-bottom=\"0.5pt solid #000000\"" : "");
             if (!paraStyles.TryGetValue(attrs, out var name))
             {
                 name = "P" + (paraStyles.Count + 1);
@@ -736,7 +738,7 @@ public static class OdtFormat
 
         XNamespace officeNs = Office, textNs = Text, styleNs = Style, foNs = Fo;
         var textStyles = new Dictionary<string, (uint Attrs, double Size, string? Font, int Color)>();
-        var paraStyles = new Dictionary<string, (Justification J, double Spacing, bool Break)>();
+        var paraStyles = new Dictionary<string, (Justification J, double Spacing, bool Break, bool Rule)>();
         foreach (var st in content.Descendants(styleNs + "style"))
         {
             var name = st.Attribute(styleNs + "name")?.Value;
@@ -768,7 +770,7 @@ public static class OdtFormat
                 var sp = 1.0;
                 var lh = pp.Attribute(foNs + "line-height")?.Value;
                 if (lh is not null && lh.EndsWith('%')) double.TryParse(lh[..^1], NumberStyles.Float, CultureInfo.InvariantCulture, out sp);
-                paraStyles[name] = (j, sp is > 0 ? sp / 100 : 1, pp.Attribute(foNs + "break-before")?.Value == "page");
+                paraStyles[name] = (j, sp is > 0 ? sp / 100 : 1, pp.Attribute(foNs + "break-before")?.Value == "page", pp.Attribute(foNs + "border-bottom")?.Value is { } bb && !bb.StartsWith("none", StringComparison.Ordinal));
             }
         }
 
@@ -787,6 +789,7 @@ public static class OdtFormat
                 if (ps.Break && items.Count > 0 && items[^1].Kind == CodeKind.HardReturn) { items.RemoveAt(items.Count - 1); items.Add(Element.HPg); }
                 if (ps.J != state.Justification) { items.Add(new Element(CodeKind.Justification, (int)ps.J)); state.Justification = ps.J; }
                 if (Math.Abs(ps.Spacing - state.LineSpacing) > 0.001) { items.Add(new Element(CodeKind.LineSpacing, (int)Math.Round(ps.Spacing * 100))); state.LineSpacing = ps.Spacing; }
+                if (ps.Rule && !p.Nodes().Any()) items.Add(new Element(CodeKind.HorizontalLine));
             }
 
             void Walk(XNode node)

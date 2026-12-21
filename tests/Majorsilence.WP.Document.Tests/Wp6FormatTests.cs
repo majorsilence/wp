@@ -392,7 +392,9 @@ public class OfficeFormatTests
         items.Add(new Element(CodeKind.Footnote, 0, "The footnote text"));
         items.AddRange(WpDocument.ToElements(" and an endnote"));
         items.Add(new Element(CodeKind.Footnote, 1, "The endnote text"));
-        items.AddRange(WpDocument.ToElements(".\nTable follows\n"));
+        items.AddRange(WpDocument.ToElements(".\n"));
+        items.Add(new Element(CodeKind.HorizontalLine));
+        items.AddRange(WpDocument.ToElements("\nTable follows\n"));
         items.Add(new Element(CodeKind.TableStart, 2, 2));
         foreach (var cell in new[] { "a1", "b1", "a2", "b2" })
         {
@@ -548,6 +550,24 @@ public class OfficeFormatTests
             if (back.Page.Header is null) continue;     // an index that cannot take new packets leaves the file as it was
             Assert.Equal("Added header", back.Page.Header.Text);
             Assert.Contains(Enumerable.Range(0, back.Count), i => back[i].Kind == CodeKind.Font && ((RawCode)back[i].Data!).Label == "Liberation Mono");
+        }
+    }
+
+    [Fact]
+    public void Horizontal_lines_round_trip_through_docx_and_odt()
+    {
+        var items = WpDocument.ToElements("above\n").ToList();
+        items.Add(new Element(CodeKind.HorizontalLine));
+        items.AddRange(WpDocument.ToElements("\nbelow"));
+        var d = new WpDocument();
+        d.Load(items);
+        foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
+        {
+            Assert.Equal("above\n\nbelow", back.GetText());
+            Assert.Equal(1, Enumerable.Range(0, back.Count).Count(i => back[i].Kind == CodeKind.HorizontalLine));
+            var at = Enumerable.Range(0, back.Count).Single(i => back[i].Kind == CodeKind.HorizontalLine);
+            Assert.Equal(CodeKind.HardReturn, back[at - 1].Kind);
+            Assert.Equal(CodeKind.HardReturn, back[at + 1].Kind);
         }
     }
 
