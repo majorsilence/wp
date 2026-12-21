@@ -20,7 +20,8 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Views | Draft, Page, Two Pages, zoom | 2 | done | |
 | Codes | Reveal Codes, docked bottom/left/right, drag out to delete | 3 | done | Alt+F3; double-click raises an event, no code dialogs yet |
 | Editing | Undo/redo, clipboard (text), Typeover | 2 | done | RTF/HTML clipboard needs a Forms change |
-| Editing | Find and replace text | 4 | done | Finding and replacing codes: todo |
+| Editing | Find and replace text | 4 | done | |
+| Editing | Find Code | 4 | partial | Edit > Find Code: find the next/previous code of a kind (attributes, tab, indent, page break, justification, spacing, font, size, colour, footnote, image, line, outline number), wrapping round; Replace All deletes the codes of a kind or swaps one attribute for another (or Tab for Indent). Not combined with text searches; no code parameters (such as only 14 pt) |
 | Format | Attributes, font, size, justification, line spacing, margins, tabs, indent | 2 | done | |
 | Format | Page numbering | 5 | done | Insert > Page Number puts `#` in the header or footer, left, centre or right |
 | Insert | Bullets and numbering | 5 | partial | Insert > Bullets / Numbering: a bullet or `n.` plus an [->Indent] at the start of each selected paragraph (wrapped lines hang), toggles off, converts between kinds. Numbers are typed text, not live: they do not renumber when paragraphs move. No outline levels or number styles |

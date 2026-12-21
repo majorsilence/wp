@@ -86,6 +86,7 @@ public sealed partial class MainForm
             Item("Select &All", () => view.SelectAll(), Keys.Control | Keys.A),
             Sep(),
             Item("&Find and Replace...", ShowFind, Keys.Control | Keys.F),
+            Item("Find &Code...", ShowFindCode),
             Item("Find &Next", () => view.FindNext(), Keys.Shift | Keys.F2),
             Item("Find Pre&vious", () => view.FindNext(true), Keys.Alt | Keys.F2),
             Item("&Go To...", GoToPage, Keys.Control | Keys.G)));
@@ -273,6 +274,12 @@ public sealed partial class MainForm
     {
         var (s, e) = view.Selection;
         Formatting.SetLineSpacing(view.Document, s, e, spacing);
+    }
+
+    private void ShowFindCode()
+    {
+        using var dialog = new FindCodeDialog(view);
+        dialog.ShowDialog(this);
     }
 
     private void ShowFind()

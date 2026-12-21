@@ -422,4 +422,32 @@ public class DocumentViewTests
 
         return 0;
     }
+
+    [Fact]
+    public void Find_Code_finds_wraps_replaces_and_deletes_codes()
+    {
+        var (_, view) = Open("one two three");
+        view.Select(0, 3);
+        view.ToggleAttribute(Attr.Bold);
+        view.Select(8, 13);
+        view.ToggleAttribute(Attr.Bold);
+        var bold = CodeSearch.Codes.Single(c => c.Label == "Bold");
+        var italic = CodeSearch.Codes.Single(c => c.Label == "Italic");
+        var first = CodeSearch.Find(view.Document, bold, 0, false);
+        Assert.Equal(CodeKind.AttrOn, view.Document[first].Kind);
+        var second = CodeSearch.Find(view.Document, bold, first + 1, false);
+        Assert.True(second > first);
+        Assert.Equal(first, CodeSearch.Find(view.Document, bold, view.Document.Count, false));   // wraps round
+        Assert.Equal(-1, CodeSearch.Find(view.Document, italic, 0, false));
+
+        Assert.True(bold.CanReplaceWith(italic));
+        Assert.False(bold.CanReplaceWith(CodeSearch.Codes.Single(c => c.Label == "Tab")));
+        Assert.Equal(4, CodeSearch.ReplaceAll(view.Document, bold, italic));                  // two pairs
+        Assert.False(view.Document.StateAt(ElementIndex(view, 1)).Has(Attr.Bold));
+        Assert.True(view.Document.StateAt(ElementIndex(view, 1)).Has(Attr.Italic));
+        Assert.Equal(0, CodeSearch.ReplaceAll(view.Document, bold, null));
+        Assert.Equal(4, CodeSearch.ReplaceAll(view.Document, italic, null));
+        Assert.Equal("one two three", view.Document.GetText());
+        Assert.DoesNotContain(Enumerable.Range(0, view.Document.Count), i => !view.Document[i].IsChar);
+    }
 }
