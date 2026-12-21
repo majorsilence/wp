@@ -123,6 +123,29 @@ public class Wp6FormatTests
     }
 
     [Fact]
+    public void Wp3_mac_documents_open_and_their_text_matches_libwpd()
+    {
+        TestSet.RequireOrSkip();
+        var checkedCount = 0;
+        var off = new List<string>();
+        foreach (var f in TestSet.Documents("WP3"))
+        {
+            var bytes = File.ReadAllBytes(f);
+            if (!File.Exists(f + ".raw") || !Wp3Format.CanRead(bytes)) continue;
+            var raw = File.ReadAllText(f + ".raw");
+            var expected = string.Concat(Regex.Matches(raw, "insertText\\(text: (.*)\\)$", RegexOptions.Multiline).Select(m => m.Groups[1].Value));
+            static string Letters(string s) => new(s.Where(char.IsLetterOrDigit).ToArray());
+            var a = Letters(expected).Length;
+            var b = Letters(Wp3Format.Read(bytes).GetText()).Length;
+            checkedCount++;
+            if (b > a * 1.3 + 20 || b < a * 0.6 - 20) off.Add($"{Path.GetFileName(f)}: libwpd {a}, ours {b}");
+        }
+
+        Assert.True(checkedCount >= 20, "found only " + checkedCount + " WP3 documents");
+        Assert.True(off.Count == 0, string.Join("; ", off));
+    }
+
+    [Fact]
     public void Plain_text_is_not_mistaken_for_wp42()
     {
         Assert.False(Wp42Format.CanRead("Hello, world\nplain text\n"u8));

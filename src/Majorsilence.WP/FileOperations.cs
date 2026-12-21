@@ -22,17 +22,17 @@ internal static class FileOperations
             {
                 doc = Wp6Format.Read(bytes);
             }
-            else if (Wp5Format.CanRead(bytes))
+            else if (Wp5Format.CanRead(bytes) || Wp3Format.CanRead(bytes))
             {
-                doc = Wp5Format.Read(bytes);
-                // There is no WordPerfect 5 writer, so saving would silently convert the file: make it a new document instead.
+                doc = Wp5Format.CanRead(bytes) ? Wp5Format.Read(bytes) : Wp3Format.Read(bytes);
+                // There is no writer for these formats, so saving would silently convert the file: make it a new document instead.
                 doc.FilePath = null;
                 doc.Modified = false;
                 return doc;
             }
             else
             {
-                throw new InvalidDataException("This WordPerfect file is an older format (or is password-protected). Only WordPerfect 1, 4.2, 5 and 6 documents can be opened so far.");
+                throw new InvalidDataException("This WordPerfect file is an older format (or is password-protected). Only WordPerfect 1, 3 (Mac), 4.2, 5 and 6 documents can be opened so far.");
             }
         }
         else if (bytes.Length > 4 && bytes[0] == 'P' && bytes[1] == 'K')

@@ -17,10 +17,10 @@ public class RealDocumentTests
         var shots = Environment.GetEnvironmentVariable("WP_SHOT_DIR");
         var opened = 0;
         var slow = new List<string>();
-        foreach (var path in TestSet.Documents("WP6").Concat(TestSet.Documents("WP5")).Concat(TestSet.Documents("WP4")).Concat(TestSet.Documents("WP1")))
+        foreach (var path in TestSet.Documents("WP6").Concat(TestSet.Documents("WP5")).Concat(TestSet.Documents("WP4")).Concat(TestSet.Documents("WP1")).Concat(TestSet.Documents("WP3")))
         {
             var head = File.ReadAllBytes(path);
-            if (!Wp6Format.CanRead(head) && !Wp5Format.CanRead(head) && !Wp1Format.CanRead(head) && !Wp42Format.CanRead(head)) continue;
+            if (!Wp6Format.CanRead(head) && !Wp5Format.CanRead(head) && !Wp1Format.CanRead(head) && !Wp42Format.CanRead(head) && !Wp3Format.CanRead(head)) continue;
             var form = new MainForm { Width = 1100, Height = 780 };
             form.Show();
             var sw = Stopwatch.StartNew();
@@ -38,7 +38,7 @@ public class RealDocumentTests
             opened++;
         }
 
-        Assert.True(opened > 70, "only " + opened + " documents were opened");
+        Assert.True(opened > 90, "only " + opened + " documents were opened");
         Assert.True(slow.Count == 0, string.Join("; ", slow));
     }
 }
