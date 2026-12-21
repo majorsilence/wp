@@ -430,6 +430,10 @@ public class OfficeFormatTests
             File.WriteAllBytes(Path.Combine(dir, "edited.wpd"), Wp6Format.Write(edited));
         }
 
+        var noted = WpDocument.FromText("Text with a footnote and an endnote.");
+        noted.Insert(23, new Element(CodeKind.Footnote, 0, "The footnote body"));
+        noted.Insert(noted.Count - 1, new Element(CodeKind.Footnote, 1, "The endnote body"));
+        File.WriteAllBytes(Path.Combine(dir, "notes.wpd"), Wp6Format.Write(noted));
         var plain = WpDocument.FromText("Plain document\nSecond line");
         File.WriteAllBytes(Path.Combine(dir, "plain.wpd"), Wp6Format.Write(plain));
         d.Page.Columns = 2;
@@ -449,8 +453,9 @@ public class OfficeFormatTests
         d.Page.Footer = new HeaderFooter("Page " + HeaderFooter.PageNumber);
         d.Page.FooterB = new HeaderFooter("Even footer");
         d.Page.HeaderFooterEdited = true;
+        d.Insert(3, new Element(CodeKind.Footnote, 0, "A note"));
         var back = Wp6Format.Read(Wp6Format.Write(d));
-        Assert.Equal("Big Arial typewriter", back.GetText());
+        Assert.Equal("Big Arial typewriter", back.GetText());   // note groups come back as hidden codes
         Assert.Equal(["Arial", "Courier New"], Enumerable.Range(0, back.Count).Where(i => back[i].Kind == CodeKind.Font).Select(i => ((RawCode)back[i].Data!).Label));
         var size = Enumerable.Range(0, back.Count).Single(i => back[i].Kind == CodeKind.FontSize);
         Assert.Equal(1600, back[size].Value);

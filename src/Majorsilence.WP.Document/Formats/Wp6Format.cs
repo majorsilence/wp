@@ -28,6 +28,7 @@ public static class Wp6Format
     private const int EolGroupId = 0xD0;
     private const int TabGroupId = 0xE0;
     private const int HeaderFooterGroupId = 0xD6;
+    private const int FootnoteGroupId = 0xD7;
     private const int DisplayNumberGroupId = 0xDA;
     private const int GeneralTextPacketType = 0x08;
 
@@ -714,6 +715,23 @@ public static class Wp6Format
                 BinaryPrimitives.WriteUInt16LittleEndian(content.AsSpan(4), (ushort)pid);
                 BinaryPrimitives.WriteUInt16LittleEndian(content.AsSpan(6), units);
                 Group(o, CharacterGroupId, 0x1A, 0x80, [(ushort)pid], content);
+                break;
+            }
+            case CodeKind.Footnote when e.Data is string note:
+            {
+                // The note's text goes in its own text packet; the body holds an "on" code naming it and an "off" code.
+                using var text = new MemoryStream();
+                foreach (var rune in note.EnumerateRunes())
+                {
+                    if (rune.Value == '\n') text.WriteByte(0xCC);
+                    else WriteChar(text, rune.Value);
+                }
+
+                var pid = plan.AddText(text.ToArray());
+                if (pid < 0) break;
+                var endnote = e.Value == 1;
+                Group(o, FootnoteGroupId, (byte)(endnote ? 0x02 : 0x00), 0x80, [(ushort)pid], [], [0, 0, 0, 0, 0]);
+                Group(o, FootnoteGroupId, (byte)(endnote ? 0x03 : 0x01), 0, [], []);
                 break;
             }
             case CodeKind.FontSize:
