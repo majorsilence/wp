@@ -663,6 +663,41 @@ public class OfficeFormatTests
     }
 
     [Fact]
+    public void Newspaper_columns_in_a_file_become_the_documents_columns_and_survive_unchanged()
+    {
+        var d = WpDocument.FromText("one two three");
+        d.Page.Columns = 3;
+        d.Page.ColumnGap = 0.25;
+        var bytes = Wp6Format.Write(d);
+        var back = Wp6Format.Read(bytes);
+        Assert.Equal(3, back.Page.Columns);
+        Assert.Equal(0.25, back.Page.ColumnGap, 3);
+        Assert.Equal(bytes, Wp6Format.Write(back));                 // unchanged columns: the file's own code is kept
+        back.Page.Columns = 2;
+        var changed = Wp6Format.Read(Wp6Format.Write(back));       // changed: the old code is replaced, not doubled
+        Assert.Equal(2, changed.Page.Columns);
+        Assert.Equal(1, Enumerable.Range(0, changed.Count).Count(i => changed[i].Data is RawCode { Label: "Columns" }));
+        back.Page.Columns = 1;
+        Assert.Equal(1, Wp6Format.Read(Wp6Format.Write(back)).Page.Columns);
+    }
+
+    [Fact]
+    public void Columns_in_real_files_are_read()
+    {
+        TestSet.RequireOrSkip();
+        var withColumns = 0;
+        foreach (var path in Wp6FormatTests.Readable())
+        {
+            var bytes = File.ReadAllBytes(path);
+            var doc = Wp6Format.Read(bytes);
+            if (doc.Page.Columns > 1) withColumns++;
+            Assert.Equal(bytes, Wp6Format.Write(doc));
+        }
+
+        Assert.True(withColumns >= 1, "no regression document has newspaper columns");
+    }
+
+    [Fact]
     public void Header_B_serves_even_pages_and_A_the_rest()
     {
         var page = new PageSetup { Header = new HeaderFooter("A"), FooterB = new HeaderFooter("FB") };

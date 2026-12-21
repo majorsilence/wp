@@ -526,6 +526,18 @@ public static class Wp6Format
 
         switch (id)
         {
+            // Define Text Columns: newspaper columns become the document's columns; the code stays as it was.
+            case ColumnGroupId when sub == 2 && !inSubDocument && doc.Page.ColumnsRead == 0 && U8(content + 5) is > 1 and <= 6 && (U8(content) & 3) <= 1:
+            {
+                var n = U8(content + 5);
+                var fixedGap = U8(content + 6 + 3) == 1;
+                var gap = fixedGap ? U16(content + 6 + 3 + 1) / 1200.0 : 0.5;
+                doc.Page.Columns = n;
+                doc.Page.ColumnGap = Math.Clamp(gap, 0, 2);
+                doc.Page.ColumnsRead = n;
+                doc.Page.ColumnGapRead = doc.Page.ColumnGap;
+                return Unk("Columns");
+            }
             case CharacterGroupId when sub == 0x2A: return Unk("Tbl Def");
             case CharacterGroupId when sub == 0x2B: return Unk("Tbl DefEnd");
             case CharacterGroupId when sub == 0x2C: return Unk("Tbl Col");
@@ -643,10 +655,12 @@ public static class Wp6Format
             Group(body, ColumnGroupId, 1, 0, [], BitConverter.GetBytes(Wpu(doc.Page.Right)));
         }
 
-        if (doc.Page.Columns > 1)
+        var columnsChanged = doc.Page.Columns != Math.Max(doc.Page.ColumnsRead, 1) || (doc.Page.ColumnsRead > 0 && Math.Abs(doc.Page.ColumnGap - doc.Page.ColumnGapRead) > 0.001);
+        var columnsKept = doc.Page.ColumnsRead > 0 && !columnsChanged;
+        if (!columnsKept && (doc.Page.Columns > 1 || doc.Page.ColumnsRead > 0))
         {
             // Define Text Columns: type, line spacing in the text column definition (1.0), the count, then a width for each column and gap.
-            var n = Math.Min(doc.Page.Columns, 6);
+            var n = Math.Clamp(doc.Page.Columns, 1, 6);
             var gap = (int)Math.Clamp(Math.Round(doc.Page.ColumnGap * 1200), 0, 6000);
             var text = (int)Math.Clamp(Math.Round(doc.Page.TextWidth * 1200), 1200, 60000);
             var each = Math.Max(1, (text - gap * (n - 1)) / n);
@@ -680,6 +694,7 @@ public static class Wp6Format
             var e = doc[i];
             if (e.IsChar) seenText = true;
             if (skipMargins && !seenText && e.Data is RawCode { Label: "Top Mar" or "Bot Mar" or "Lft Mar" or "Rgt Mar" or "Paper Sz/Typ" }) continue;
+            if (!columnsKept && e.Data is RawCode { Label: "Columns" }) continue;
             if (rewriteHeaders && e.Data is RawCode { Label: "Header A" or "Header B" or "Footer A" or "Footer B" }) continue;
             WriteElement(body, e, plan, font);
         }

@@ -48,6 +48,12 @@ public sealed class PageSetup
     /// <summary>Gets the tab stops set one by one, in inches from the left margin, in order. Past the last one, stops repeat at <see cref="TabInterval"/>.</summary>
     public List<double> TabStops { get; } = [];
 
+    /// <summary>Gets or sets the number of columns read from a file's own column definition (0 when it had none). The writer keeps that definition while the columns are unchanged.</summary>
+    public int ColumnsRead { get; set; }
+
+    /// <summary>Gets or sets the gap, in inches, of the column definition read from a file.</summary>
+    public double ColumnGapRead { get; set; }
+
     /// <summary>Returns the position, in points from the left margin, of the next tab stop after <paramref name="x"/> points.</summary>
     public double NextTabStop(double x)
     {
