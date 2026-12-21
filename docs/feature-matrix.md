@@ -38,3 +38,4 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 
 Backlog (not planned): macros, merge, PDF forms/import, eBook, legal tools, redaction, Grammatik, thesaurus,
 Classic 5.1 and Word workspace modes, equation editor, WP6 encryption.
+| Tools | Settings | 6 | partial | Tools > Settings (Alt+F12): recovery-copy interval, spell as you go, QuickCorrect and the default view, kept as JSON in the user's application data folder. WordPerfect's many other options (display, environment, files, summary, conversion) are not built |

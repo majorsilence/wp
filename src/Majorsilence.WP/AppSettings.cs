@@ -1,0 +1,64 @@
+using System.Text.Json;
+using Majorsilence.WP.Controls;
+
+namespace Majorsilence.WP;
+
+/// <summary>The few options kept between runs, stored as JSON in the user's application data folder.</summary>
+internal sealed class AppSettings
+{
+    /// <summary>Gets or sets where the settings file is. Tests point this at a temporary folder.</summary>
+    public static string FilePath { get; set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Majorsilence.WP", "settings.json");
+
+    /// <summary>Gets or sets the seconds between recovery copies (10 to 3600).</summary>
+    public int AutosaveSeconds { get; set; } = 120;
+
+    /// <summary>Gets or sets whether misspelled words are underlined as you type.</summary>
+    public bool SpellAsYouGo { get; set; } = true;
+
+    /// <summary>Gets or sets whether QuickCorrect fixes typing as you go.</summary>
+    public bool QuickCorrect { get; set; } = true;
+
+    /// <summary>Gets or sets the view new windows open in.</summary>
+    public ViewMode View { get; set; } = ViewMode.Page;
+
+    /// <summary>Returns a copy with out-of-range values brought back into range.</summary>
+    public AppSettings Normalised()
+    {
+        AutosaveSeconds = Math.Clamp(AutosaveSeconds, 10, 3600);
+        if (!Enum.IsDefined(View)) View = ViewMode.Page;
+        return this;
+    }
+
+    /// <summary>Reads the settings, or the defaults when the file is missing or unreadable.</summary>
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath)) return (JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings()).Normalised();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // A damaged or locked settings file must never stop the program starting.
+        }
+
+        return new AppSettings();
+    }
+
+    /// <summary>Writes the settings; returns false when the file could not be written.</summary>
+    public bool Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            var temp = FilePath + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(Normalised()));
+            File.Move(temp, FilePath, true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}

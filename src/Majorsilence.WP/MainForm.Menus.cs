@@ -199,7 +199,7 @@ public sealed partial class MainForm
             Item("&Merge...", null, shortcutText: "Shift+F9"),
             Item("Ma&cro", null),
             Sep(),
-            Item("Se&ttings...", null, shortcutText: "Alt+F12")));
+            Item("Se&ttings...", ShowSettings, Keys.Alt | Keys.F12)));
 
         windowMenu = SubMenu("&Window",
             Item("&Cascade", null),
@@ -298,6 +298,20 @@ public sealed partial class MainForm
             Formatting.SetFontSize(doc, s, e, f.SizeInPoints);
         }
         finally { doc.EndGroup(); }
+    }
+
+    private void ShowSettings()
+    {
+        var current = AppSettings.Load();
+        current.SpellAsYouGo = view.SpellCheckAsYouGo;
+        current.QuickCorrect = view.QuickCorrectEnabled;
+        current.View = view.Mode;
+        using var dialog = new SettingsDialog(current);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var result = dialog.Result;
+        ApplySettings(result);
+        if (!result.Save())
+            MessageBox.Show(this, "The settings are in effect but could not be saved.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private void InsertFootnote()

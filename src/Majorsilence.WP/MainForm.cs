@@ -67,7 +67,17 @@ public sealed partial class MainForm : Form
         FormClosing += OnFormClosing;
         autosaveTimer.Tick += (_, _) => AutosaveNow();
         autosaveTimer.Start();
+        ApplySettings(AppSettings.Load());
         UpdateBars();
+    }
+
+    /// <summary>Puts the settings into effect.</summary>
+    internal void ApplySettings(AppSettings settings)
+    {
+        autosaveTimer.Interval = settings.AutosaveSeconds * 1000;
+        view.SpellCheckAsYouGo = settings.SpellAsYouGo;
+        view.QuickCorrectEnabled = settings.QuickCorrect;
+        view.Mode = settings.View;
     }
 
     private readonly Majorsilence.Forms.Timer autosaveTimer = new() { Interval = 120_000 };

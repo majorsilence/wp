@@ -1,3 +1,4 @@
+using Majorsilence.WP.Controls;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Headless;
 using Majorsilence.WP.Document;
@@ -148,6 +149,37 @@ public class MainFormTests
             Assert.Contains("1 Source: the annual report", text, StringComparison.Ordinal);
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Settings_round_trip_through_their_file_and_a_damaged_file_gives_the_defaults()
+    {
+        var old = AppSettings.FilePath;
+        var dir = Path.Combine(Path.GetTempPath(), "wp-settings-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            AppSettings.FilePath = Path.Combine(dir, "settings.json");
+            Assert.Equal(120, AppSettings.Load().AutosaveSeconds);
+            Assert.True(new AppSettings { AutosaveSeconds = 30, SpellAsYouGo = false, View = ViewMode.TwoPages }.Save());
+            var back = AppSettings.Load();
+            Assert.Equal(30, back.AutosaveSeconds);
+            Assert.False(back.SpellAsYouGo);
+            Assert.Equal(ViewMode.TwoPages, back.View);
+            File.WriteAllText(AppSettings.FilePath, "{ not json");
+            Assert.Equal(120, AppSettings.Load().AutosaveSeconds);
+            File.WriteAllText(AppSettings.FilePath, "{\"AutosaveSeconds\": 1}");
+            Assert.Equal(10, AppSettings.Load().AutosaveSeconds);
+            var form = Open();
+            form.ApplySettings(new AppSettings { SpellAsYouGo = false, QuickCorrect = false, View = ViewMode.Draft });
+            Assert.False(form.View.SpellCheckAsYouGo);
+            Assert.False(form.View.QuickCorrectEnabled);
+            Assert.Equal(ViewMode.Draft, form.View.Mode);
+        }
+        finally
+        {
+            AppSettings.FilePath = old;
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
     }
 
     [Fact]

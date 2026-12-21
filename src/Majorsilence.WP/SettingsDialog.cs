@@ -1,0 +1,49 @@
+using Majorsilence.Forms;
+using Majorsilence.WP.Controls;
+
+namespace Majorsilence.WP;
+
+/// <summary>Edits <see cref="AppSettings"/>.</summary>
+internal sealed class SettingsDialog : Form
+{
+    private readonly NumericUpDown seconds = new() { Left = 200, Top = 12, Width = 70, Minimum = 10, Maximum = 3600 };
+    private readonly CheckBox spell = new() { Left = 12, Top = 44, Width = 260, Text = "Spell check as you type" };
+    private readonly CheckBox quick = new() { Left = 12, Top = 70, Width = 260, Text = "QuickCorrect as you type" };
+    private readonly ComboBox view = new() { Left = 200, Top = 100, Width = 90, DropDownStyle = ComboBoxStyle.DropDownList };
+
+    public SettingsDialog(AppSettings settings)
+    {
+        Text = "Settings";
+        Width = 320;
+        Height = 215;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        seconds.Value = Math.Clamp(settings.AutosaveSeconds, 10, 3600);
+        spell.Checked = settings.SpellAsYouGo;
+        quick.Checked = settings.QuickCorrect;
+        view.Items.AddRange(["Draft", "Page", "Two Pages"]);
+        view.SelectedIndex = settings.View switch { ViewMode.Draft => 0, ViewMode.TwoPages => 2, _ => 1 };
+        Controls.Add(new Label { Text = "Recovery copy every (seconds):", Left = 12, Top = 15, Width = 185 });
+        Controls.Add(seconds);
+        Controls.Add(spell);
+        Controls.Add(quick);
+        Controls.Add(new Label { Text = "Open documents in view:", Left = 12, Top = 103, Width = 185 });
+        Controls.Add(view);
+        var ok = new Button { Text = "OK", Left = 140, Top = 140, Width = 70, DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Cancel", Left = 218, Top = 140, Width = 70, DialogResult = DialogResult.Cancel };
+        Controls.Add(ok);
+        Controls.Add(cancel);
+        AcceptButton = ok;
+        CancelButton = cancel;
+    }
+
+    /// <summary>Gets the settings as edited.</summary>
+    public AppSettings Result => new()
+    {
+        AutosaveSeconds = (int)seconds.Value,
+        SpellAsYouGo = spell.Checked,
+        QuickCorrect = quick.Checked,
+        View = view.SelectedIndex switch { 0 => ViewMode.Draft, 2 => ViewMode.TwoPages, _ => ViewMode.Page },
+    };
+}
