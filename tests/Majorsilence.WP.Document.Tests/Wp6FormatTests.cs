@@ -78,6 +78,33 @@ public class Wp6FormatTests
     }
 
     [Fact]
+    public void Wp42_documents_open_and_their_text_matches_libwpd()
+    {
+        TestSet.RequireOrSkip();
+        var checkedCount = 0;
+        foreach (var f in TestSet.Documents("WP4"))
+        {
+            var bytes = File.ReadAllBytes(f);
+            // The directory also holds a WordPerfect 1 file (B_WP1), which has no WP4.2 groups.
+            if (!File.Exists(f + ".raw") || !Wp42Format.CanRead(bytes)) continue;
+            var raw = File.ReadAllText(f + ".raw");
+            var expected = string.Concat(Regex.Matches(raw, "insertText\\(text: (.*)\\)$", RegexOptions.Multiline).Select(m => m.Groups[1].Value));
+            static string Letters(string s) => new(s.Where(char.IsLetterOrDigit).ToArray());
+            Assert.Equal(Letters(expected), Letters(Wp42Format.Read(bytes).GetText()));
+            checkedCount++;
+        }
+
+        Assert.True(checkedCount >= 1, "found only " + checkedCount + " WP4.2 documents");
+    }
+
+    [Fact]
+    public void Plain_text_is_not_mistaken_for_wp42()
+    {
+        Assert.False(Wp42Format.CanRead("Hello, world\nplain text\n"u8));
+        Assert.False(Wp42Format.CanRead(System.Text.Encoding.UTF8.GetBytes("Grüße, 日本語, é\n")));
+    }
+
+    [Fact]
     public void A_new_document_survives_a_write_and_read()
     {
         var doc = WpDocument.FromText("Hello, world\n\tTabbed é ß “quoted”");
