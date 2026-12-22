@@ -1,6 +1,10 @@
 // Ported from libwpd (src/lib/WPXPageSpan.h, WPXPageSpan.cpp), https://sourceforge.net/p/libwpd/code
 // Original licence: MPL 2.0 / LGPLv2.1+. This port is used under the LGPL 2.1 or later option; see NOTICE.
-// Copyright (C) the libwpd contributors (see the upstream file header). First pass produced by a script, then fixed by hand.
+// Copyright (C) 2002 William Lachance (wrlach@gmail.com)
+// Copyright (C) 2002 Marc Maurer (uwog@uwog.net)
+// Copyright (C) 2006 Fridrich Strba (fridrich.strba@bluewin.ch)
+// Copyright (C) 2006-2007 Fridrich Strba (fridrich.strba@bluewin.ch)
+// First pass produced by a script, then fixed by hand.
 // "This product is not manufactured, approved, or supported by Corel Corporation or Corel Corporation Limited."
 
 #nullable disable
@@ -16,6 +20,33 @@ namespace Majorsilence.Wpd;
 
 internal class WpxPageSpan
 {
+    private static bool Same(WpxHeaderFooter a, WpxHeaderFooter b)
+        => a.getType() == b.getType() && ReferenceEquals(a.getSubDocument(), b.getSubDocument())
+           && a.getOccurrence() == b.getOccurrence() && a.getInternalType() == b.getInternalType();
+
+    /// Upstream's operator==.
+    internal bool SameAs(WpxPageSpan other)
+    {
+        if (getMarginLeft() != other.getMarginLeft() || getMarginRight() != other.getMarginRight()
+            || getMarginTop() != other.getMarginTop() || getMarginBottom() != other.getMarginBottom())
+            return false;
+        if (getPageNumberPosition() != other.getPageNumberPosition() || getPageNumberSuppression() != other.getPageNumberSuppression())
+            return false;
+        if (getPageNumberOverriden() != other.getPageNumberOverriden() || getPageNumberOverride() != other.getPageNumberOverride())
+            return false;
+        if (getPageNumberingType() != other.getPageNumberingType())
+            return false;
+        if (getPageNumberingFontName() != other.getPageNumberingFontName() || getPageNumberingFontSize() != other.getPageNumberingFontSize())
+            return false;
+        for (byte i = 0; i < WPX_NUM_HEADER_FOOTER_TYPES; i++)
+        {
+            if (getHeaderFooterSuppression(i) != other.getHeaderFooterSuppression(i))
+                return false;
+        }
+        return getHeaderFooterList().All(a => other.getHeaderFooterList().Any(b => Same(a, b)))
+               && other.getHeaderFooterList().All(b => getHeaderFooterList().Any(a => Same(a, b)));
+    }
+
     internal bool[] m_isHeaderFooterSuppressed = new bool[WPX_NUM_HEADER_FOOTER_TYPES];
     internal bool m_isPageNumberSuppressed;
     internal double m_formLength;
@@ -198,7 +229,7 @@ internal class WpxPageSpan
         m_pageNumberingType = page.getPageNumberingType();
         m_pageNumberingFontName = page.getPageNumberingFontName();
         m_pageNumberingFontSize = page.getPageNumberingFontSize();
-        m_headerFooterList = page.getHeaderFooterList();
+        m_headerFooterList = new List<WpxHeaderFooter>(page.getHeaderFooterList());
         m_pageSpan = page.getPageSpan();
         Array.Clear(m_isHeaderFooterSuppressed);
     }

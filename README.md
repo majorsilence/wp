@@ -23,11 +23,11 @@ tables (no joined cells, with their column widths) and footnotes and endnotes fr
 headers and footers are shown. Copy puts plain text, Rich Text Format and HTML on the clipboard and Paste reads HTML or RTF from other programs with their formatting (the system clipboard needs the change in Majorsilence.Forms pull request 833; without it they stay within this program).
 See `docs/feature-matrix.md` for each feature and what it leaves out.
 
-Not done: the faithful libwpd port (`wpd2raw`, event-for-event `.raw` comparison), floating text boxes (a text box sits on a line of its own and is not saved to .wpd), pictures, lines, text boxes, joined cells, fills, header rows, table borders and styles in `.wpd`, IME
+Not done: the faithful libwpd port beyond WP6 (the WP6 parser matches libwpd's `.raw` output for all 44 regression documents; WP5, WP 4.2, WP3, WP1 and a `wpd2raw` tool remain), floating text boxes (a text box sits on a line of its own and is not saved to .wpd), pictures, lines, text boxes, joined cells, fills, header rows, table borders and styles in `.wpd`, IME
 (needs a change in Majorsilence.Forms), and the backlog in the matrix (macros, PDF forms, and so on).
 
 Deviation from the plan: the plan put a faithful libwpd port first. A working editor over a lossless WP6 reader was built
-first instead, so the port's remaining parts are deferred.
+first instead. The port now covers WP6, and the editor does not use it yet.
 
 **The `.wpd` writer is experimental.** Reading real files and writing them back is byte-exact for all 43 readable
 documents, but nothing has opened a written file in WordPerfect. A plain two-line file written by the app does open in

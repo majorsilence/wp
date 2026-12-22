@@ -1,6 +1,7 @@
 // Ported from libwpd (src/lib/WPXSubDocument.h, WPXSubDocument.cpp), https://sourceforge.net/p/libwpd/code
 // Original licence: MPL 2.0 / LGPLv2.1+. This port is used under the LGPL 2.1 or later option; see NOTICE.
-// Copyright (C) the libwpd contributors (see the upstream file header). First pass produced by a script, then fixed by hand.
+// Copyright (C) 2005 Fridrich Strba (fridrich.strba@bluewin.ch)
+// First pass produced by a script, then fixed by hand.
 // "This product is not manufactured, approved, or supported by Corel Corporation or Corel Corporation Limited."
 
 #nullable disable

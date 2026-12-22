@@ -1,6 +1,7 @@
 // Ported from libwpd (src/lib/WPXContentListener.h, WPXContentListener.cpp), https://sourceforge.net/p/libwpd/code
 // Original licence: MPL 2.0 / LGPLv2.1+. This port is used under the LGPL 2.1 or later option; see NOTICE.
-// Copyright (C) the libwpd contributors (see the upstream file header). First pass produced by a script, then fixed by hand.
+// Copyright (C) 2006 Fridrich Strba (fridrich.strba@bluewin.ch)
+// First pass produced by a script, then fixed by hand.
 // "This product is not manufactured, approved, or supported by Corel Corporation or Corel Corporation Limited."
 
 #nullable disable
@@ -96,7 +97,7 @@ internal class WpxContentParsingState
     internal uint m_alignmentCharacter;
     internal List<WpxTabStop> m_tabStops = new();
     internal bool m_isTabPositionRelative;
-    internal HashSet<WpxSubDocument> m_subDocuments;
+    internal HashSet<WpxSubDocument> m_subDocuments = new();
     internal bool m_inSubDocument;
     internal bool m_isNote;
     internal WpxSubDocumentType m_subDocumentType;
@@ -1174,7 +1175,7 @@ internal abstract class WpxContentListener : WpxListener
         m_ps.m_pageFormWidth = oldPS.m_pageFormWidth;
         m_ps.m_pageMarginLeft = oldPS.m_pageMarginLeft;
         m_ps.m_pageMarginRight = oldPS.m_pageMarginRight;
-        m_ps.m_subDocuments = oldPS.m_subDocuments;
+        m_ps.m_subDocuments = new(oldPS.m_subDocuments);
         m_ps.m_isNote = oldPS.m_isNote;
         m_ps.m_subDocumentType = subDocumentType;
         m_ps.m_isDocumentStarted = true;
