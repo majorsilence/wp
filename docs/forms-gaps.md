@@ -5,6 +5,7 @@ Changes made in `../Majorsilence.Forms` (uncommitted there; the Forms repo's own
 | Gap | What was done |
 |---|---|
 | `DrawString` rounds the font size and snaps position; the editor needs a run at an exact baseline that matches `MeasureRunWidth` | Added `Graphics.DrawRun` and `Graphics.MeasureRunMetrics` (`DrawRunTests.cs`, 5 tests). |
+| `DrawRun`, `MeasureRunWidth` and `MeasureRunSpans` had no font fallback, so characters the font lacks (the check boxes in forms) were invisible | They now take those characters from a font that has them (branch `run-font-fallback`, one new test in `DrawRunTests.cs`; not yet pushed). Without it the boxes do not show. |
 | `SplitContainer.Panel2Collapsed` left Panel1 at the splitter distance | Fixed in `SplitContainer.cs`; two tests fail without the fix. The app does not rely on it: with Reveal Codes hidden the view is a plain Fill control. |
 
 Gaps found and **not** changed:
