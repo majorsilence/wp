@@ -24,7 +24,7 @@ headers and footers are shown. WordPerfect Graphics (WPG) pictures in WordPerfec
 drawing calls as libwpg for the 34 pictures in the regression documents and 6,000 randomly generated ones. Copy puts plain text, Rich Text Format and HTML on the clipboard and Paste reads HTML or RTF from other programs with their formatting (the system clipboard needs the change in Majorsilence.Forms pull request 833; without it they stay within this program).
 See `docs/feature-matrix.md` for each feature and what it leaves out.
 
-Not done: floating text boxes and pictures (both sit in the line of text), styles in `.wpd`, IME
+Not done: floating text boxes and page-anchored pictures (they sit in the line of text; pictures anchored to a paragraph do float), styles in `.wpd`, IME
 (needs a change in Majorsilence.Forms), and the backlog in the matrix (macros, PDF forms, and so on).
 
 **libwpd port.** `WpdDocument.Parse` in `Majorsilence.Wpd` is a C# port of libwpd: it reads WP1, WP3, WP 4.2, WP5 and WP6

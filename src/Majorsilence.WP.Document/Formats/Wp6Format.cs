@@ -771,7 +771,15 @@ public static class Wp6Format
 
         var (w, h) = box is { Width: > 0, Height: > 0 } ? (box.Width * 72, box.Height * 72) : (picture.Width, picture.Height);
         var fit = Math.Min(1, room / w);
-        return new Element(CodeKind.Picture, 0, picture with { Width = w * fit, Height = h * fit, Wp6 = source });
+        // A picture anchored to its paragraph floats, with text beside it: its value says on which side it sits.
+        return new Element(CodeKind.Picture, box.ParagraphAnchored ? 1 + box.Alignment : 0, picture with
+        {
+            Width = w * fit,
+            Height = h * fit,
+            Wp6 = source,
+            // Centring takes no offset; one counted from the paper's edge has the margin in it.
+            FloatOffset = box.Alignment == 1 || (box.FromPage && box.Offset == 0) ? 0 : (box.Offset - (box.FromPage ? doc.Page.Left : 0)) * 72,
+        });
     }
 
     /// <summary>

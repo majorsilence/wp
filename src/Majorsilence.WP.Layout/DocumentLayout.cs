@@ -48,6 +48,30 @@ public sealed class DocumentLayout
     /// <summary>Gets whether the number of columns changes within the document.</summary>
     public bool ColumnsChange => paragraphs.Any(p => p.Columns != Math.Clamp(doc.Page.Columns, 1, 6));
 
+    // The paragraph's floating picture, when it leaves at least an inch beside it; text takes the wider side.
+    private FloatArea? FloatFor(int start, double width, List<FloatingPicture> floats)
+    {
+        const double gap = 9, narrowest = 72;
+        for (var j = start; j < doc.Count; j++)
+        {
+            var e = doc[j];
+            if (e.EndsParagraph || e.Kind == CodeKind.HardPage) break;
+            if (e.Kind != CodeKind.Picture || e.Value is < 1 or > 3 || e.Data is not PictureData { Width: > 0, Height: > 0 } picture) continue;
+            var x = (e.Value == 1 ? 0 : e.Value == 3 ? width - picture.Width : (width - picture.Width) / 2) + picture.FloatOffset;
+            x = Math.Clamp(x, 0, Math.Max(0, width - picture.Width));
+            var before = x - gap;
+            var after = width - (x + picture.Width) - gap;
+            if (picture.Width > width || Math.Max(before, after) < narrowest) return null;
+            floats.Add(new FloatingPicture(picture, x, picture.Width, picture.Height));
+            return before >= after ? new FloatArea(0, before, picture.Height) : new FloatArea(width - after, after, picture.Height);
+        }
+
+        return null;
+    }
+
+    private static bool IsFloating(Element e, List<FloatingPicture> floats, ParagraphLayout p)
+        => e.Data is PictureData picture && (floats.Any(f => ReferenceEquals(f.Picture, picture)) || p.Lines.Any(l => l.Floats.Any(f => ReferenceEquals(f.Picture, picture))));
+
     private double WidthOfColumn(int columns)
     {
         var n = Math.Clamp(columns, 1, 6);
@@ -124,7 +148,7 @@ public sealed class DocumentLayout
                 // Resynchronised with the old layout once we land on an old paragraph start with the same starting format.
                 if (insertAt < paragraphs.Count && paragraphs[insertAt].Start == at)
                 {
-                    if (SameState(paragraphs[insertAt].StartState, state) && paragraphs[insertAt].StartColumns == p.EndColumns && ReferenceEquals(paragraphs[insertAt].StartTabs, p.EndTabs) && SameTable(paragraphs[insertAt], ContextFor(at, p))) break;
+                    if (SameState(paragraphs[insertAt].StartState, state) && paragraphs[insertAt].StartColumns == p.EndColumns && Equals(paragraphs[insertAt].StartFloat, p.EndFloat) && ReferenceEquals(paragraphs[insertAt].StartTabs, p.EndTabs) && SameTable(paragraphs[insertAt], ContextFor(at, p))) break;
                     paragraphs.RemoveAt(insertAt);   // the format changed under it: lay it out again too
                     continue;
                 }
@@ -256,6 +280,14 @@ public sealed class DocumentLayout
         p.Columns = ColumnsAfter(p.StartColumns, start, doc.Count, true);
         var width = WidthOfColumn(p.Columns);
         var avail = p.TableStart >= 0 ? Math.Max(18, SpanWidth(p, p.Cell, width) - 2 * CellPad) : width;
+
+        // A floating picture narrows the lines beside it, here and in the paragraphs after until its height has passed.
+        var fullWidth = avail;
+        var floats = new List<FloatingPicture>();
+        p.StartFloat = previous?.EndFloat;
+        var area = p.TableStart < 0 && previous is not null && !previous.PageBreakAfter && previous.Columns == p.Columns ? p.StartFloat : null;
+        if (p.TableStart < 0 && area is null) area = FloatFor(start, fullWidth, floats);
+        if (area is not null) avail = area.Width;
         p.StartTabs = previous?.EndTabs;
         var tabSet = p.StartTabs;
         var tabs = Math.Clamp(tabSet?.Interval ?? doc.Page.TabInterval, 0.1, 4) * 72;
@@ -278,7 +310,14 @@ public sealed class DocumentLayout
             var pushed = line.Atoms.Any(a => a.Pushes is not null);
             Finish(line, avail - indent - rightIndent, endsParagraph || lastLine || pushed, state);
             if (pushed) Push(line, indent, avail - rightIndent);
+            if (floats.Count > 0) { line.Floats = [.. floats]; floats.Clear(); }
             p.Lines.Add(line);
+            if (area is null) return;
+            line.Offset += area.Left;
+            area = area with { Remaining = area.Remaining - line.Height };
+            if (area.Remaining > 0.5) return;
+            area = null;
+            avail = fullWidth;
         }
 
         void StartNext(int at)
@@ -420,6 +459,14 @@ public sealed class DocumentLayout
                     Flush(false, false, i);
                     StartNext(i);
                     continue;
+                }
+                case CodeKind.Picture when IsFloating(e, floats, p):
+                {
+                    // Drawn beside the text from the paragraph's first line; here it only keeps its place for the caret.
+                    CloseTokens(i);
+                    CommitPending();
+                    line.Atoms.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Gap, Font = FontOf(state), State = state.Clone(), X = x, Width = 0 });
+                    break;
                 }
                 case CodeKind.Picture or CodeKind.HorizontalLine:
                 {
@@ -564,6 +611,7 @@ public sealed class DocumentLayout
         p.Count = i - start;
         p.EndState = state;
         p.EndTabs = tabSet;
+        p.EndFloat = area;
         p.EndColumns = ColumnsAfter(p.StartColumns, start, i, false);
         if (p.Lines.Count == 0) { }
         _ = firstLineLayout;
@@ -839,7 +887,8 @@ public sealed class DocumentLayout
                 NumberParagraphs(line, outline);
                 var notes = NotesOn(line, noteNumber);
                 var noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && notes.Count > 0 ? NoteSeparator : 0);
-                if (top + line.Height + page.FootnoteHeight + noteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
+                var needed = line.Floats.Count == 0 ? line.Height : Math.Max(line.Height, line.Floats.Max(f => f.Height));
+                if (top + needed + page.FootnoteHeight + noteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
                 {
                     if (column + 1 < columns && (top > 0 || page.Lines.Count > 0))
                     {

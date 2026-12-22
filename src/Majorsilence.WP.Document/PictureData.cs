@@ -18,6 +18,9 @@ public sealed record PictureData(byte[] Bytes, double Width, double Height)
 
     // The box code a picture was read from in a WordPerfect 6 file, and that file's header and packets, which the code
     // refers to by number: saving the same document writes the code back.
+    /// <summary>Gets how far, in points, a floating picture sits right of where its alignment would put it.</summary>
+    public double FloatOffset { get; init; }
+
     internal Wp6Source? Wp6 { get; init; }
 
     // What DOCX and ODT can hold: a bitmap file as it is, a WPG drawing only once the caller has turned it into one.

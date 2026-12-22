@@ -40,7 +40,8 @@ public enum CodeKind : byte
     TableStart,
     /// <summary>[Cell] ends a table cell, as [HRt] ends a paragraph. Cells run along each row, then down.</summary>
     Cell,
-    /// <summary>[Image] an inline picture; Data is a <see cref="PictureData"/>.</summary>
+    /// <summary>[Image] a picture; Data is a <see cref="PictureData"/>. A Value of 0 is in the line of text; 1, 2 or 3 floats
+    /// it at the left, centre or right of its paragraph.</summary>
     Picture,
     /// <summary>[HLine] a horizontal rule across the line.</summary>
     HorizontalLine,

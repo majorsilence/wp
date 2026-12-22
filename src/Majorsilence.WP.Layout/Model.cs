@@ -108,6 +108,9 @@ public sealed class Line
     /// <summary>Gets or sets the width of the block holding the line, in points. Set by pagination.</summary>
     public double BlockWidth { get; set; }
 
+    /// <summary>Gets the pictures that float from the top of this line.</summary>
+    public IReadOnlyList<FloatingPicture> Floats { get; set; } = [];
+
     /// <summary>Gets the line's left edge from the text area's left edge: the block's shift plus the line's own indent or alignment offset.</summary>
     public double Left => BlockX + Offset;
 
@@ -125,6 +128,19 @@ public sealed class Line
     /// <summary>Gets or sets the paragraph this line belongs to (index into <see cref="DocumentLayout.Paragraphs"/>).</summary>
     public int Paragraph { get; set; }
 }
+
+/// <summary>A picture that text runs beside.</summary>
+/// <param name="Picture">The picture.</param>
+/// <param name="X">The left edge from the left of the column, in points.</param>
+/// <param name="Width">The width in points.</param>
+/// <param name="Height">The height in points.</param>
+public sealed record FloatingPicture(PictureData Picture, double X, double Width, double Height);
+
+/// <summary>Where lines beside a floating picture may go.</summary>
+/// <param name="Left">The left edge of the room for text, from the left of the column, in points.</param>
+/// <param name="Width">The width of the room for text.</param>
+/// <param name="Remaining">How much of the picture's height is still to pass.</param>
+public sealed record FloatArea(double Left, double Width, double Remaining);
 
 /// <summary>The lines of one paragraph, from its first element up to and including its ending code.</summary>
 public sealed class ParagraphLayout
@@ -176,6 +192,12 @@ public sealed class ParagraphLayout
 
     /// <summary>Gets or sets the number of columns in force after the paragraph.</summary>
     public int EndColumns { get; set; } = 1;
+
+    /// <summary>Gets or sets the floating picture text runs beside at the start of the paragraph, or null.</summary>
+    public FloatArea? StartFloat { get; set; }
+
+    /// <summary>Gets or sets the floating picture still beside the text after the paragraph, or null.</summary>
+    public FloatArea? EndFloat { get; set; }
 
     /// <summary>Gets or sets the tab settings in force before the paragraph; null for the document's own.</summary>
     public TabSettings? StartTabs { get; set; }

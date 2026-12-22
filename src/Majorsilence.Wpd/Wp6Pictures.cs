@@ -8,9 +8,10 @@ namespace Majorsilence.Wpd;
 
 /// <summary>
 /// A box in a WordPerfect 6 document: its size in inches (zero when the file leaves it open), the image file (null for a
-/// text box) and where it sits across the line (0 left, 1 centre, 2 right).
+/// text box), where it sits across the line (0 left, 1 centre, 2 right) and whether it is anchored to its paragraph. The
+/// offset, in inches, moves it from there; it is counted from the paper's left edge when <c>FromPage</c> is set.
 /// </summary>
-public sealed record Wp6Box(double Width, double Height, byte[] Image, int Alignment);
+public sealed record Wp6Box(double Width, double Height, byte[] Image, int Alignment, bool ParagraphAnchored = false, double Offset = 0, bool FromPage = false);
 
 /// <summary>Reads the picture and text boxes of a WordPerfect 6 file, whose images, texts and box styles are kept in the file's prefix packets.</summary>
 public sealed class Wp6Pictures
@@ -58,10 +59,15 @@ public sealed class Wp6Pictures
         public Wp6Box Box;
         private double width, height;
         private int alignment;
+        private bool anchored, fromPage;
+        private double offset;
 
         public void boxOn(byte anchoringType, byte generalPositioningFlags, byte horizontalPositioningFlags, short horizontalOffset, byte leftColumn, byte rightColumn, byte verticalPositioningFlags, short verticalOffset, byte widthFlags, ushort boxWidth, byte heightFlags, ushort boxHeight, byte boxContentType, ushort nativeWidth, ushort nativeHeight, string linkTarget)
         {
             if (boxContentType is not (0x01 or 0x03)) return;
+            anchored = anchoringType == 0x01;
+            offset = horizontalOffset / 1200.0;
+            fromPage = (horizontalPositioningFlags & 0x03) == 0;
             alignment = (horizontalPositioningFlags & 0x03) == 0 ? 0 : ((horizontalPositioningFlags >> 2) & 0x07) switch { 2 => 1, 1 => 2, _ => 0 };
             // As libwpd sizes it: a side marked "scale" follows the other one in the image's own proportions.
             const double perInch = 1200;
@@ -82,7 +88,7 @@ public sealed class Wp6Pictures
         public void insertGraphicsData(ushort packetId)
         {
             if (Box is null && prefixData.getPrefixDataPacket(packetId) is WP6GraphicsCachedFileDataPacket data && data.getBinaryObject() is { } image)
-                Box = new Wp6Box(width, height, Convert.FromBase64String(image.GetBase64Data()), alignment);
+                Box = new Wp6Box(width, height, Convert.FromBase64String(image.GetBase64Data()), alignment, anchored, offset, fromPage);
         }
 
         public void setPrefixData(WP6PrefixData data) { }

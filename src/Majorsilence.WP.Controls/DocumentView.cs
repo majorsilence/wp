@@ -401,7 +401,7 @@ public class DocumentView : Control
             {
                 var ly = tt + line.Top * PxPerPoint;
                 if (ly > viewH) break;
-                if (ly + line.Height * PxPerPoint < 0) continue;
+                if (ly + line.Floats.Select(f => f.Height).Append(line.Height).Max() * PxPerPoint < 0) continue;
                 if (sel.End > sel.Start && sel.End > line.Start && sel.Start < line.End) PaintSelection(g, selBrush, line, sel, tl, ly);
                 PaintLine(g, line, tl, ly);
             }
@@ -1006,8 +1006,18 @@ public class DocumentView : Control
         return line.Left + last.X + last.Width;
     }
 
+    private void PaintPicture(Graphics g, PictureData picture, RectangleF at)
+    {
+        if (picture.Drawing is { } shapes) DrawingRenderer.Draw(g, shapes, at);
+        else if (PictureImage(picture) is { } img) g.DrawImage(img, at);
+        else
+            using (var missing = new Pen(Color.Gray, 1)) g.DrawRectangle(missing, at.X, at.Y, at.Width, at.Height);
+    }
+
     private void PaintLine(Graphics g, Line line, double tl, double ly)
     {
+        foreach (var f in line.Floats)
+            PaintPicture(g, f.Picture, new RectangleF((float)(tl + (line.BlockX + f.X) * PxPerPoint), (float)ly, (float)(f.Width * PxPerPoint), (float)(f.Height * PxPerPoint)));
         foreach (var a in line.Atoms)
         {
             if (a.Kind == AtomKind.Gap) continue;
@@ -1036,12 +1046,7 @@ public class DocumentView : Control
 
             if (a.Kind == AtomKind.Picture)
             {
-                if (a.Picture?.Drawing is { } shapes)
-                    DrawingRenderer.Draw(g, shapes, new RectangleF((float)x, (float)(baseline - a.PictureHeight * PxPerPoint), (float)(a.Width * PxPerPoint), (float)(a.PictureHeight * PxPerPoint)));
-                else if (a.Picture is not null && PictureImage(a.Picture) is { } img)
-                    g.DrawImage(img, new RectangleF((float)x, (float)(baseline - a.PictureHeight * PxPerPoint), (float)(a.Width * PxPerPoint), (float)(a.PictureHeight * PxPerPoint)));
-                else
-                    using (var missing = new Pen(Color.Gray, 1)) g.DrawRectangle(missing, (float)x, (float)(baseline - a.PictureHeight * PxPerPoint), (float)(a.Width * PxPerPoint), (float)(a.PictureHeight * PxPerPoint));
+                if (a.Picture is not null) PaintPicture(g, a.Picture, new RectangleF((float)x, (float)(baseline - a.PictureHeight * PxPerPoint), (float)(a.Width * PxPerPoint), (float)(a.PictureHeight * PxPerPoint)));
                 continue;
             }
 

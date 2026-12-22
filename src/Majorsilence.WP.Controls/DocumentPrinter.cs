@@ -85,6 +85,13 @@ public static class DocumentPrinter
         var top = doc.Page.Top * 72;
         foreach (var line in page.RepeatedLines.Concat(page.Lines))
         {
+            foreach (var f in line.Floats)
+            {
+                var at = new RectangleF((float)((doc.Page.Left * 72 + line.BlockX + f.X) * Hundredths), (float)((doc.Page.Top * 72 + line.Top) * Hundredths), (float)(f.Width * Hundredths), (float)(f.Height * Hundredths));
+                if (f.Picture.Drawing is { } shapes) DrawingRenderer.Draw(g, shapes, at);
+                else if (Picture(f.Picture) is { } floating) g.DrawImage(floating, at);
+            }
+
             foreach (var a in line.Atoms)
             {
                 var x = (left + line.Left + a.X) * Hundredths;

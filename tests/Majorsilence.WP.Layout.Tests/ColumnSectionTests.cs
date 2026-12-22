@@ -68,3 +68,39 @@ public class TabSetCodeTests
         Assert.Equal((36.0, 144.0, 144.0), (Left(0, "a"), Left(1, "b"), Left(2, "c")));
     }
 }
+public class FloatingPictureTests
+{
+    private static WpDocument Sample(int side, double width)
+    {
+        var picture = new PictureData([1, 2, 3], width, 40);
+        var doc = WpDocument.FromText(string.Join(' ', Enumerable.Repeat("word", 200)));
+        doc.Insert(0, [new Element(CodeKind.Picture, side, picture)]);
+        return doc;
+    }
+
+    [Theory]
+    [InlineData(1, 100, 109, 359)]   // picture at the left: text to its right
+    [InlineData(3, 100, 0, 359)]     // at the right: text to its left
+    public void Text_runs_beside_a_floating_picture_until_it_has_passed(int side, double width, double left, double room)
+    {
+        var layout = new DocumentLayout(Sample(side, width), new FixedWidthMeasurer());
+        var lines = layout.Pages[0].Lines;
+
+        var picture = Assert.Single(lines[0].Floats);
+        Assert.Equal(side == 1 ? 0 : 6.5 * 72 - width, picture.X, 3);
+        var beside = lines.TakeWhile((_, i) => lines.Take(i).Sum(l => l.Height) < 39.5).ToList();
+        Assert.True(beside.Count >= 2);
+        Assert.All(beside, l => { Assert.Equal(left, l.Left, 3); Assert.True(l.Atoms[^1].X + l.Atoms[^1].Width <= room + 36); });
+        Assert.Equal(0, lines[beside.Count].Left, 3);
+        Assert.True(lines[beside.Count].Atoms.Count(a => a.Text == "word") > beside[0].Atoms.Count(a => a.Text == "word"));
+    }
+
+    [Fact]
+    public void A_picture_that_leaves_no_room_beside_it_stays_in_the_line()
+    {
+        var lines = new DocumentLayout(Sample(2, 400), new FixedWidthMeasurer()).Pages[0].Lines;
+
+        Assert.Empty(lines[0].Floats);
+        Assert.Contains(lines.SelectMany(l => l.Atoms), a => a.Kind == AtomKind.Picture);
+    }
+}
