@@ -193,6 +193,21 @@ public sealed class ParagraphLayout
     /// <summary>Gets or sets the number of columns in force after the paragraph.</summary>
     public int EndColumns { get; set; } = 1;
 
+    /// <summary>Gets or sets the column definition in force before the paragraph, when its widths are unequal.</summary>
+    public ColumnSettings? StartColumnSettings { get; set; }
+
+    /// <summary>Gets or sets the column definition the paragraph is set in, when its widths are unequal.</summary>
+    public ColumnSettings? ColumnSettings { get; set; }
+
+    /// <summary>Gets or sets the column definition in force after the paragraph, when its widths are unequal.</summary>
+    public ColumnSettings? EndColumnSettings { get; set; }
+
+    /// <summary>Gets or sets which of the unequal columns the paragraph is in, counted by the column breaks before it.</summary>
+    public int StartColumn { get; set; }
+
+    /// <summary>Gets or sets which of the unequal columns the text after the paragraph is in.</summary>
+    public int EndColumn { get; set; }
+
     /// <summary>Gets or sets the floating picture text runs beside at the start of the paragraph, or null.</summary>
     public FloatArea? StartFloat { get; set; }
 

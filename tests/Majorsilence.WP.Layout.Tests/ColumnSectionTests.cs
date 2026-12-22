@@ -115,3 +115,23 @@ public class FloatingPictureTests
         Assert.Contains(lines.SelectMany(l => l.Atoms), a => a.Kind == AtomKind.Picture);
     }
 }
+
+public class UnequalColumnTests
+{
+    [Fact]
+    public void Text_takes_the_width_of_the_column_it_is_in()
+    {
+        var doc = new WpDocument();
+        var columns = new ColumnSettings([3.5, 2.0], [0.5], []);
+        var items = new List<Element> { new(CodeKind.Columns, 2, columns) };
+        items.AddRange(WpDocument.ToElements("left"));
+        items.Add(new Element(CodeKind.ColumnBreak));
+        items.AddRange(WpDocument.ToElements("right"));
+        doc.Insert(0, items);
+
+        var lines = new DocumentLayout(doc, new FixedWidthMeasurer()).Pages[0].Lines;
+
+        Assert.Equal((0, 252), (lines[0].BlockX, lines[0].BlockWidth));
+        Assert.Equal((288, 144), (lines[1].BlockX, lines[1].BlockWidth));
+    }
+}

@@ -48,6 +48,13 @@ public sealed class DocumentLayout
     /// <summary>Gets whether the number of columns changes within the document.</summary>
     public bool ColumnsChange => paragraphs.Any(p => p.Columns != Math.Clamp(doc.Page.Columns, 1, 6));
 
+    // The width of the newspaper column a table starting here is in.
+    private double TableColumnWidth(ParagraphLayout? previous, int start)
+    {
+        var (count, own) = ColumnsAfter(previous?.EndColumns ?? doc.Page.Columns, previous?.EndColumnSettings, start, doc.Count, true);
+        return WidthOfColumn(count, own, previous?.EndColumn ?? 0);
+    }
+
     // The paragraph's floating picture, when it leaves at least an inch beside it; text takes the wider side.
     private FloatArea? FloatFor(int start, double width, List<FloatingPicture> floats)
     {
@@ -72,24 +79,43 @@ public sealed class DocumentLayout
     private static bool IsFloating(Element e, List<FloatingPicture> floats, ParagraphLayout p)
         => e.Data is PictureData picture && (floats.Any(f => ReferenceEquals(f.Picture, picture)) || p.Lines.Any(l => l.Floats.Any(f => ReferenceEquals(f.Picture, picture))));
 
-    private double WidthOfColumn(int columns)
+    // Where each column starts and how wide it is, in points from the left margin.
+    private (double X, double Width)[] ColumnBoxes(int columns, ColumnSettings? own)
     {
         var n = Math.Clamp(columns, 1, 6);
+        var boxes = new (double X, double Width)[n];
+        if (own is not null && own.Widths.Count == n && own.Gaps.Count == n - 1)
+        {
+            var x = 0.0;
+            for (var c = 0; c < n; c++)
+            {
+                boxes[c] = (x, Math.Max(36, own.Widths[c] * 72));
+                x += boxes[c].Width + (c < n - 1 ? own.Gaps[c] * 72 : 0);
+            }
+
+            return boxes;
+        }
+
         var gap = Math.Clamp(doc.Page.ColumnGap, 0, 2) * 72;
-        return Math.Max(36, (doc.Page.TextWidth * 72 - gap * (n - 1)) / n);
+        var width = Math.Max(36, (doc.Page.TextWidth * 72 - gap * (n - 1)) / n);
+        for (var c = 0; c < n; c++) boxes[c] = (c * (width + gap), width);
+        return boxes;
     }
 
-    // The number of columns after the [Columns] codes from one index up to another; "leading" stops at the first thing seen.
-    private int ColumnsAfter(int columns, int from, int to, bool leading)
+    private double WidthOfColumn(int columns, ColumnSettings? own = null, int column = 0)
+        => ColumnBoxes(columns, own)[Math.Clamp(column, 0, Math.Clamp(columns, 1, 6) - 1)].Width;
+
+    // The columns after the [Columns] codes from one index up to another; "leading" stops at the first thing seen.
+    private (int Count, ColumnSettings? Own) ColumnsAfter(int columns, ColumnSettings? own, int from, int to, bool leading)
     {
         for (var j = from; j < to && j < doc.Count; j++)
         {
             var e = doc[j];
-            if (e.Kind == CodeKind.Columns) columns = Math.Clamp(e.Value, 1, 6);
+            if (e.Kind == CodeKind.Columns) (columns, own) = (Math.Clamp(e.Value, 1, 6), e.Data as ColumnSettings);
             else if (leading && (e.IsChar || e.EndsParagraph || e.Kind is CodeKind.HardPage or CodeKind.TableStart or CodeKind.Picture or CodeKind.TextBox)) break;
         }
 
-        return columns;
+        return (columns, own);
     }
 
     /// <summary>Lays everything out again (after a page setup or font change).</summary>
@@ -148,7 +174,7 @@ public sealed class DocumentLayout
                 // Resynchronised with the old layout once we land on an old paragraph start with the same starting format.
                 if (insertAt < paragraphs.Count && paragraphs[insertAt].Start == at)
                 {
-                    if (SameState(paragraphs[insertAt].StartState, state) && paragraphs[insertAt].StartColumns == p.EndColumns && Equals(paragraphs[insertAt].StartFloat, p.EndFloat) && ReferenceEquals(paragraphs[insertAt].StartTabs, p.EndTabs) && SameTable(paragraphs[insertAt], ContextFor(at, p))) break;
+                    if (SameState(paragraphs[insertAt].StartState, state) && paragraphs[insertAt].StartColumns == p.EndColumns && ReferenceEquals(paragraphs[insertAt].StartColumnSettings, p.EndColumnSettings) && paragraphs[insertAt].StartColumn == p.EndColumn && Equals(paragraphs[insertAt].StartFloat, p.EndFloat) && ReferenceEquals(paragraphs[insertAt].StartTabs, p.EndTabs) && SameTable(paragraphs[insertAt], ContextFor(at, p))) break;
                     paragraphs.RemoveAt(insertAt);   // the format changed under it: lay it out again too
                     continue;
                 }
@@ -241,7 +267,7 @@ public sealed class DocumentLayout
             ctx.TableStart = at;
             ctx.TableCols = Math.Max(1, doc[at].Value);
             ctx.TableRows = Math.Max(1, doc[at].TableRows);
-            ctx.TableWidths = ColumnWidthsOf(doc[at], ctx.TableCols, WidthOfColumn(ColumnsAfter(prev?.EndColumns ?? doc.Page.Columns, start, doc.Count, true)));
+            ctx.TableWidths = ColumnWidthsOf(doc[at], ctx.TableCols, TableColumnWidth(prev, start));
             ctx.TableBorders = doc[at].TableBorderStyle;
             ctx.TableDef = doc[at].Data as TableData;
             ctx.Cell = 0;
@@ -277,8 +303,12 @@ public sealed class DocumentLayout
         p.Cell = context.Cell;
         var state = startState.Clone();
         p.StartColumns = previous?.EndColumns ?? Math.Clamp(doc.Page.Columns, 1, 6);
-        p.Columns = ColumnsAfter(p.StartColumns, start, doc.Count, true);
-        var width = WidthOfColumn(p.Columns);
+        p.StartColumnSettings = previous?.EndColumnSettings;
+        p.StartColumn = previous?.EndColumn ?? 0;
+        (p.Columns, p.ColumnSettings) = ColumnsAfter(p.StartColumns, p.StartColumnSettings, start, doc.Count, true);
+        // A new definition starts again at the first column.
+        var columnAt = p.Columns == p.StartColumns && ReferenceEquals(p.ColumnSettings, p.StartColumnSettings) ? p.StartColumn : 0;
+        var width = WidthOfColumn(p.Columns, p.ColumnSettings, columnAt);
         var avail = p.TableStart >= 0 ? Math.Max(18, SpanWidth(p, p.Cell, width) - 2 * CellPad) : width;
 
         // A floating picture narrows the lines beside it, here and in the paragraphs after until its height has passed.
@@ -638,7 +668,9 @@ public sealed class DocumentLayout
         p.EndState = state;
         p.EndTabs = tabSet;
         p.EndFloat = area;
-        p.EndColumns = ColumnsAfter(p.StartColumns, start, i, false);
+        (p.EndColumns, p.EndColumnSettings) = ColumnsAfter(p.StartColumns, p.StartColumnSettings, start, i, false);
+        // Only unequal columns care which one the text is in.
+        p.EndColumn = p.EndColumnSettings is null ? 0 : p.ColumnBreakAfter ? (columnAt + 1) % p.EndColumns : ReferenceEquals(p.EndColumnSettings, p.ColumnSettings) ? columnAt : 0;
         if (p.Lines.Count == 0) { }
         _ = firstLineLayout;
         return p;
@@ -788,8 +820,8 @@ public sealed class DocumentLayout
         var top = 0.0;
         var noteNumber = 0;
         var columns = Math.Clamp(doc.Page.Columns, 1, 6);
-        var colWidth = ColumnWidth;
-        var step = colWidth + Math.Clamp(doc.Page.ColumnGap, 0, 2) * 72;
+        ColumnSettings? own = null;
+        var boxes = ColumnBoxes(columns, own);
         var column = 0;
         // Where the current run of columns starts on the page, and the lowest any of its columns has reached.
         var sectionTop = 0.0;
@@ -800,13 +832,13 @@ public sealed class DocumentLayout
         for (var pi = 0; pi < paragraphs.Count; pi++)
         {
             var p = paragraphs[pi];
-            if (p.Columns != columns)
+            if (p.Columns != columns || !ReferenceEquals(p.ColumnSettings, own))
             {
                 // A new number of columns starts under everything above it.
                 sectionTop = top = Math.Max(sectionBottom, top);
                 columns = p.Columns;
-                colWidth = WidthOfColumn(columns);
-                step = colWidth + Math.Clamp(doc.Page.ColumnGap, 0, 2) * 72;
+                own = p.ColumnSettings;
+                boxes = ColumnBoxes(columns, own);
                 column = 0;
             }
 
@@ -817,7 +849,7 @@ public sealed class DocumentLayout
                 var row = p.Cell / cols;
                 var rowParas = new List<ParagraphLayout> { p };
                 while (pi + 1 < paragraphs.Count && paragraphs[pi + 1].TableStart == p.TableStart && paragraphs[pi + 1].Cell / cols == row) rowParas.Add(paragraphs[++pi]);
-                var cw = colWidth / cols;
+                var cw = boxes[column].Width / cols;
                 var widths = p.TableWidths;
                 var xs = new double[cols];
                 for (var c = 0; c < cols; c++) xs[c] = widths is null ? c * cw : widths.Take(c).Sum();
@@ -858,12 +890,12 @@ public sealed class DocumentLayout
                             {
                                 var copy = hl.Copy();
                                 copy.Top = top + relTop;
-                                copy.BlockX = column * step + relX;
+                                copy.BlockX = boxes[column].X + relX;
                                 copy.Page = pages.Count - 1;
                                 page.RepeatedLines.Add(copy);
                             }
 
-                            page.TableRows.Add(hbox with { Top = top, X = column * step });
+                            page.TableRows.Add(hbox with { Top = top, X = boxes[column].X });
                             top += hheight;
                         }
                     }
@@ -878,15 +910,15 @@ public sealed class DocumentLayout
                     foreach (var l in cells[c])
                     {
                         l.Top = y;
-                        l.BlockX = column * step + xs[c] + CellPad;
-                        l.BlockWidth = SpanWidth(p, row * cols + c, colWidth) - 2 * CellPad;
+                        l.BlockX = boxes[column].X + xs[c] + CellPad;
+                        l.BlockWidth = SpanWidth(p, row * cols + c, boxes[column].Width) - 2 * CellPad;
                         l.Page = pages.Count - 1;
                         page.Lines.Add(l);
                         y += l.Height;
                     }
                 }
 
-                var box = new TableRowBox(top, rowHeight, column * step, cw, cols)
+                var box = new TableRowBox(top, rowHeight, boxes[column].X, cw, cols)
                 {
                     ColumnWidths = widths,
                     Borders = p.TableBorders,
@@ -901,7 +933,7 @@ public sealed class DocumentLayout
                     // Remember a header row, to repeat it where the table carries on on another page.
                     if (!headers.TryGetValue(p.TableStart, out var saved)) headers[p.TableStart] = saved = [];
                     if (saved.Count <= row)
-                        saved.Add((cells.SelectMany(c => c).Select(l => (l, l.Top - top, l.BlockX - column * step)).ToList(), rowHeight, box));
+                        saved.Add((cells.SelectMany(c => c).Select(l => (l, l.Top - top, l.BlockX - boxes[column].X)).ToList(), rowHeight, box));
                 }
                 top += rowHeight;
                 continue;
@@ -936,8 +968,8 @@ public sealed class DocumentLayout
                 page.FootnoteHeight += noteHeight;
                 noteNumber += notes.Count;
                 line.Top = top;
-                line.BlockX = column * step;
-                line.BlockWidth = colWidth;
+                line.BlockX = boxes[column].X;
+                line.BlockWidth = boxes[column].Width;
                 line.Page = pages.Count - 1;
                 page.Lines.Add(line);
                 top += line.Height;

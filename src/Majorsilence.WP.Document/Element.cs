@@ -175,6 +175,12 @@ public enum TableBorders
 /// <summary>The data of a note code read from a file: the note's text and the file's own bytes for the code.</summary>
 public sealed record NoteData(string Text, byte[] Raw);
 
+/// <summary>Columns of unequal widths, as a [Columns] code defines them.</summary>
+/// <param name="Widths">The width of each column, in inches.</param>
+/// <param name="Gaps">The space after each column but the last, in inches.</param>
+/// <param name="Raw">The code as it is in the file.</param>
+public sealed record ColumnSettings(IReadOnlyList<double> Widths, IReadOnlyList<double> Gaps, byte[] Raw);
+
 /// <summary>Tab stops set partway through a document.</summary>
 /// <param name="Interval">The spacing, in inches, of the stops past the last one.</param>
 /// <param name="Stops">The stops set one by one, in inches from the left margin, in order.</param>
@@ -228,7 +234,7 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
     public static Element Tab => new(CodeKind.Tab);
 
     /// <summary>Gets the original file bytes of this code if it was read from a file and not changed.</summary>
-    public byte[]? Original => (Data as RawCode)?.Bytes ?? (Data as TableData)?.Raw ?? (Data as NoteData)?.Raw ?? (Data as TabSettings)?.Raw ?? Data as byte[];
+    public byte[]? Original => (Data as RawCode)?.Bytes ?? (Data as TableData)?.Raw ?? (Data as NoteData)?.Raw ?? (Data as TabSettings)?.Raw ?? (Data as ColumnSettings)?.Raw ?? Data as byte[];
 
     /// <summary>Gets the text of a note code (empty for any other code).</summary>
     public string NoteText => Data as string ?? (Data as NoteData)?.Text ?? "";

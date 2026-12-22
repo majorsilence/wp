@@ -626,6 +626,10 @@ public static class Wp6Format
                 var n = Math.Max(1, U8(content + 5));
                 var fixedGap = U8(content + 6 + 3) == 1;
                 var gap = Math.Clamp(fixedGap ? U16(content + 6 + 3 + 1) / 1200.0 : 0.5, 0, 2);
+                // Columns of different widths that start partway through go on the code, which the layout follows from there.
+                // Ahead of all text they set up the document, whose columns are equal (Format > Columns).
+                if (seenText && n > 1 && UnequalColumns(d, content + 6, n, doc.Page.TextWidth) is var (widths, gaps))
+                    return new Element(CodeKind.Columns, n, new ColumnSettings(widths, gaps, d.AsSpan(g, len).ToArray()));
                 if (n > 1 && doc.Page.ColumnsRead == 0)
                 {
                     doc.Page.ColumnGap = gap;
@@ -1356,6 +1360,23 @@ public static class Wp6Format
 
     // A new tab has no position of its own: all ones tells a reader to use the tab set.
     private static void WriteTab(MemoryStream o, byte sub) => Group(o, TabGroupId, sub, 0, [], [], [0xFF, 0xFF]);
+
+    // The widths of n columns and the n - 1 gaps between them, in inches, from a column definition's entries (width, gap,
+    // width...), each fixed or a share of what the fixed ones leave; null when the columns are all as wide as each other.
+    private static (double[] Widths, double[] Gaps)? UnequalColumns(byte[] d, int at, int n, double textWidth)
+    {
+        var count = 2 * n - 1;
+        if (at + 3 * count > d.Length) return null;
+        bool Fixed(int k) => (d[at + 3 * k] & 1) != 0;
+        int Value(int k) => d[at + 3 * k + 1] | d[at + 3 * k + 2] << 8;
+        var rest = textWidth - Enumerable.Range(0, count).Where(Fixed).Sum(k => Value(k) / 1200.0);
+        var all = Enumerable.Range(0, count).Select(k => Fixed(k) ? Value(k) / 1200.0 : Math.Max(0, rest) * Value(k) / 65536.0).ToArray();
+        var widths = all.Where((_, k) => k % 2 == 0).ToArray();
+        if (widths.Min() < 0.25 || widths.Max() - widths.Min() < 0.05) return null;
+        var gaps = all.Where((_, k) => k % 2 == 1).ToArray();
+        var fit = Math.Min(1, textWidth / (widths.Sum() + gaps.Sum()));
+        return ([.. widths.Select(w => w * fit)], [.. gaps.Select(w => w * fit)]);
+    }
 
     // Define Text Columns: type, line spacing in the definition (1.0), the count, then a width for each column and gap.
     private static void WriteColumns(MemoryStream o, PageSetup page, int columns)
