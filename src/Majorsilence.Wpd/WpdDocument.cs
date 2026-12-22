@@ -50,10 +50,7 @@ public static class WpdDocument
     /// <summary>
     /// Says whether <paramref name="input"/> looks like a document the port can parse.
     /// </summary>
-    /// <remarks>
-    /// Headerless WP1 and WP4.2 detection (libwpd's <c>WP1Heuristics</c> and <c>WP42Heuristics</c>) is not ported yet, so those
-    /// report <see cref="WpdConfidence.None"/> for now.
-    /// </remarks>
+    /// <remarks>Of libwpd's two guesses for headerless files, only WP 4.2 is ported; WP 1 (Mac) is not yet.</remarks>
     public static WpdConfidence IsFileFormatSupported(IRvngInputStream? input)
     {
         if (input is null) return WpdConfidence.None;
@@ -63,7 +60,7 @@ public static class WpdDocument
             if (document is null) return WpdConfidence.None;
 
             var header = WpdHeader.Construct(document, null);
-            if (header is null) return WpdConfidence.None;
+            if (header is null) return WP42Heuristics.isWP42FileFormat(document, null);
 
             var confidence = header.FileType switch
             {
@@ -85,7 +82,7 @@ public static class WpdDocument
 
     /// <summary>
     /// Parses <paramref name="input"/> and reports its content to <paramref name="documentInterface"/>. Mirrors <c>WPDocument::parse</c>.
-    /// Only WordPerfect 5 and 6 (and later) are ported so far; other formats answer <see cref="WpdResult.UnknownError"/>.
+    /// Only WordPerfect 4.2, 5 and 6 (and later) are ported so far; other formats answer <see cref="WpdResult.UnknownError"/>.
     /// </summary>
     public static WpdResult Parse(IRvngInputStream? input, Revenge.IRvngTextInterface documentInterface)
     {
@@ -98,7 +95,15 @@ public static class WpdDocument
             if (document is null) return WpdResult.OleError;
 
             var header = WpdHeader.Construct(document, null);
-            if (header is null || header.FileType != 0x0A) return WpdResult.UnknownError;
+            // Files before WordPerfect 5 have no header; their format is guessed from their content.
+            if (header is null)
+            {
+                if (WP42Heuristics.isWP42FileFormat(document, null) != WpdConfidence.Excellent) return WpdResult.FileAccessError;
+                new WP42Parser(document, null).parse(documentInterface);
+                return WpdResult.Ok;
+            }
+
+            if (header.FileType != 0x0A) return WpdResult.UnknownError;
 
             WpxParser parser;
             switch (header.MajorVersion)
