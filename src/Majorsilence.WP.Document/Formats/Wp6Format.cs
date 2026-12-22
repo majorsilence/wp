@@ -31,6 +31,7 @@ public static class Wp6Format
     private const int TabGroupId = 0xE0;
     // Tab sub-codes: the type in the upper five bits, as WordPerfect writes them.
     private const byte LeftTab = 0x11, LeftIndent = 0x30, BothIndent = 0x38;
+    private const byte BackTabCode = 0x00, CenterCode = 0x40, FlushRightCode = 0x80;
     private const int HeaderFooterGroupId = 0xD6;
     private const int FootnoteGroupId = 0xD7;
     private const int DisplayNumberGroupId = 0xDA;
@@ -178,7 +179,7 @@ public static class Wp6Format
             if (afterNumber) { afterNumber = false; if (e.Kind == CodeKind.Char && e.Value is '.' or ')') continue; }
             if (e.Kind == CodeKind.Char && e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) && e.Value != HeaderFooter.PageNumber) text.Append(char.ConvertFromUtf32(e.Value));
             else if (e.Kind == CodeKind.HardReturn) text.Append('\n');
-            else if (e.Kind is CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth) text.Append(' ');
+            else if (e.Kind is CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth or CodeKind.Center or CodeKind.FlushRight) text.Append(' ');
         }
 
         return text.ToString().Trim('\n', ' ');
@@ -201,7 +202,7 @@ public static class Wp6Format
             {
                 case CodeKind.Char when e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF): text.Append(char.ConvertFromUtf32(e.Value)); break;
                 case CodeKind.HardReturn: text.Append('\n'); break;
-                case CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth: text.Append(' '); break;
+                case CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth or CodeKind.Center or CodeKind.FlushRight: text.Append(' '); break;
                 case CodeKind.Justification: alignment = (Justification)e.Value; break;
             }
         }
@@ -664,9 +665,9 @@ public static class Wp6Format
                     1 or 2 or 4 or 10 or 18 or 26 => Mk(CodeKind.Tab, 0),
                     6 => Mk(CodeKind.Indent, 0),
                     7 => Mk(CodeKind.IndentBoth, 0),
-                    0 => Unk("BackTab"),
-                    8 or 9 => Unk("Center"),
-                    16 => Unk("Flsh Rgt"),
+                    0 => Mk(CodeKind.BackTab, 0),
+                    8 or 9 => Mk(CodeKind.Center, 0),
+                    16 => Mk(CodeKind.FlushRight, 0),
                     _ => Unk("Tab?"),
                 };
             case ParagraphGroupId when sub == 0x01:
@@ -1126,6 +1127,9 @@ public static class Wp6Format
             case CodeKind.Tab: WriteTab(o, LeftTab); break;
             case CodeKind.Indent: WriteTab(o, LeftIndent); break;
             case CodeKind.IndentBoth: WriteTab(o, BothIndent); break;
+            case CodeKind.BackTab: WriteTab(o, BackTabCode); break;
+            case CodeKind.Center: WriteTab(o, CenterCode); break;
+            case CodeKind.FlushRight: WriteTab(o, FlushRightCode); break;
             case CodeKind.Justification: Group(o, ParagraphGroupId, 0x05, 0, [], [(byte)e.Value]); break;
             case CodeKind.LineSpacing:
             {

@@ -48,6 +48,12 @@ public enum CodeKind : byte
     ParaNumber,
     /// <summary>[Text Box] a bordered box of text on a line of its own; Value is the alignment (0 left, 1 centre, 2 right) and Data is a <see cref="TextBoxData"/>.</summary>
     TextBox,
+    /// <summary>[Center] centres the text that follows on its line.</summary>
+    Center,
+    /// <summary>[Flsh Rgt] puts the text that follows against the right margin.</summary>
+    FlushRight,
+    /// <summary>[Back Tab] moves back to the previous tab stop; after [-&gt;Indent] it makes a hanging indent.</summary>
+    BackTab,
 }
 
 /// <summary>Paragraph justification, numbered as WordPerfect numbers it.</summary>
@@ -242,6 +248,9 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
         CodeKind.Tab => "Tab",
         CodeKind.Indent => "->Indent",
         CodeKind.IndentBoth => "->Indent<-",
+        CodeKind.Center => "Center",
+        CodeKind.FlushRight => "Flsh Rgt",
+        CodeKind.BackTab => "Back Tab",
         CodeKind.Justification => "Just:" + ((Justification)Value) switch
         {
             Document.Justification.Left => "Left",

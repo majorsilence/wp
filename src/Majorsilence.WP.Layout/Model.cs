@@ -24,6 +24,9 @@ public sealed class Atom
 {
     internal int Shift;
 
+    // For the gap a [Center] or [Flsh Rgt] code leaves: how what follows it on the line is placed.
+    internal CodeKind? Pushes;
+
     /// <summary>Gets the first element index.</summary>
     public int Start { get => start + Shift; init => start = value; }
 

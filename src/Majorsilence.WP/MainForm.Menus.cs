@@ -195,6 +195,9 @@ public sealed partial class MainForm
             Item("&Tab Set...", ShowTabSet),
             Item("&Columns...", ShowColumns),
             Item("&Indent", () => InsertCode(new Element(CodeKind.Indent)), Keys.F7),
+            Item("&Hanging Indent", () => { InsertCode(new Element(CodeKind.Indent)); InsertCode(new Element(CodeKind.BackTab)); }, Keys.Control | Keys.F7),
+            Item("Ce&nter Line", () => InsertCode(new Element(CodeKind.Center)), Keys.Shift | Keys.F7),
+            Item("Flus&h Right", () => InsertCode(new Element(CodeKind.FlushRight)), Keys.Alt | Keys.F7),
             Item("&QuickFormat", null)));
 
         menu.Items.Add(SubMenu("T&able",

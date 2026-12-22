@@ -74,6 +74,7 @@ public static class ExportModel
         var tableBorders = TableBorders.Grid;
         TableData? tableDef = null;
         var cell = 0;
+        Justification? lineAlignment = null;   // set by [Center] or [Flsh Rgt] at the start of a paragraph
 
         void FlushRun()
         {
@@ -85,7 +86,8 @@ public static class ExportModel
         void EndParagraph()
         {
             FlushRun();
-            current.Justification = state.Justification;
+            current.Justification = lineAlignment ?? state.Justification;
+            lineAlignment = null;
             current.LineSpacing = state.LineSpacing;
             current.PageBreakBefore = pendingBreak;
             pendingBreak = false;
@@ -105,6 +107,14 @@ public static class ExportModel
                     if (e.Kind == CodeKind.Char) text.Append(char.ConvertFromUtf32(e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) ? e.Value : 0xFFFD));
                     else if (e.Kind == CodeKind.SoftReturn) text.Append(' ');
                     else text.Append('\t');
+                    break;
+                case CodeKind.Center or CodeKind.FlushRight:
+                    // At the start of a paragraph this is its alignment; further along, the office formats get a tab.
+                    if (current.Runs.Count == 0 && text.Length == 0) lineAlignment = e.Kind == CodeKind.Center ? Justification.Center : Justification.Right;
+                    else text.Append('\t');
+                    runState ??= text.Length > 0 ? state.Clone() : null;
+                    break;
+                case CodeKind.BackTab:
                     break;
                 case CodeKind.HardReturn:
                     EndParagraph();
@@ -178,7 +188,7 @@ public static class ExportModel
         FlushRun();
         if (current.Runs.Count > 0 || paragraphs.Count == 0 || pendingBreak)
         {
-            current.Justification = state.Justification;
+            current.Justification = lineAlignment ?? state.Justification;
             current.LineSpacing = state.LineSpacing;
             current.PageBreakBefore = pendingBreak;
             paragraphs.Add(current);

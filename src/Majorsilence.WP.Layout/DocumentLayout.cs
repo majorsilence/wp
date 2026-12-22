@@ -254,7 +254,9 @@ public sealed class DocumentLayout
         {
             line.End = endIndex;
             line.EndsParagraph = endsParagraph;
-            Finish(line, avail - indent - rightIndent, endsParagraph || lastLine, state);
+            var pushed = line.Atoms.Any(a => a.Pushes is not null);
+            Finish(line, avail - indent - rightIndent, endsParagraph || lastLine || pushed, state);
+            if (pushed) Push(line, indent, avail - rightIndent);
             p.Lines.Add(line);
         }
 
@@ -474,6 +476,25 @@ public sealed class DocumentLayout
                     lineWidth = x - indent;
                     break;
                 }
+                case CodeKind.Center:
+                case CodeKind.FlushRight:
+                    CloseTokens(i);
+                    CommitPending();
+                    line.Atoms.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Gap, Font = FontOf(state), State = state.Clone(), X = x, Width = 0, Pushes = e.Kind });
+                    break;
+                case CodeKind.BackTab:
+                {
+                    CloseTokens(i);
+                    CommitPending();
+                    // Back to the stop before this one; from the margin, out into it.
+                    var back = 0.0;
+                    if (x <= 0.001) back = Math.Max(x - tabs, -doc.Page.Left * 72);
+                    else for (var stop = doc.Page.NextTabStop(0); stop < x - 0.001; stop = doc.Page.NextTabStop(stop)) back = stop;
+                    x = back;
+                    line.Atoms.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Gap, Font = FontOf(state), State = state.Clone(), X = x, Width = 0 });
+                    lineWidth = x - indent;
+                    break;
+                }
                 case CodeKind.HardReturn:
                 case CodeKind.HardPage:
                 case CodeKind.Cell:
@@ -487,7 +508,8 @@ public sealed class DocumentLayout
                     continue;
             }
 
-            if (e.Kind is not (CodeKind.Char or CodeKind.SoftReturn or CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth))
+            if (e.Kind is not (CodeKind.Char or CodeKind.SoftReturn or CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth
+                or CodeKind.Center or CodeKind.FlushRight or CodeKind.BackTab))
             {
                 // A code: it ends nothing visible, but a style change splits atoms, and spaces keep their own style.
                 if (e.Kind is CodeKind.AttrOn or CodeKind.AttrOff or CodeKind.Font or CodeKind.FontSize or CodeKind.Color)
@@ -613,6 +635,27 @@ public sealed class DocumentLayout
         }
 
         line.Offset = startX;
+    }
+
+    // Moves the text after each [Center] or [Flsh Rgt] on a line, up to the next of them, to the middle or the right.
+    private static void Push(Line line, double left, double right)
+    {
+        for (var m = 0; m < line.Atoms.Count; m++)
+        {
+            var marker = line.Atoms[m];
+            if (marker.Pushes is not { } kind) continue;
+            var end = m + 1;
+            while (end < line.Atoms.Count && line.Atoms[end].Pushes is null) end++;
+            var last = end - 1;
+            while (last > m && line.Atoms[last].Kind == AtomKind.Space) last--;
+            var width = last > m ? line.Atoms[last].X + line.Atoms[last].Width - marker.X : 0;
+            var target = kind == CodeKind.FlushRight ? right - width : (left + right - width) / 2;
+            var shift = Math.Max(0, target - marker.X);
+            for (var k = m + 1; k < line.Atoms.Count; k++) line.Atoms[k].X += shift;
+            marker.Width = shift;
+        }
+
+        line.Offset = 0;
     }
 
     private static void Stretch(Line line, int last, double room)

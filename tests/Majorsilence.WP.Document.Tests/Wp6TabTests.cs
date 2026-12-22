@@ -33,3 +33,17 @@ public class Wp6TabTests
         Assert.Contains(CodeKind.IndentBoth, kinds);
     }
 }
+public class Wp6LineCodeTests
+{
+    [Fact]
+    public void Center_flush_right_and_back_tab_are_written_and_read_back()
+    {
+        var doc = WpDocument.FromText("");
+        CodeKind[] kinds = [CodeKind.Indent, CodeKind.BackTab, CodeKind.Center, CodeKind.FlushRight];
+        doc.Insert(0, kinds.Select(k => new Element(k)).ToArray());
+
+        var back = Wp6Format.Read(Wp6Format.Write(doc));
+
+        Assert.Equal(kinds, Enumerable.Range(0, back.Count).Select(i => back[i].Kind));
+    }
+}

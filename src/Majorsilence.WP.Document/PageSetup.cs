@@ -67,7 +67,7 @@ public sealed class PageSetup
         }
 
         // Without custom stops (or past the last) the stops repeat at the interval, counted from the margin.
-        return TabStops.Count == 0 ? (Math.Floor((x - 0.001) / interval) + 1) * interval : last + (Math.Floor((x - last - 0.001) / interval) + 1) * interval;
+        return TabStops.Count == 0 ? (Math.Floor((x + 0.001) / interval) + 1) * interval : last + (Math.Floor((x - last + 0.001) / interval) + 1) * interval;
     }
 
     /// <summary>Gets or sets the header (Header A), or null when there is none.</summary>
