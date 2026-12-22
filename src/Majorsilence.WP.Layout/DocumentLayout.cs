@@ -63,7 +63,7 @@ public sealed class DocumentLayout
             var after = width - (x + picture.Width) - gap;
             if (picture.Width > width || Math.Max(before, after) < narrowest) return null;
             floats.Add(new FloatingPicture(picture, x, picture.Width, picture.Height));
-            return before >= after ? new FloatArea(0, before, picture.Height) : new FloatArea(width - after, after, picture.Height);
+            return before >= after ? new FloatArea(0, before, picture.Height) : new FloatArea(width - after, width, picture.Height);
         }
 
         return null;
@@ -285,9 +285,11 @@ public sealed class DocumentLayout
         var fullWidth = avail;
         var floats = new List<FloatingPicture>();
         p.StartFloat = previous?.EndFloat;
-        var area = p.TableStart < 0 && previous is not null && !previous.PageBreakAfter && previous.Columns == p.Columns ? p.StartFloat : null;
+        // A picture at the left stays beside the text when the columns change; room measured at the right does not.
+        var area = p.TableStart < 0 && previous is not null && !previous.PageBreakAfter && (previous.Columns == p.Columns || p.StartFloat is { Left: > 0 }) ? p.StartFloat : null;
         if (p.TableStart < 0 && area is null) area = FloatFor(start, fullWidth, floats);
-        if (area is not null) avail = area.Width;
+        if (area is { Left: <= 0 }) avail = area.Width;
+        var cleared = 0.0;   // how far the line's text was moved right to clear a picture at the left
         p.StartTabs = previous?.EndTabs;
         var tabSet = p.StartTabs;
         var tabs = Math.Clamp(tabSet?.Interval ?? doc.Page.TabInterval, 0.1, 4) * 72;
@@ -308,12 +310,12 @@ public sealed class DocumentLayout
             line.End = endIndex;
             line.EndsParagraph = endsParagraph;
             var pushed = line.Atoms.Any(a => a.Pushes is not null);
-            Finish(line, avail - indent - rightIndent, endsParagraph || lastLine || pushed, state);
+            Finish(line, avail - indent - rightIndent - cleared, endsParagraph || lastLine || pushed, state);
             if (pushed) Push(line, indent, avail - rightIndent);
             if (floats.Count > 0) { line.Floats = [.. floats]; floats.Clear(); }
             p.Lines.Add(line);
             if (area is null) return;
-            line.Offset += area.Left;
+            cleared = 0;
             area = area with { Remaining = area.Remaining - line.Height };
             if (area.Remaining > 0.5) return;
             area = null;
@@ -329,13 +331,26 @@ public sealed class DocumentLayout
             line.Offset = 0;
         }
 
+        // Indents and tab stops are measured from the margin beside a picture at the left too: text only moves over as
+        // far as it must to clear the picture.
+        void ClearPicture()
+        {
+            if (area is { Left: > 0 } && x < area.Left && pending.Any(a => a.Kind != AtomKind.Gap) && line.Atoms.All(a => a.Kind is AtomKind.Gap or AtomKind.Space))
+            {
+                cleared = area.Left - x;
+                x = area.Left;
+            }
+        }
+
         // Places the word being built, on a new line when it does not fit on this one.
         void CommitPending()
         {
+            ClearPicture();
             if (pending.Count > 0 && x + pendingWidth - indent > avail - indent - rightIndent + 0.001 && line.Atoms.Count > 0)
             {
                 Flush(false, false, pending[0].Start);
                 StartNext(pending[0].Start);
+                ClearPicture();
             }
 
             foreach (var a in pending)

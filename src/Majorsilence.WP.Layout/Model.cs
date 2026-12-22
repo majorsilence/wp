@@ -137,8 +137,8 @@ public sealed class Line
 public sealed record FloatingPicture(PictureData Picture, double X, double Width, double Height);
 
 /// <summary>Where lines beside a floating picture may go.</summary>
-/// <param name="Left">The left edge of the room for text, from the left of the column, in points.</param>
-/// <param name="Width">The width of the room for text.</param>
+/// <param name="Left">Beside a picture at the left, where text may start, from the left of the column, in points; otherwise 0.</param>
+/// <param name="Width">Beside a picture at the right, where text must end.</param>
 /// <param name="Remaining">How much of the picture's height is still to pass.</param>
 public sealed record FloatArea(double Left, double Width, double Remaining);
 

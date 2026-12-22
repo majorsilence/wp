@@ -90,9 +90,20 @@ public class FloatingPictureTests
         Assert.Equal(side == 1 ? 0 : 6.5 * 72 - width, picture.X, 3);
         var beside = lines.TakeWhile((_, i) => lines.Take(i).Sum(l => l.Height) < 39.5).ToList();
         Assert.True(beside.Count >= 2);
-        Assert.All(beside, l => { Assert.Equal(left, l.Left, 3); Assert.True(l.Atoms[^1].X + l.Atoms[^1].Width <= room + 36); });
-        Assert.Equal(0, lines[beside.Count].Left, 3);
+        Assert.All(beside, l => { Assert.Equal(left, l.Left + l.Atoms.First(a => a.Kind == AtomKind.Word).X, 3); Assert.True(l.Atoms[^1].X + l.Atoms[^1].Width <= (side == 1 ? 6.5 * 72 : room) + 36); });
+        Assert.Equal(0, lines[beside.Count].Atoms[0].X, 3);
         Assert.True(lines[beside.Count].Atoms.Count(a => a.Text == "word") > beside[0].Atoms.Count(a => a.Text == "word"));
+    }
+
+    [Fact]
+    public void An_indent_that_already_clears_a_picture_at_the_left_is_not_added_to_it()
+    {
+        var doc = Sample(1, 50);   // ends at 50 pt, short of the second tab stop at 72
+        doc.Insert(1, [new Element(CodeKind.Indent), new Element(CodeKind.Indent)]);
+
+        var first = new DocumentLayout(doc, new FixedWidthMeasurer()).Pages[0].Lines[0];
+
+        Assert.Equal(72, first.Atoms.First(a => a.Kind == AtomKind.Word).X, 3);
     }
 
     [Fact]
