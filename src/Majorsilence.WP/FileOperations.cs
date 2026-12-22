@@ -135,10 +135,13 @@ internal static class FileOperations
     /// </summary>
     public static bool WouldLoseHeaderFooter(WpDocument doc) => Wp6Format.WouldLoseHeaders(doc);
 
-    /// <summary>Returns whether the document holds pictures, lines or text boxes, which the WordPerfect 6 writer and the DOCX/ODT exporters do not write yet.</summary>
+    /// <summary>
+    /// Returns whether the document holds things the WordPerfect 6 writer does not write: lines, text boxes, table layout and
+    /// pictures other than those read from the same file.
+    /// </summary>
     public static bool HasFootnotes(WpDocument doc)
     {
-        for (var i = 0; i < doc.Count; i++) if (doc[i].Kind is CodeKind.Picture or CodeKind.HorizontalLine or CodeKind.TextBox || doc[i].Data is TableData { Spans: not null } or TableData { Fill: not null } or TableData { HeaderRows: > 0 } or TableData { Borders: not TableBorders.Grid }) return true;
+        for (var i = 0; i < doc.Count; i++) if (doc[i].Kind is CodeKind.HorizontalLine or CodeKind.TextBox || doc[i].Data is PictureData picture && !Wp6Format.Keeps(doc, picture) || doc[i].Data is TableData { Spans: not null } or TableData { Fill: not null } or TableData { HeaderRows: > 0 } or TableData { Borders: not TableBorders.Grid }) return true;
         return false;
     }
 

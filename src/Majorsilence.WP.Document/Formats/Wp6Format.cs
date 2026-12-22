@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using Majorsilence.Wpd.Wp6;
 
+using Majorsilence.Wpd;
+
 namespace Majorsilence.WP.Document.Formats;
 
 /// <summary>
@@ -30,12 +32,16 @@ public static class Wp6Format
     private const int HeaderFooterGroupId = 0xD6;
     private const int FootnoteGroupId = 0xD7;
     private const int DisplayNumberGroupId = 0xDA;
+    private const int BoxGroupId = 0xDF;
     private const int GeneralTextPacketType = 0x08;
 
     // The text packets of the document being read, by packet ID: (offset, size). Header and footer groups name the packet that
     // holds their text. Set only while Read runs.
     [ThreadStatic]
     private static Dictionary<int, (int Offset, int Size)>? textPackets;
+
+    [ThreadStatic]
+    private static Wp6Pictures? pictures;
 
     [ThreadStatic]
     private static bool inSubDocument;
@@ -66,8 +72,9 @@ public static class Wp6Format
         var items = new List<Element>(data.Length - (int)docOffset);
         textPackets = ReadTextPackets(data);
         currentData = data;
+        pictures = Wp6Pictures.Open(data);
         try { DecodeBody(data, (int)docOffset, items, fonts, doc); FoldTables(items); FoldNotes(items); }
-        finally { textPackets = null; currentData = null; inSubDocument = false; }
+        finally { textPackets = null; currentData = null; pictures = null; inSubDocument = false; }
         doc.Load(items);
         return doc;
     }
@@ -538,6 +545,9 @@ public static class Wp6Format
 
         switch (id)
         {
+            // A box holding a picture, anchored to a character, paragraph or page; it is shown where its code is.
+            case BoxGroupId when !inSubDocument && sub is 0 or 1 or 2 && ReadPicture(d.AsSpan(g, len).ToArray(), doc) is { } picture:
+                return new Element(CodeKind.Picture, 0, picture);
             // Define Text Columns: newspaper columns become the document's columns; the code stays as it was.
             case ColumnGroupId when sub == 2 && !inSubDocument && doc.Page.ColumnsRead == 0 && U8(content + 5) is > 1 and <= 6 && (U8(content) & 3) <= 1:
             {
@@ -638,6 +648,27 @@ public static class Wp6Format
         }
     }
 
+    private static PictureData? ReadPicture(byte[] group, WpDocument doc)
+    {
+        if (pictures?.Read(group) is not { } box || doc.Preserved is not { } packets) return null;
+        var room = doc.Page.TextWidth * 72;
+        var picture = PictureData.FromBytes(box.Image, room);
+        if (picture is null)
+        {
+            var vector = new PictureData(box.Image, 0, 0);
+            if (vector.Drawing is not { } shapes) return null;
+            picture = vector with { Width = shapes.Width * 72, Height = shapes.Height * 72 };
+        }
+
+        var (width, height) = box is { Width: > 0, Height: > 0 } ? (box.Width * 72, box.Height * 72) : (picture.Width, picture.Height);
+        var fit = Math.Min(1, room / width);
+        return picture with { Width = width * fit, Height = height * fit, Wp6 = (packets, group) };
+    }
+
+    /// <summary>Gets whether <see cref="Write"/> keeps a picture: it does when the picture was read from this document's file.</summary>
+    public static bool Keeps(WpDocument doc, PictureData picture)
+        => picture.Wp6 is { } source && ReferenceEquals(source.Packets, doc.Preserved);
+
     // ---- writing ---------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -699,7 +730,7 @@ public static class Wp6Format
             WriteHeaderFooter(body, plan, doc.Page.FooterB, 3, 2);
         }
 
-        var font = new CurrentFont(doc.InitialFontName, doc.InitialFontSize * 100, -1) { TextWidth = (int)Math.Clamp(Math.Round(doc.Page.TextWidth * 1200), 1200, 60000) };
+        var font = new CurrentFont(doc.InitialFontName, doc.InitialFontSize * 100, -1) { TextWidth = (int)Math.Clamp(Math.Round(doc.Page.TextWidth * 1200), 1200, 60000), Packets = pre };
         var seenText = false;
         for (var i = 0; i < doc.Count; i++)
         {
@@ -746,6 +777,9 @@ public static class Wp6Format
         public int TableCols { get; set; }
         public int TableCells { get; set; }
         public int TableDone { get; set; }
+
+        /// <summary>The header and packets of the file the document was read from, when they are the ones being written.</summary>
+        public byte[]? Packets { get; init; }
 
         /// <summary>Counts outline numbers, which are written as typed text.</summary>
         public Outline Outline { get; } = new();
@@ -1009,6 +1043,9 @@ public static class Wp6Format
                 Group(o, FootnoteGroupId, (byte)(endnote ? 0x03 : 0x01), 0, [], []);
                 break;
             }
+            case CodeKind.Picture when e.Data is PictureData { Wp6: { } source } && ReferenceEquals(source.Packets, font.Packets):
+                o.Write(source.Group);
+                break;
             case CodeKind.FontSize:
             {
                 font.Size = e.Value;
