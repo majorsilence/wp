@@ -1112,6 +1112,7 @@ public class DocumentView : Control
         }
     }
 
+#if FORMS_TEXT_INPUT
     /// <summary>Gets whether typed text goes into the document: always, so an input method is offered while this has the focus.</summary>
     public bool AcceptsTextInput => true;
 
@@ -1124,6 +1125,7 @@ public class DocumentView : Control
             return new System.Drawing.Rectangle((int)Math.Round(x), (int)Math.Round(y), 1, (int)Math.Ceiling(h));
         }
     }
+#endif
 
     private void PaintCaret(Graphics g)
     {
