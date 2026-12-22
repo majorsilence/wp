@@ -28,6 +28,24 @@ public sealed class ExportParagraph
     /// <summary>Gets or sets the left and right indent, in inches, of a paragraph that is a line of a text box (null outside text boxes).</summary>
     public (double Left, double Right)? Box { get; set; }
 
+    /// <summary>Gets or sets how far, in inches, the paragraph is indented from the left margin.</summary>
+    public double IndentLeft { get; set; }
+
+    /// <summary>Gets or sets how far, in inches, the paragraph is indented from the right margin.</summary>
+    public double IndentRight { get; set; }
+
+    /// <summary>Gets or sets where the first line starts, in inches from <see cref="IndentLeft"/>; negative for a hanging indent.</summary>
+    public double FirstLine { get; set; }
+
+    /// <summary>Gets or sets the paragraph's tab stops in inches from the left margin, or null for the page's.</summary>
+    public IReadOnlyList<double>? TabStops { get; set; }
+
+    /// <summary>Gets or sets the number of newspaper columns the paragraph is set in.</summary>
+    public int Columns { get; set; } = 1;
+
+    /// <summary>Gets or sets whether a column break comes before the paragraph.</summary>
+    public bool ColumnBreakBefore { get; set; }
+
     /// <summary>Gets or sets whether the paragraph is drawn with a rule (a horizontal line) under it.</summary>
     public bool Rule { get; set; }
 
@@ -75,6 +93,21 @@ public static class ExportModel
         TableData? tableDef = null;
         var cell = 0;
         Justification? lineAlignment = null;   // set by [Center] or [Flsh Rgt] at the start of a paragraph
+        var columns = Math.Clamp(doc.Page.Columns, 1, 6);
+        var tabInterval = doc.Page.TabInterval;
+        IReadOnlyList<double> tabStops = doc.Page.TabStops;
+        IReadOnlyList<double>? ownStops = null;   // set by [Tab Set]
+        var pendingColumnBreak = false;
+        double NextStop(double at) => PageSetup.NextTabStop(at * 72, tabInterval, tabStops) / 72;
+        bool AtStart() => current.Runs.Count == 0 && text.Length == 0;
+
+        void Settings()
+        {
+            current.Columns = columns;
+            current.TabStops = ownStops;
+            current.ColumnBreakBefore = pendingColumnBreak;
+            pendingColumnBreak = false;
+        }
 
         void FlushRun()
         {
@@ -91,6 +124,7 @@ public static class ExportModel
             current.LineSpacing = state.LineSpacing;
             current.PageBreakBefore = pendingBreak;
             pendingBreak = false;
+            Settings();
             if (inTable) { current.TableId = tableCount - 1; current.TableCols = tableCols; current.TableRows = tableRows; current.TableWidths = tableWidths; current.TableBorders = tableBorders; current.TableDef = tableDef; current.Cell = cell; }
             paragraphs.Add(current);
             current = new ExportParagraph();
@@ -101,6 +135,34 @@ public static class ExportModel
             var e = doc[i];
             switch (e.Kind)
             {
+                case CodeKind.Indent or CodeKind.IndentBoth when AtStart():
+                {
+                    // Before any text this indents the whole paragraph, which the office formats say as a paragraph setting.
+                    current.IndentLeft = NextStop(current.IndentLeft + current.FirstLine);
+                    current.FirstLine = 0;
+                    if (e.Kind == CodeKind.IndentBoth) current.IndentRight = Math.Clamp(tabInterval, 0.1, 4);
+                    break;
+                }
+                case CodeKind.BackTab when AtStart():
+                {
+                    var from = current.IndentLeft + current.FirstLine;
+                    var back = 0.0;
+                    if (from <= 0.001) back = Math.Max(from - Math.Clamp(tabInterval, 0.1, 4), -doc.Page.Left);
+                    else for (var stop = NextStop(0); stop < from - 0.001; stop = NextStop(stop)) back = stop;
+                    current.FirstLine = back - current.IndentLeft;
+                    break;
+                }
+                case CodeKind.Columns:
+                    FlushRun();
+                    columns = Math.Clamp(e.Value, 1, 6);
+                    break;
+                case CodeKind.TabSet when e.Data is TabSettings set:
+                    FlushRun();
+                    tabInterval = set.Interval;
+                    tabStops = set.Stops;
+                    // Evenly spaced stops are written out, as far as the right margin.
+                    ownStops = set.Stops.Count > 0 ? set.Stops : [.. Enumerable.Range(1, (int)(doc.Page.TextWidth / Math.Clamp(set.Interval, 0.1, 4))).Select(k => k * Math.Clamp(set.Interval, 0.1, 4))];
+                    break;
                 case CodeKind.Char or CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth or CodeKind.SoftReturn:
                     if (runState is not null && !SameStyle(runState, state)) FlushRun();
                     runState ??= state.Clone();
@@ -116,8 +178,12 @@ public static class ExportModel
                     break;
                 case CodeKind.BackTab:
                     break;
-                case CodeKind.HardReturn or CodeKind.ColumnBreak:
+                case CodeKind.HardReturn:
                     EndParagraph();
+                    break;
+                case CodeKind.ColumnBreak:
+                    EndParagraph();
+                    pendingColumnBreak = true;
                     break;
                 case CodeKind.HardPage:
                     EndParagraph();
@@ -191,6 +257,7 @@ public static class ExportModel
             current.Justification = lineAlignment ?? state.Justification;
             current.LineSpacing = state.LineSpacing;
             current.PageBreakBefore = pendingBreak;
+            Settings();
             paragraphs.Add(current);
         }
 
