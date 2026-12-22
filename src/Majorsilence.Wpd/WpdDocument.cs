@@ -82,7 +82,7 @@ public static class WpdDocument
 
     /// <summary>
     /// Parses <paramref name="input"/> and reports its content to <paramref name="documentInterface"/>. Mirrors <c>WPDocument::parse</c>.
-    /// Only WordPerfect 4.2, 5 and 6 (and later) are ported so far; other formats answer <see cref="WpdResult.UnknownError"/>.
+    /// All but WP 1 (Mac) is ported so far; other formats answer <see cref="WpdResult.UnknownError"/>.
     /// </summary>
     public static WpdResult Parse(IRvngInputStream? input, Revenge.IRvngTextInterface documentInterface)
     {
@@ -103,6 +103,12 @@ public static class WpdDocument
                 return WpdResult.Ok;
             }
 
+            if (header.FileType == 0x2C && header.MajorVersion is 0x02 or 0x03 or 0x04)
+            {
+                new WP3Parser(document, header, null).parse(documentInterface);
+                return WpdResult.Ok;
+            }
+
             if (header.FileType != 0x0A) return WpdResult.UnknownError;
 
             WpxParser parser;
@@ -120,5 +126,16 @@ public static class WpdDocument
         catch (WpdParseException) { return WpdResult.ParseError; }
         catch (WpdUnsupportedEncryptionException) { return WpdResult.UnsupportedEncryptionError; }
         catch (Exception) { return WpdResult.UnknownError; }   // upstream's catch (...): a damaged file must not crash the caller
+    }
+
+    /// <summary>The WP5 table or box WordPerfect for Mac can embed in a WP3 document.</summary>
+    internal static void ParseEmbeddedWp5(IRvngInputStream? input, Revenge.IRvngTextInterface documentInterface)
+    {
+        if (input is null) return;
+        try
+        {
+            new WP5Parser(input, null, null).parseSubDocument(documentInterface);
+        }
+        catch (Exception) { }   // upstream answers with an error code its caller ignores
     }
 }

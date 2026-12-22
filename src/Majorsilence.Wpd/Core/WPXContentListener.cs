@@ -1327,7 +1327,7 @@ internal abstract class WpxContentListener : WpxListener
                 return m_ps.m_tabStops[iter].m_position
                        - (m_ps.m_isTabPositionRelative ? 0.0 : (m_ps.m_pageMarginLeft + m_ps.m_sectionMarginLeft + m_ps.m_leftMarginByParagraphMarginChange));
         }
-        return double.MinValue;
+        return 2.2250738585072014E-308;   // C++ numeric_limits<double>::min(): the smallest positive normal, not the most negative
     }
     internal double _getPreviousTabStop()
     {

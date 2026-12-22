@@ -11,8 +11,12 @@ namespace Majorsilence.Wpd;
 public sealed class WpdEncryption
 {
     private readonly byte[] password;
-    private readonly long encryptionStartOffset;
-    private readonly byte encryptionMaskBase;
+    private long encryptionStartOffset;
+    private byte encryptionMaskBase;
+
+    // WP3 resource forks restart the key stream for their picture resources.
+    internal long EncryptionStartOffset { get => encryptionStartOffset; set => encryptionStartOffset = value; }
+    internal byte EncryptionMaskBase { get => encryptionMaskBase; set => encryptionMaskBase = value; }
 
     /// <summary>Creates the decryptor. The password is upper-cased as WordPerfect does; an empty one decrypts nothing.</summary>
     public WpdEncryption(string? password, long encryptionStartOffset)

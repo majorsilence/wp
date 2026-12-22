@@ -38,6 +38,8 @@ internal sealed class RgbsColor
 
     public RgbsColor() { }
 
+    public RgbsColor(RgbsColor other) : this(other.m_r, other.m_g, other.m_b, other.m_s) { }
+
     public RgbsColor(byte r, byte g, byte b, byte s) { m_r = r; m_g = g; m_b = b; m_s = s; }
 
     /// <summary>From the double precision RGB colour WP3.x for Mac uses.</summary>
