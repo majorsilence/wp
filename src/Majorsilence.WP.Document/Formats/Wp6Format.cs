@@ -295,8 +295,15 @@ public static class Wp6Format
         [0x80] = 5, [0x82] = 4, [0x83] = 4, [0x84] = 9, [0x85] = 4, [0x86] = 10, [0x87] = 6, [0x88] = 6, [0x89] = 11, [0x8B] = 3, [0x8C] = 3,
     };
 
-    // Whether a row or cell group joins cells (a span of more than one), or cannot be read; such tables are left as hidden codes.
-    private static bool IsPlainCell(byte[] g)
+    // What a row or cell group says about its cell: the columns it covers, its fill (0xRRGGBB or -1), the lines it leaves
+    // out, and whether its row is a header row.
+    private readonly record struct CellInfo(int Span, int Fill, int BordersOff, bool Header);
+
+    private const int LeftOff = 1, RightOff = 2, TopOff = 4, BottomOff = 8;
+
+    // Reads a row or cell group. Null when it cannot be read or joins cells down the table, which the editor cannot show;
+    // such tables are left as hidden codes.
+    private static CellInfo? ReadCell(byte[] g)
     {
         try
         {
@@ -308,20 +315,47 @@ public static class Wp6Format
             var end = p + nd;
             var deletable = g[p] | (g[p + 1] << 8);
             p += 2 + deletable;
+            int span = 1, fill = -1, off = 0;
+            var header = false;
             while (p < end)
             {
                 int code = g[p];
-                if (code is 0x8E or 0x8F) { p += g[p + 1] | (g[p + 2] << 8); continue; }
-                if (code == 0x81) { p += g[p + 1] | (g[p + 2] << 8); continue; }
-                if (code == 0x85 && (g[p + 1] != 1 && g[p + 1] != 0 || g[p + 2] != 1 && g[p + 2] != 0)) return false;
-                if (!EmbeddedSizes.TryGetValue(code, out var size)) return false;
+                if (code is 0x8E or 0x8F or 0x81) { p += g[p + 1] | (g[p + 2] << 8); continue; }
+                if (!EmbeddedSizes.TryGetValue(code, out var size)) return null;
+                switch (code)
+                {
+                    case 0x80:
+                        header = (g[p + 1] & 0x04) != 0;
+                        break;
+                    case 0x85:
+                        if (g[p + 1] >= 128 || g[p + 2] is not (0 or 1)) return null;
+                        span = Math.Max(1, (int)g[p + 1]);
+                        break;
+                    case 0x86:
+                    {
+                        // The foreground colour at its shade over white, as libwpd works it out.
+                        var shade = Math.Min(g[p + 4] / 100.0, 1);
+                        int Mix(byte c) => (int)(c * shade + 255 * (1 - shade));
+                        var rgb = (Mix(g[p + 1]) << 16) | (Mix(g[p + 2]) << 8) | Mix(g[p + 3]);
+                        fill = rgb == 0xFFFFFF ? -1 : rgb;
+                        break;
+                    }
+                    case 0x8B:
+                        off = g[p + 1] & 0x0F;
+                        break;
+                }
+
                 p += size;
             }
 
-            return p == end;
+            return p == end ? new CellInfo(span, fill, off, header) : null;
         }
-        catch (IndexOutOfRangeException) { return false; }
+        catch (IndexOutOfRangeException) { return null; }
     }
+
+    // The lines a cell leaves out when only the outline of the table is drawn.
+    private static int OutsideOnly(int column, int span, int columns, int row, int rows)
+        => (column > 0 ? LeftOff : 0) | (column + span < columns ? RightOff : 0) | (row > 0 ? TopOff : 0) | (row + 1 < rows ? BottomOff : 0);
 
     // Replaces a plain table (a definition, its columns, a cell code for each cell, the end) with table start and cell codes that
     // keep the file's bytes, so that the table shows in the editor and is written back unchanged.
@@ -388,7 +422,7 @@ public static class Wp6Format
         var i = start + 1;
         var cols = 0;
         while (i < items.Count && LabelOf(items[i]) == "Tbl Col") { cols++; i++; }
-        if (cols is < 1 or > 12 || i >= items.Count || LabelOf(items[i]) != "Tbl DefEnd") return false;
+        if (cols is < 1 or > 32 || i >= items.Count || LabelOf(items[i]) != "Tbl DefEnd") return false;
         var header = items.GetRange(start, i + 1 - start);
         i++;
         // The cell codes, with the content in front of each one that follows the first.
@@ -402,24 +436,58 @@ public static class Wp6Format
             else if (label == "Tbl Off") { end = k; break; }
         }
 
-        if (end < 0 || markers.Count == 0 || markers[0] != i || markers.Count % cols != 0) return false;
-        for (var m = 0; m < markers.Count; m++)
+        if (end < 0 || markers.Count == 0 || markers[0] != i) return false;
+        // Cells joined across columns have one code for the lot, so the columns are counted by the spans.
+        var cells = new List<(CellInfo Info, int Column)>();
+        var column = 0;
+        foreach (var marker in markers)
         {
-            var isRow = LabelOf(items[markers[m]]) == "Row";
-            if (isRow != (m % cols == 0) || !IsPlainCell(((RawCode)items[markers[m]].Data!).Bytes)) return false;
+            if (LabelOf(items[marker]) == "Row" != (column == 0) || ReadCell(((RawCode)items[marker].Data!).Bytes) is not { } info) return false;
+            cells.Add((info, column));
+            column += info.Span;
+            if (column > cols) return false;
+            if (column == cols) column = 0;
         }
+
+        if (column != 0) return false;
+        var rows = cells.Count(c => c.Column == 0);
 
         var raw = new List<byte>();
         foreach (var h in header) raw.AddRange(h.Original!);
         raw.AddRange(items[markers[0]].Original!);
         // The columns' widths are in the column codes: flags, then the width in 1/1200 inch.
         var widths = header.Where(h => LabelOf(h) == "Tbl Col").Select(h => ColumnWidthOf(((RawCode)h.Data!).Bytes)).ToArray();
-        folded.Add(new Element(CodeKind.TableStart, cols, new TableData(markers.Count / cols, raw.ToArray(), widths.All(w => w > 0.05) ? widths : null)));
+        var spans = Enumerable.Repeat(1, rows * cols).ToArray();
+        var fill = Enumerable.Repeat(-1, rows * cols).ToArray();
+        var headerRows = 0;
+        bool allOff = true, outside = rows * cols > 1;
+        var row = -1;
+        foreach (var (info, at) in cells)
+        {
+            if (at == 0)
+            {
+                row++;
+                if (info.Header && headerRows == row) headerRows++;
+            }
+
+            var cell = row * cols + at;
+            spans[cell] = info.Span;
+            for (var k = 1; k < info.Span; k++) spans[cell + k] = 0;
+            fill[cell] = info.Fill;
+            allOff &= info.BordersOff == (LeftOff | RightOff | TopOff | BottomOff);
+            outside &= info.BordersOff == OutsideOnly(at, info.Span, cols, row, rows);
+        }
+
+        folded.Add(new Element(CodeKind.TableStart, cols, new TableData(rows, raw.ToArray(), widths.All(w => w > 0.05) ? widths : null,
+            allOff ? TableBorders.None : outside ? TableBorders.Outside : TableBorders.Grid,
+            spans.Any(x => x != 1) ? spans : null, fill.Any(x => x >= 0) ? fill : null, Math.Min(headerRows, rows - 1))));
         for (var m = 0; m < markers.Count; m++)
         {
             var contentEnd = m + 1 < markers.Count ? markers[m + 1] : end;
             for (var k = markers[m] + 1; k < contentEnd; k++) folded.Add(items[k]);
             var follow = m + 1 < markers.Count ? items[markers[m + 1]] : items[end];
+            // The columns a joined cell covers are empty cells with no code of their own.
+            for (var k = 1; k < cells[m].Info.Span; k++) folded.Add(new Element(CodeKind.Cell, 0, new RawCode(null, [])));
             folded.Add(new Element(CodeKind.Cell, 0, new RawCode(null, follow.Original!)));
         }
 
@@ -813,6 +881,7 @@ public static class Wp6Format
         public int TableCols { get; set; }
         public int TableCells { get; set; }
         public int TableDone { get; set; }
+        public TableData? Table { get; set; }
 
         /// <summary>The header and packets of the file the document was read from, when they are the ones being written.</summary>
         public byte[]? Packets { get; init; }
@@ -947,15 +1016,32 @@ public static class Wp6Format
         private static Span<byte> CollectionsMarshalSpan(List<byte> list, int at) => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list)[at..];
     }
 
-    // A cell starts with a row-and-cell code at the first cell of a row and a cell code after that; both carry the cell information.
+    // A cell starts with a row-and-cell code at the first cell of a row and a cell code after that; both carry the cell
+    // information. A cell covered by a joined one has no code.
     private static void WriteCellStart(MemoryStream o, CurrentFont font)
     {
-        var firstInRow = font.TableDone % font.TableCols == 0;
+        var def = font.Table!;
+        var columns = font.TableCols;
+        var cell = font.TableDone;
+        var span = def.SpanOf(cell);
+        if (span <= 0) return;
+        int column = cell % columns, row = cell / columns;
+        span = Math.Min(span, columns - column);
         var content = new List<byte> { 0, 0 };                                       // no deletable sub-function data
-        if (firstInRow) content.AddRange([0x80, 0, 0, 0, 0x80]);                     // row information: no height, not a header
+        if (column == 0) content.AddRange([0x80, (byte)(row < def.HeaderRows ? 0x04 : 0), 0, 0, 0x80]);   // row: no height
+        if (span > 1) content.AddRange([0x85, (byte)span, 1, 0x85]);                 // columns and rows covered
+        if (def.FillOf(cell) is >= 0 and var rgb)                                    // foreground at full shade, over white
+            content.AddRange([0x86, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 100, 255, 255, 255, 100, 0x86]);
         content.AddRange([0x84, 0, 0, 0, 0, 0, 0, 0, 0x84]);                        // cell information
+        var off = def.Borders switch
+        {
+            TableBorders.None => LeftOff | RightOff | TopOff | BottomOff,
+            TableBorders.Outside => OutsideOnly(column, span, columns, row, font.TableCells / columns),
+            _ => 0,
+        };
+        if (off != 0) content.AddRange([0x8B, (byte)off, 0x8B]);
         // The size of the non-deletable data is written by Group; the leading two bytes are the deletable size.
-        Group(o, EolGroupId, (byte)(firstInRow ? 0x0B : 0x0A), 0, [], content.ToArray());
+        Group(o, EolGroupId, (byte)(column == 0 ? 0x0B : 0x0A), 0, [], content.ToArray());
     }
 
     private static byte[] FontDescriptor(string name)
@@ -1055,6 +1141,7 @@ public static class Wp6Format
                 font.TableCols = Math.Min(e.Value, 32);
                 font.TableCells = font.TableCols * rows;
                 font.TableDone = 0;
+                font.Table = e.TableDef;
                 var nd = new byte[18];
                 Group(o, CharacterGroupId, 0x2A, 0, [], nd);
                 var equal = (ushort)Math.Clamp(font.TextWidth / font.TableCols, 1, ushort.MaxValue);

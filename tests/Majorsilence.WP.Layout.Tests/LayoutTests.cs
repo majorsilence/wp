@@ -28,6 +28,19 @@ public class LayoutTests
     }
 
     [Fact]
+    public void An_outline_only_table_has_no_lines_between_its_rows()
+    {
+        var items = new List<Element> { new(CodeKind.TableStart, 1, new TableData(3, null, Borders: TableBorders.Outside)) };
+        for (var i = 0; i < 3; i++) items.Add(new Element(CodeKind.Cell));
+        var doc = WpDocument.FromText("");
+        doc.Insert(0, items);
+
+        var rows = new DocumentLayout(doc, new FixedWidthMeasurer()).Pages[0].TableRows;
+
+        Assert.Equal([(true, false), (false, false), (false, true)], rows.Select(r => (r.HasLineAbove, r.HasLineBelow)));
+    }
+
+    [Fact]
     public void The_last_word_of_a_paragraph_wraps_too()
     {
         // 13 words of 6 characters and their spaces fill 77 of the 78 characters; the last word has no room.

@@ -19,12 +19,12 @@ settings; autosave and recovery; undo and redo; multiple documents.
 
 Partial: WordPerfect 1, 3 (Mac), 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression
 set open, lay out and render; WP1, WP3, WP4.2 and WP5 files open as new documents, through the libwpd port, since there is no writer for them; encrypted ones ask for their password). Plain
-tables (no joined cells, with their column widths) and footnotes and endnotes from a WP6 file open as such; a newspaper column definition sets the document's columns; other tables are kept as hidden codes and not shown as such;
+tables (with their column widths, joins across columns, fills, borders and header rows) and footnotes and endnotes from a WP6 file open as such; a newspaper column definition sets the document's columns; other tables are kept as hidden codes and not shown as such;
 headers and footers are shown. WordPerfect Graphics (WPG) pictures in WordPerfect files are drawn, through a C# port of libwpg that prints the same
 drawing calls as libwpg for the 34 pictures in the regression documents and 6,000 randomly generated ones. Copy puts plain text, Rich Text Format and HTML on the clipboard and Paste reads HTML or RTF from other programs with their formatting (the system clipboard needs the change in Majorsilence.Forms pull request 833; without it they stay within this program).
 See `docs/feature-matrix.md` for each feature and what it leaves out.
 
-Not done: floating text boxes and pictures (both sit in the line of text), saving joined cells, fills, header rows, table borders and styles in `.wpd`, IME
+Not done: floating text boxes and pictures (both sit in the line of text), styles in `.wpd`, IME
 (needs a change in Majorsilence.Forms), and the backlog in the matrix (macros, PDF forms, and so on).
 
 **libwpd port.** `WpdDocument.Parse` in `Majorsilence.Wpd` is a C# port of libwpd: it reads WP1, WP3, WP 4.2, WP5 and WP6
@@ -37,7 +37,7 @@ documents, but nothing has opened a written file in WordPerfect. A plain two-lin
 LibreOffice 26.8 (which imports WordPerfect through libwpd), but that is only a sanity check, not proof for formatted files.
 DOCX and ODT output (text, bold, header, footer, footnote, endnote, outline numbers, a table) was opened and rendered
 correctly by the same LibreOffice (set `WP_EXPORT_DIR` and run the `Writes_sample_files...` test to produce the samples). Fonts, sizes, headers and footers chosen in the app are
-written to `.wpd` (LibreOffice reads them back, including in a real file edited this way); footnotes and endnotes are too; tables are too (equal columns, plain borders); newspaper columns too; outline numbers as typed text; pictures are too (LibreOffice reads a PNG, a JPEG and a WPG drawing added in the editor); text boxes are too; horizontal lines are saved as a drawing of a line (this program reads it back as a line); styles are not. The first save over an existing file keeps a `.bak` copy.
+written to `.wpd` (LibreOffice reads them back, including in a real file edited this way); footnotes and endnotes are too; tables are too (widths, joins, fills, header rows and borders); newspaper columns too; outline numbers as typed text; pictures are too (LibreOffice reads a PNG, a JPEG and a WPG drawing added in the editor); text boxes are too; horizontal lines are saved as a drawing of a line (this program reads it back as a line); styles are not. The first save over an existing file keeps a `.bak` copy.
 
 ## Build
 

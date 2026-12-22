@@ -211,6 +211,18 @@ public readonly record struct TableRowBox(double Top, double Height, double X, d
     /// <summary>Gets the fill (0xRRGGBB, -1 none) of each cell of this row, or null when none are filled.</summary>
     public int[]? Fill { get; init; }
 
+    /// <summary>Gets whether this is the table's first row.</summary>
+    public bool FirstRow { get; init; }
+
+    /// <summary>Gets whether this is the table's last row.</summary>
+    public bool LastRow { get; init; }
+
+    /// <summary>Gets whether a line is drawn over the row: between rows only in a grid.</summary>
+    public bool HasLineAbove => Borders == TableBorders.Grid || (Borders == TableBorders.Outside && FirstRow);
+
+    /// <summary>Gets whether a line is drawn under the row.</summary>
+    public bool HasLineBelow => Borders == TableBorders.Grid || (Borders == TableBorders.Outside && LastRow);
+
     /// <summary>Gets whether a vertical line is drawn at the boundary before a column (1 to Cols - 1).</summary>
     public bool HasLineBefore(int column) => Borders == TableBorders.Grid && (Spans is null || Spans[column] != 0);
 

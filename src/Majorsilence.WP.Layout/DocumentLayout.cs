@@ -725,6 +725,8 @@ public sealed class DocumentLayout
                 {
                     ColumnWidths = widths,
                     Borders = p.TableBorders,
+                    FirstRow = row == 0,
+                    LastRow = row == p.TableRows - 1,
                     Spans = def?.Spans is null ? null : Enumerable.Range(0, cols).Select(c => def.SpanOf(row * cols + c)).ToArray(),
                     Fill = def?.Fill is null ? null : Enumerable.Range(0, cols).Select(c => def.FillOf(row * cols + c)).ToArray(),
                 };

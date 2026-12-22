@@ -890,8 +890,8 @@ public class DocumentView : Control
             var x1 = (float)(tl + r.ColumnX(r.Cols) * scale);
             var y0 = (float)(tt + r.Top * scale);
             var y1 = (float)(tt + (r.Top + r.Height) * scale);
-            g.DrawLine(pen, x0, y0, x1, y0);
-            g.DrawLine(pen, x0, y1, x1, y1);
+            if (r.HasLineAbove) g.DrawLine(pen, x0, y0, x1, y0);
+            if (r.HasLineBelow) g.DrawLine(pen, x0, y1, x1, y1);
             for (var c = 0; c <= r.Cols; c++)
             {
                 if (c != 0 && c != r.Cols && !r.HasLineBefore(c)) continue;
