@@ -642,4 +642,30 @@ public class DocumentViewTests
         Assert.Equal((0x7F, 0, 0), ((int)left.R, (int)left.G, (int)left.B));   // the rectangle covers the left half
         Assert.Equal(0, image.GetPixel(300, 100).A);
     }
+
+    [Fact]
+    public void A_metafile_inside_a_drawing_is_rendered()
+    {
+        HeadlessRenderer.Use();
+        // A placeable WMF, 100 x 100 units: solid red brush, rectangle from (10,10) to (90,90).
+        short[] words =
+        [
+            unchecked((short)0xCDD7), unchecked((short)0x9AC6), 0, 0, 0, 100, 100, 100, 0, 0, 0,   // placeable header
+            1, 9, 0x300, 33, 0, 1, 7, 0, 0,                                                        // metafile header
+            5, 0, 0x020C, 100, 100,                                                                // window extent
+            7, 0, 0x02FC, 0, 0x00FF, 0, 0,                                                         // create brush
+            4, 0, 0x012D, 0,                                                                       // select it
+            7, 0, 0x041B, 90, 90, 10, 10,                                                          // rectangle
+            3, 0, 0,                                                                               // end
+        ];
+        var wmf = new byte[words.Length * 2];
+        Buffer.BlockCopy(words, 0, wmf, 0, wmf.Length);
+        var drawing = new VectorDrawing(1, 1, [new VectorImage(wmf, 0, 0, 1, 1)]);
+        using var image = new Bitmap(100, 100);
+
+        using (var g = Majorsilence.Forms.Drawing.Graphics.FromImage(image)) DrawingRenderer.Draw(g, drawing, new System.Drawing.RectangleF(0, 0, 100, 100));
+
+        var middle = image.GetPixel(50, 50);
+        Assert.Equal((255, 0, 0), ((int)middle.R, (int)middle.G, (int)middle.B));
+    }
 }

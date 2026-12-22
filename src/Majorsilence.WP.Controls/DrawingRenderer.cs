@@ -69,7 +69,13 @@ public static class DrawingRenderer
 
     private static Image? Load(byte[] bytes)
     {
-        try { return Image.FromStream(new MemoryStream(bytes)); }
+        try
+        {
+            // Image.FromStream only decodes bitmaps; a Windows metafile (with the "placeable" header WPG keeps) is its own class.
+            return bytes is [0xD7, 0xCD, 0xC6, 0x9A, ..]
+                ? new Majorsilence.Forms.Drawing.Imaging.Metafile(new MemoryStream(bytes))
+                : Image.FromStream(new MemoryStream(bytes));
+        }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or NotSupportedException or IOException) { return null; }
     }
 

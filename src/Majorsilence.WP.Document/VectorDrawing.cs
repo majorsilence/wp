@@ -38,7 +38,7 @@ public abstract record VectorItem;
 public sealed record VectorShape(IReadOnlyList<PathStep> Path, int? Fill, int? FillEnd, double GradientAngle, int? Stroke,
     double StrokeWidth, bool Dashed, bool EvenOdd) : VectorItem;
 
-/// <summary>A bitmap placed in a drawing.</summary>
+/// <summary>A bitmap or Windows metafile placed in a drawing; <paramref name="Bytes"/> is the file.</summary>
 public sealed record VectorImage(byte[] Bytes, double X, double Y, double Width, double Height) : VectorItem;
 
 /// <summary>A line of text; (X, Y) is the left end of its baseline, <paramref name="Size"/> is in points.</summary>
@@ -244,7 +244,7 @@ public sealed record VectorDrawing(double Width, double Height, IReadOnlyList<Ve
 
         public void DrawGraphicObject(RvngPropertyList props)
         {
-            if (props["librevenge:mime-type"]?.Str is not ("image/bmp" or "image/png" or "image/gif" or "image/jpeg")) return;
+            if (props["librevenge:mime-type"]?.Str is not ("image/bmp" or "image/png" or "image/gif" or "image/jpeg" or "image/wmf")) return;
             if (props["office:binary-data"]?.Str is not { Length: > 0 } data) return;
             var (x, y) = At(props);
             double w = Number(props, "svg:width"), h = Number(props, "svg:height");
