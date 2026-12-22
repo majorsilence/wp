@@ -54,7 +54,7 @@ public static class QuickCorrect
         var i = start - 1;
         while (i >= 0 && doc[i].IsChar && Char(doc, i) == ' ') i--;
         if (i < 0) return true;
-        if (!doc[i].IsChar) return doc[i].Kind is CodeKind.HardReturn or CodeKind.HardPage && i < start;
+        if (!doc[i].IsChar) return doc[i].Kind is CodeKind.HardReturn or CodeKind.HardPage or CodeKind.ColumnBreak && i < start;
         var c = Char(doc, i);
         return c is '.' or '!' or '?' && i < start - 1;
     }

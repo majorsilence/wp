@@ -55,11 +55,14 @@ public sealed class PageSetup
     public double ColumnGapRead { get; set; }
 
     /// <summary>Returns the position, in points from the left margin, of the next tab stop after <paramref name="x"/> points.</summary>
-    public double NextTabStop(double x)
+    public double NextTabStop(double x) => NextTabStop(x, TabInterval, TabStops);
+
+    /// <summary>Gets the first stop past <paramref name="x"/> (points from the left margin) for a tab interval and stops in inches.</summary>
+    public static double NextTabStop(double x, double tabInterval, IReadOnlyList<double> tabStops)
     {
-        var interval = Math.Clamp(TabInterval, 0.1, 4) * 72;
+        var interval = Math.Clamp(tabInterval, 0.1, 4) * 72;
         var last = 0.0;
-        foreach (var stop in TabStops)
+        foreach (var stop in tabStops)
         {
             var at = stop * 72;
             last = Math.Max(last, at);
@@ -67,7 +70,7 @@ public sealed class PageSetup
         }
 
         // Without custom stops (or past the last) the stops repeat at the interval, counted from the margin.
-        return TabStops.Count == 0 ? (Math.Floor((x + 0.001) / interval) + 1) * interval : last + (Math.Floor((x - last + 0.001) / interval) + 1) * interval;
+        return tabStops.Count == 0 ? (Math.Floor((x + 0.001) / interval) + 1) * interval : last + (Math.Floor((x - last + 0.001) / interval) + 1) * interval;
     }
 
     /// <summary>Gets or sets the header (Header A), or null when there is none.</summary>

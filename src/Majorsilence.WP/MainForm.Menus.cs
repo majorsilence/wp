@@ -139,6 +139,7 @@ public sealed partial class MainForm
             Item("&Date/Time", InsertDate, Keys.Control | Keys.D),
             Item("&Symbol...", ShowSymbols, Keys.Control | Keys.W),
             Item("&Page Break", () => InsertCode(Element.HPg), Keys.Control | Keys.Shift | Keys.Enter),
+            Item("Column Brea&k", () => InsertCode(new Element(CodeKind.ColumnBreak))),
             Sep(),
             Item("Header &A...", () => EditHeaderFooter(true)),
             Item("&Footer A...", () => EditHeaderFooter(false)),

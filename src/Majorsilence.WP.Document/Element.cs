@@ -54,6 +54,12 @@ public enum CodeKind : byte
     FlushRight,
     /// <summary>[Back Tab] moves back to the previous tab stop; after [-&gt;Indent] it makes a hanging indent.</summary>
     BackTab,
+    /// <summary>[Columns] changes the number of newspaper columns from here on; Value is the number (1 turns them off).</summary>
+    Columns,
+    /// <summary>[HCol] ends a paragraph and goes on at the top of the next column.</summary>
+    ColumnBreak,
+    /// <summary>[Tab Set] changes the tab stops from here on; Data is a <see cref="TabSettings"/>.</summary>
+    TabSet,
 }
 
 /// <summary>Paragraph justification, numbered as WordPerfect numbers it.</summary>
@@ -168,6 +174,12 @@ public enum TableBorders
 /// <summary>The data of a note code read from a file: the note's text and the file's own bytes for the code.</summary>
 public sealed record NoteData(string Text, byte[] Raw);
 
+/// <summary>Tab stops set partway through a document.</summary>
+/// <param name="Interval">The spacing, in inches, of the stops past the last one.</param>
+/// <param name="Stops">The stops set one by one, in inches from the left margin, in order.</param>
+/// <param name="Raw">The file's own bytes for the code.</param>
+public sealed record TabSettings(double Interval, IReadOnlyList<double> Stops, byte[] Raw);
+
 /// <summary>The text of a text box and its width in inches.</summary>
 public sealed record TextBoxData(string Text, double Width)
 {
@@ -193,7 +205,7 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
     public bool IsChar => Kind == CodeKind.Char;
 
     /// <summary>Gets whether the code ends a paragraph: [HRt], or the [Cell] that ends a table cell.</summary>
-    public bool EndsParagraph => Kind is CodeKind.HardReturn or CodeKind.Cell;
+    public bool EndsParagraph => Kind is CodeKind.HardReturn or CodeKind.ColumnBreak or CodeKind.Cell;
 
     /// <summary>Makes a character element.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Mirrors CodeKind.Char")]
@@ -215,7 +227,7 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
     public static Element Tab => new(CodeKind.Tab);
 
     /// <summary>Gets the original file bytes of this code if it was read from a file and not changed.</summary>
-    public byte[]? Original => (Data as RawCode)?.Bytes ?? (Data as TableData)?.Raw ?? (Data as NoteData)?.Raw ?? Data as byte[];
+    public byte[]? Original => (Data as RawCode)?.Bytes ?? (Data as TableData)?.Raw ?? (Data as NoteData)?.Raw ?? (Data as TabSettings)?.Raw ?? Data as byte[];
 
     /// <summary>Gets the text of a note code (empty for any other code).</summary>
     public string NoteText => Data as string ?? (Data as NoteData)?.Text ?? "";
@@ -251,6 +263,9 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
         CodeKind.Center => "Center",
         CodeKind.FlushRight => "Flsh Rgt",
         CodeKind.BackTab => "Back Tab",
+        CodeKind.Columns => "Columns:" + Value,
+        CodeKind.ColumnBreak => "HCol",
+        CodeKind.TabSet => "Tab Set",
         CodeKind.Justification => "Just:" + ((Justification)Value) switch
         {
             Document.Justification.Left => "Left",

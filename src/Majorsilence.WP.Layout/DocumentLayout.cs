@@ -43,14 +43,29 @@ public sealed class DocumentLayout
     }
 
     /// <summary>Gets the width of one newspaper column (the whole text width when there is one column), in points.</summary>
-    public double ColumnWidth
+    public double ColumnWidth => WidthOfColumn(doc.Page.Columns);
+
+    /// <summary>Gets whether the number of columns changes within the document.</summary>
+    public bool ColumnsChange => paragraphs.Any(p => p.Columns != Math.Clamp(doc.Page.Columns, 1, 6));
+
+    private double WidthOfColumn(int columns)
     {
-        get
+        var n = Math.Clamp(columns, 1, 6);
+        var gap = Math.Clamp(doc.Page.ColumnGap, 0, 2) * 72;
+        return Math.Max(36, (doc.Page.TextWidth * 72 - gap * (n - 1)) / n);
+    }
+
+    // The number of columns after the [Columns] codes from one index up to another; "leading" stops at the first thing seen.
+    private int ColumnsAfter(int columns, int from, int to, bool leading)
+    {
+        for (var j = from; j < to && j < doc.Count; j++)
         {
-            var n = Math.Clamp(doc.Page.Columns, 1, 6);
-            var gap = Math.Clamp(doc.Page.ColumnGap, 0, 2) * 72;
-            return Math.Max(36, (doc.Page.TextWidth * 72 - gap * (n - 1)) / n);
+            var e = doc[j];
+            if (e.Kind == CodeKind.Columns) columns = Math.Clamp(e.Value, 1, 6);
+            else if (leading && (e.IsChar || e.EndsParagraph || e.Kind is CodeKind.HardPage or CodeKind.TableStart or CodeKind.Picture or CodeKind.TextBox)) break;
         }
+
+        return columns;
     }
 
     /// <summary>Lays everything out again (after a page setup or font change).</summary>
@@ -74,7 +89,7 @@ public sealed class DocumentLayout
         LayoutChanged?.Invoke();
     }
 
-    private bool ParagraphEndsWithBreak(ParagraphLayout p) => p.Count > 0 && doc[p.Start + p.Count - 1].Kind is CodeKind.HardReturn or CodeKind.HardPage or CodeKind.Cell;
+    private bool ParagraphEndsWithBreak(ParagraphLayout p) => p.Count > 0 && doc[p.Start + p.Count - 1].Kind is CodeKind.HardReturn or CodeKind.HardPage or CodeKind.ColumnBreak or CodeKind.Cell;
 
     private void OnChanged(DocumentChange c)
     {
@@ -109,7 +124,7 @@ public sealed class DocumentLayout
                 // Resynchronised with the old layout once we land on an old paragraph start with the same starting format.
                 if (insertAt < paragraphs.Count && paragraphs[insertAt].Start == at)
                 {
-                    if (SameState(paragraphs[insertAt].StartState, state) && SameTable(paragraphs[insertAt], ContextFor(at, p))) break;
+                    if (SameState(paragraphs[insertAt].StartState, state) && paragraphs[insertAt].StartColumns == p.EndColumns && ReferenceEquals(paragraphs[insertAt].StartTabs, p.EndTabs) && SameTable(paragraphs[insertAt], ContextFor(at, p))) break;
                     paragraphs.RemoveAt(insertAt);   // the format changed under it: lay it out again too
                     continue;
                 }
@@ -172,12 +187,12 @@ public sealed class DocumentLayout
 
     // Works out which table cell a paragraph starting at `start` is in, from the paragraph before it. Returned as an empty ParagraphLayout carrying the context.
     // A table's column widths in points, shrunk to fit the text width; null when the table has none of its own.
-    private double[]? ColumnWidthsOf(Element start, int cols)
+    private static double[]? ColumnWidthsOf(Element start, int cols, double room)
     {
         if (start.TableWidths is not { } inches || inches.Length != cols || inches.Any(w => w <= 0)) return null;
         var points = inches.Select(w => w * 72).ToArray();
         var total = points.Sum();
-        if (total > ColumnWidth) points = [.. points.Select(w => w * ColumnWidth / total)];
+        if (total > room) points = [.. points.Select(w => w * room / total)];
         return points;
     }
 
@@ -202,7 +217,7 @@ public sealed class DocumentLayout
             ctx.TableStart = at;
             ctx.TableCols = Math.Max(1, doc[at].Value);
             ctx.TableRows = Math.Max(1, doc[at].TableRows);
-            ctx.TableWidths = ColumnWidthsOf(doc[at], ctx.TableCols);
+            ctx.TableWidths = ColumnWidthsOf(doc[at], ctx.TableCols, WidthOfColumn(ColumnsAfter(prev?.EndColumns ?? doc.Page.Columns, start, doc.Count, true)));
             ctx.TableBorders = doc[at].TableBorderStyle;
             ctx.TableDef = doc[at].Data as TableData;
             ctx.Cell = 0;
@@ -237,8 +252,14 @@ public sealed class DocumentLayout
         p.TableDef = context.TableDef;
         p.Cell = context.Cell;
         var state = startState.Clone();
-        var avail = p.TableStart >= 0 ? Math.Max(18, SpanWidth(p, p.Cell, ColumnWidth) - 2 * CellPad) : ColumnWidth;
-        var tabs = Math.Clamp(doc.Page.TabInterval, 0.1, 4) * 72;
+        p.StartColumns = previous?.EndColumns ?? Math.Clamp(doc.Page.Columns, 1, 6);
+        p.Columns = ColumnsAfter(p.StartColumns, start, doc.Count, true);
+        var width = WidthOfColumn(p.Columns);
+        var avail = p.TableStart >= 0 ? Math.Max(18, SpanWidth(p, p.Cell, width) - 2 * CellPad) : width;
+        p.StartTabs = previous?.EndTabs;
+        var tabSet = p.StartTabs;
+        var tabs = Math.Clamp(tabSet?.Interval ?? doc.Page.TabInterval, 0.1, 4) * 72;
+        double NextStop(double at) => tabSet is { } own ? PageSetup.NextTabStop(at, own.Interval, own.Stops) : doc.Page.NextTabStop(at);
         var i = start;
         var indent = 0.0;
         var rightIndent = 0.0;
@@ -463,7 +484,7 @@ public sealed class DocumentLayout
                 {
                     CloseTokens(i);
                     CommitPending();
-                    var next = doc.Page.NextTabStop(x);
+                    var next = NextStop(x);
                     if (e.Kind != CodeKind.Tab)
                     {
                         indent = next;
@@ -489,19 +510,25 @@ public sealed class DocumentLayout
                     // Back to the stop before this one; from the margin, out into it.
                     var back = 0.0;
                     if (x <= 0.001) back = Math.Max(x - tabs, -doc.Page.Left * 72);
-                    else for (var stop = doc.Page.NextTabStop(0); stop < x - 0.001; stop = doc.Page.NextTabStop(stop)) back = stop;
+                    else for (var stop = NextStop(0); stop < x - 0.001; stop = NextStop(stop)) back = stop;
                     x = back;
                     line.Atoms.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Gap, Font = FontOf(state), State = state.Clone(), X = x, Width = 0 });
                     lineWidth = x - indent;
                     break;
                 }
+                case CodeKind.TabSet when e.Data is TabSettings changed:
+                    tabSet = changed;
+                    tabs = Math.Clamp(changed.Interval, 0.1, 4) * 72;
+                    break;
                 case CodeKind.HardReturn:
                 case CodeKind.HardPage:
+                case CodeKind.ColumnBreak:
                 case CodeKind.Cell:
                     CloseTokens(i);
                     CommitPending();
                     i++;
                     p.PageBreakAfter = e.Kind == CodeKind.HardPage;
+                    p.ColumnBreakAfter = e.Kind == CodeKind.ColumnBreak;
                     p.EndsCell = e.Kind == CodeKind.Cell;
                     Flush(true, true, i);
                     ended = true;
@@ -536,6 +563,8 @@ public sealed class DocumentLayout
 
         p.Count = i - start;
         p.EndState = state;
+        p.EndTabs = tabSet;
+        p.EndColumns = ColumnsAfter(p.StartColumns, start, i, false);
         if (p.Lines.Count == 0) { }
         _ = firstLineLayout;
         return p;
@@ -688,12 +717,25 @@ public sealed class DocumentLayout
         var colWidth = ColumnWidth;
         var step = colWidth + Math.Clamp(doc.Page.ColumnGap, 0, 2) * 72;
         var column = 0;
+        // Where the current run of columns starts on the page, and the lowest any of its columns has reached.
+        var sectionTop = 0.0;
+        var sectionBottom = 0.0;
         var endnotes = new List<string>();
         var outline = new Outline();
         var headers = new Dictionary<int, List<(List<(Line Line, double Top, double X)> Lines, double Height, TableRowBox Box)>>();
         for (var pi = 0; pi < paragraphs.Count; pi++)
         {
             var p = paragraphs[pi];
+            if (p.Columns != columns)
+            {
+                // A new number of columns starts under everything above it.
+                sectionTop = top = Math.Max(sectionBottom, top);
+                columns = p.Columns;
+                colWidth = WidthOfColumn(columns);
+                step = colWidth + Math.Clamp(doc.Page.ColumnGap, 0, 2) * 72;
+                column = 0;
+            }
+
             if (p.TableStart >= 0)
             {
                 // A table row is placed whole: its cells side by side, as tall as the tallest.
@@ -719,16 +761,21 @@ public sealed class DocumentLayout
                 var rowNoteHeight = rowNotes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && rowNotes.Count > 0 ? NoteSeparator : 0);
                 if (top + rowHeight + page.FootnoteHeight + rowNoteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
                 {
-                    if (column + 1 < columns) column++;
+                    if (column + 1 < columns)
+                    {
+                        column++;
+                        sectionBottom = Math.Max(sectionBottom, top);
+                        top = sectionTop;
+                    }
                     else
                     {
                         page = new PageLayout();
                         pages.Add(page);
                         column = 0;
+                        top = sectionTop = sectionBottom = 0;
                         rowNoteHeight = rowNotes.Sum(n => n.Count) * NoteLineHeight + (rowNotes.Count > 0 ? NoteSeparator : 0);
                     }
 
-                    top = 0;
                     if (p.TableDef is { HeaderRows: > 0 } hd && row >= hd.HeaderRows && headers.TryGetValue(p.TableStart, out var repeat) && repeat.Count == hd.HeaderRows)
                     {
                         foreach (var (hlines, hheight, hbox) in repeat)
@@ -797,16 +844,17 @@ public sealed class DocumentLayout
                     if (column + 1 < columns && (top > 0 || page.Lines.Count > 0))
                     {
                         column++;
+                        sectionBottom = Math.Max(sectionBottom, top);
+                        top = sectionTop;
                     }
                     else
                     {
                         page = new PageLayout();
                         pages.Add(page);
                         column = 0;
+                        top = sectionTop = sectionBottom = 0;
                         noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (notes.Count > 0 ? NoteSeparator : 0);
                     }
-
-                    top = 0;
                 }
 
                 foreach (var n in notes) page.FootnoteLines.AddRange(n);
@@ -820,12 +868,20 @@ public sealed class DocumentLayout
                 top += line.Height;
             }
 
-            if (p.PageBreakAfter)
+            // With one column there is no next column: a column break is just the end of the paragraph.
+            if (p.ColumnBreakAfter && column + 1 < columns)
+            {
+                column++;
+                sectionBottom = Math.Max(sectionBottom, top);
+                top = sectionTop;
+            }
+            // A break in the last column goes to the next page, unless the columns end here anyway.
+            else if (p.PageBreakAfter || (p.ColumnBreakAfter && columns > 1 && (pi + 1 >= paragraphs.Count || paragraphs[pi + 1].Columns == columns)))
             {
                 page = new PageLayout();
                 pages.Add(page);
-                top = 0;
                 column = 0;
+                top = sectionTop = sectionBottom = 0;
             }
         }
 

@@ -95,7 +95,7 @@ public class RevealCodesView : Control
             if (x + width > w && x > Pad) { x = Pad; row++; }
             placed.Add((i, x, row, width, isCode, text));
             x += width;
-            if (el.Kind is CodeKind.HardReturn or CodeKind.HardPage) { x = Pad; row++; }
+            if (el.Kind is CodeKind.HardReturn or CodeKind.HardPage or CodeKind.ColumnBreak) { x = Pad; row++; }
         }
 
         contentHeight = (row + 1) * RowHeight + Pad;

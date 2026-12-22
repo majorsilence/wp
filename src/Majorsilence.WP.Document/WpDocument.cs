@@ -130,6 +130,7 @@ public sealed class WpDocument
                 case CodeKind.HardReturn: sb.Append('\n'); break;
                 case CodeKind.Cell: sb.Append('\t'); break;
                 case CodeKind.HardPage: sb.Append('\f'); break;
+                case CodeKind.ColumnBreak: sb.Append('\n'); break;
                 case CodeKind.Tab or CodeKind.Center or CodeKind.FlushRight: sb.Append('\t'); break;
                 case CodeKind.SoftReturn: sb.Append(' '); break;
             }

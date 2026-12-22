@@ -74,7 +74,7 @@ public static class SpellingScan
 
             if (el.Kind is CodeKind.AttrOn or CodeKind.AttrOff or CodeKind.Font or CodeKind.FontSize or CodeKind.Color or CodeKind.Unknown) continue;   // formatting does not end a word
             Flush();
-            if (el.Kind is CodeKind.HardReturn or CodeKind.HardPage) lastSignificant = '\n';
+            if (el.Kind is CodeKind.HardReturn or CodeKind.HardPage or CodeKind.ColumnBreak) lastSignificant = '\n';
         }
 
         Flush();

@@ -168,6 +168,24 @@ public sealed class ParagraphLayout
     /// <summary>Gets or sets whether the paragraph ends with a [Cell] code (the last paragraph of its cell).</summary>
     public bool EndsCell { get; set; }
 
+    /// <summary>Gets or sets the number of newspaper columns the paragraph is set in.</summary>
+    public int Columns { get; set; } = 1;
+
+    /// <summary>Gets or sets the number of columns in force before the paragraph's own codes.</summary>
+    public int StartColumns { get; set; } = 1;
+
+    /// <summary>Gets or sets the number of columns in force after the paragraph.</summary>
+    public int EndColumns { get; set; } = 1;
+
+    /// <summary>Gets or sets the tab settings in force before the paragraph; null for the document's own.</summary>
+    public TabSettings? StartTabs { get; set; }
+
+    /// <summary>Gets or sets the tab settings in force after the paragraph; null for the document's own.</summary>
+    public TabSettings? EndTabs { get; set; }
+
+    /// <summary>Gets or sets whether the paragraph ends with a column break.</summary>
+    public bool ColumnBreakAfter { get; set; }
+
     /// <summary>Gets or sets whether the paragraph ends with a hard page break.</summary>
     public bool PageBreakAfter { get; set; }
 }

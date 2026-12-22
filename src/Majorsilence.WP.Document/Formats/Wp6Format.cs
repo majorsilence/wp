@@ -398,7 +398,7 @@ public static class Wp6Format
             using var ms = new MemoryStream();
             ms.Write(note.Raw);
             var plan = new PacketPlan(FreshHeader());
-            var font = new CurrentFont("", 1200, -1);
+            var font = new CurrentFont("", 1200, -1) { Page = new PageSetup() };
             for (var k = i + 1; k <= off; k++) WriteElement(ms, items[k], plan, font);
             result.Add(new Element(CodeKind.Footnote, e.Value, new NoteData(note.Text, ms.ToArray())));
             i = off + 1;
@@ -546,7 +546,7 @@ public static class Wp6Format
             0xCC or 0xCB or 0xCA or 0xB9 or 0xB8 or 0xB7 => new Element(CodeKind.HardReturn, 0, Cached(null)),
             0xCF or 0xCE or 0xCD or 0xBC or 0xBB or 0xBA => new Element(CodeKind.SoftReturn, 0, Cached(null)),
             0xC7 or 0xB4 => new Element(CodeKind.HardPage, 0, Cached(null)),
-            0xC8 or 0xC9 or 0xB5 or 0xB6 => new Element(CodeKind.Unknown, 0, Cached("HCol")),
+            0xC8 or 0xC9 or 0xB5 or 0xB6 => new Element(CodeKind.ColumnBreak, 0, Cached(null)),
             >= 0xC0 and <= 0xC6 or >= 0xBD and <= 0xBF => new Element(CodeKind.Unknown, 0, Cached(b == 0xC6 ? "Cell" : b <= 0xBF ? "Row End" : "Row")),
             0x87 => new Element(CodeKind.Unknown, 0, Cached("DormHRt")),
             _ => new Element(CodeKind.Unknown, 0, Cached("Code" + b.ToString("X2", System.Globalization.CultureInfo.InvariantCulture))),
@@ -620,16 +620,25 @@ public static class Wp6Format
             case BoxGroupId when !inSubDocument && sub is 0 or 1 or 2 && ReadBox(d.AsSpan(g, len).ToArray(), prefix, fonts, doc) is { } boxed:
                 return boxed;
             // Define Text Columns: newspaper columns become the document's columns; the code stays as it was.
-            case ColumnGroupId when sub == 2 && !inSubDocument && doc.Page.ColumnsRead == 0 && U8(content + 5) is > 1 and <= 6 && (U8(content) & 3) <= 1:
+            case ColumnGroupId when sub == 2 && !inSubDocument && (U8(content) & 3) <= 1 && U8(content + 5) <= 6:
             {
-                var n = U8(content + 5);
+                // Newspaper columns. A definition before any text sets up the document; a later one changes it from there on.
+                var n = Math.Max(1, U8(content + 5));
                 var fixedGap = U8(content + 6 + 3) == 1;
-                var gap = fixedGap ? U16(content + 6 + 3 + 1) / 1200.0 : 0.5;
-                doc.Page.Columns = n;
-                doc.Page.ColumnGap = Math.Clamp(gap, 0, 2);
-                doc.Page.ColumnsRead = n;
-                doc.Page.ColumnGapRead = doc.Page.ColumnGap;
-                return Unk("Columns");
+                var gap = Math.Clamp(fixedGap ? U16(content + 6 + 3 + 1) / 1200.0 : 0.5, 0, 2);
+                if (n > 1 && doc.Page.ColumnsRead == 0)
+                {
+                    doc.Page.ColumnGap = gap;
+                    doc.Page.ColumnGapRead = gap;
+                    if (!seenText)
+                    {
+                        doc.Page.Columns = n;
+                        doc.Page.ColumnsRead = n;
+                        return Unk("Columns");
+                    }
+                }
+
+                return seenText ? Mk(CodeKind.Columns, n) : Unk("Columns");
             }
             case CharacterGroupId when sub == 0x2A: return Unk("Tbl Def");
             case CharacterGroupId when sub == 0x2B: return Unk("Tbl DefEnd");
@@ -651,7 +660,7 @@ public static class Wp6Format
                     0x04 or 0x05 or 0x06 or 0x17 or 0x18 or 0x19 => Mk(CodeKind.HardReturn, 0),
                     0x01 or 0x02 or 0x03 or 0x14 or 0x15 or 0x16 => Mk(CodeKind.SoftReturn, 0),
                     0x09 or 0x1C => Mk(CodeKind.HardPage, 0),
-                    0x07 or 0x08 or 0x1A or 0x1B => Unk("HCol"),
+                    0x07 or 0x08 or 0x1A or 0x1B => Mk(CodeKind.ColumnBreak, 0),
                     0x0A => Unk("Cell"),
                     >= 0x0B and <= 0x10 => Unk("Row"),
                     >= 0x11 and <= 0x13 => Unk("Tbl Off"),
@@ -678,8 +687,16 @@ public static class Wp6Format
                 return Mk(CodeKind.LineSpacing, (int)Math.Round(spacing * 100));
             }
             case ParagraphGroupId when sub == 0x04:
-                if (!seenText && !inSubDocument) ReadTabSet(d.AsSpan(content, Math.Max(0, end - content)), doc.Page);
+            {
+                if (inSubDocument || ReadTabSet(d.AsSpan(content, Math.Max(0, end - content)), doc.Page) is not { } tabs) return Unk("Tab Set");
+                // A tab set before any text sets up the document; a later one changes the stops from there on.
+                if (seenText) return new Element(CodeKind.TabSet, 0, new TabSettings(tabs.Interval, tabs.Stops, d.AsSpan(g, len).ToArray()));
+                doc.Page.TabInterval = tabs.Interval;
+                doc.Page.TabStops.Clear();
+                doc.Page.TabStops.AddRange(tabs.Stops);
+                doc.Page.TabsRead = doc.Page.TabsKey;
                 return Unk("Tab Set");
+            }
             case ParagraphGroupId when sub == 0x05:
                 return Mk(CodeKind.Justification, Math.Min(U8(content), 4));
             case CharacterGroupId when sub == 0x18:
@@ -816,21 +833,7 @@ public static class Wp6Format
         var columnsKept = doc.Page.ColumnsRead > 0 && !columnsChanged;
         if (!columnsKept && (doc.Page.Columns > 1 || doc.Page.ColumnsRead > 0))
         {
-            // Define Text Columns: type, line spacing in the text column definition (1.0), the count, then a width for each column and gap.
-            var n = Math.Clamp(doc.Page.Columns, 1, 6);
-            var gap = (int)Math.Clamp(Math.Round(doc.Page.ColumnGap * 1200), 0, 6000);
-            var text = (int)Math.Clamp(Math.Round(doc.Page.TextWidth * 1200), 1200, 60000);
-            var each = Math.Max(1, (text - gap * (n - 1)) / n);
-            var nd = new List<byte> { 0 };
-            nd.AddRange(BitConverter.GetBytes(0x00010000u));
-            nd.Add((byte)n);
-            for (var k = 0; k < 2 * n - 1; k++)
-            {
-                nd.Add(1);   // a fixed width
-                nd.AddRange(BitConverter.GetBytes((ushort)(k % 2 == 0 ? each : gap)));
-            }
-
-            Group(body, ColumnGroupId, 0x02, 0, [], nd.ToArray());
+            WriteColumns(body, doc.Page, doc.Page.Columns);
         }
 
         var tabsChanged = doc.Page.TabsKey != doc.Page.TabsRead;
@@ -847,7 +850,7 @@ public static class Wp6Format
             WriteHeaderFooter(body, plan, doc.Page.FooterB, 3, 2);
         }
 
-        var font = new CurrentFont(doc.InitialFontName, doc.InitialFontSize * 100, -1) { TextWidth = (int)Math.Clamp(Math.Round(doc.Page.TextWidth * 1200), 1200, 60000), Packets = pre, Decode = decode };
+        var font = new CurrentFont(doc.InitialFontName, doc.InitialFontSize * 100, -1) { TextWidth = (int)Math.Clamp(Math.Round(doc.Page.TextWidth * 1200), 1200, 60000), Packets = pre, Decode = decode, Page = doc.Page };
         // A document that did not come from WordPerfect may start in a font of its own, which only a code can say.
         if (doc.Preserved is null && (doc.InitialFontName != TextState.DefaultFont || doc.InitialFontSize != TextState.DefaultSize))
             WriteElement(body, new Element(CodeKind.Font, (int)Math.Round(doc.InitialFontSize * 100), doc.InitialFontName), plan, font);
@@ -900,6 +903,7 @@ public static class Wp6Format
         public int TableCells { get; set; }
         public int TableDone { get; set; }
         public TableData? Table { get; set; }
+        public PageSetup? Page { get; set; }
 
         /// <summary>The header and packets of the file the document was read from, when they are the ones being written.</summary>
         public byte[]? Packets { get; init; }
@@ -1124,6 +1128,8 @@ public static class Wp6Format
             case CodeKind.HardReturn: o.WriteByte(0xCC); break;
             case CodeKind.SoftReturn: o.WriteByte(0xCF); break;
             case CodeKind.HardPage: o.WriteByte(0xC7); break;
+            case CodeKind.ColumnBreak: Group(o, EolGroupId, 0x07, 0, [], []); break;
+            case CodeKind.Columns: WriteColumns(o, font.Page!, e.Value); break;
             case CodeKind.Tab: WriteTab(o, LeftTab); break;
             case CodeKind.Indent: WriteTab(o, LeftIndent); break;
             case CodeKind.IndentBoth: WriteTab(o, BothIndent); break;
@@ -1288,9 +1294,9 @@ public static class Wp6Format
         Group(o, ParagraphGroupId, 0x04, 0, [], content.ToArray());
     }
 
-    private static void ReadTabSet(ReadOnlySpan<byte> data, PageSetup page)
+    private static (double Interval, List<double> Stops)? ReadTabSet(ReadOnlySpan<byte> data, PageSetup page)
     {
-        if (data.Length < 4) return;
+        if (data.Length < 4) return null;
         var adjust = data[0] == 0 ? page.Left : BinaryPrimitives.ReadUInt16LittleEndian(data[1..]) / 1200.0;
         var stops = new List<double>();
         double last = 0, interval = 0;
@@ -1310,13 +1316,11 @@ public static class Wp6Format
             }
         }
 
-        if (stops.Count == 0 && interval <= 0) return;
-        if (interval > 0) page.TabInterval = Math.Round(interval, 3);
+        if (stops.Count == 0 && interval <= 0) return null;
+        interval = interval > 0 ? Math.Round(interval, 3) : 0.5;
         // One stop at the interval is only the start of the repeats, not a stop the user set.
-        if (stops.Count == 1 && interval > 0 && Math.Abs(stops[0] - interval) < 0.002) stops.Clear();
-        page.TabStops.Clear();
-        page.TabStops.AddRange(stops);
-        page.TabsRead = page.TabsKey;
+        if (stops.Count == 1 && Math.Abs(stops[0] - interval) < 0.002) stops.Clear();
+        return (interval, stops);
     }
 
     /// <summary>
@@ -1344,6 +1348,25 @@ public static class Wp6Format
 
     // A new tab has no position of its own: all ones tells a reader to use the tab set.
     private static void WriteTab(MemoryStream o, byte sub) => Group(o, TabGroupId, sub, 0, [], [], [0xFF, 0xFF]);
+
+    // Define Text Columns: type, line spacing in the definition (1.0), the count, then a width for each column and gap.
+    private static void WriteColumns(MemoryStream o, PageSetup page, int columns)
+    {
+        var n = Math.Clamp(columns, 1, 6);
+        var gap = (int)Math.Clamp(Math.Round(page.ColumnGap * 1200), 0, 6000);
+        var text = (int)Math.Clamp(Math.Round(page.TextWidth * 1200), 1200, 60000);
+        var each = Math.Max(1, (text - gap * (n - 1)) / n);
+        var nd = new List<byte> { 0 };
+        nd.AddRange(BitConverter.GetBytes(0x00010000u));
+        nd.Add((byte)n);
+        for (var k = 0; k < 2 * n - 1; k++)
+        {
+            nd.Add(1);   // a fixed width
+            nd.AddRange(BitConverter.GetBytes((ushort)(k % 2 == 0 ? each : gap)));
+        }
+
+        Group(o, ColumnGroupId, 0x02, 0, [], nd.ToArray());
+    }
 
     private static void WriteChar(MemoryStream o, int cp)
     {

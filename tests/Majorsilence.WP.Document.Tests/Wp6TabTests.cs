@@ -47,3 +47,20 @@ public class Wp6LineCodeTests
         Assert.Equal(kinds, Enumerable.Range(0, back.Count).Select(i => back[i].Kind));
     }
 }
+public class Wp6ColumnCodeTests
+{
+    [Fact]
+    public void Columns_that_start_and_stop_in_the_text_are_written_and_read_back()
+    {
+        var doc = WpDocument.FromText("");
+        doc.Insert(0, [Element.Char('a'), Element.HRt, new(CodeKind.Columns, 2), Element.Char('b'), new(CodeKind.ColumnBreak),
+            Element.Char('c'), Element.HRt, new(CodeKind.Columns, 1), Element.Char('d')]);
+
+        var saved = Wp6Format.Write(doc);
+        var back = Wp6Format.Read(saved);
+
+        Assert.Equal(1, back.Page.Columns);
+        Assert.Equal(Enumerable.Range(0, doc.Count).Select(i => (doc[i].Kind, doc[i].Value)), Enumerable.Range(0, back.Count).Select(i => (back[i].Kind, back[i].Value)));
+        Assert.Equal(saved, Wp6Format.Write(back));
+    }
+}

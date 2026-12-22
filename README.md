@@ -19,7 +19,7 @@ settings; autosave and recovery; undo and redo; multiple documents.
 
 Partial: WordPerfect 1, 3 (Mac), 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression
 set open, lay out and render; WP1, WP3, WP4.2 and WP5 files open as new documents, through the libwpd port, since there is no writer for them; encrypted ones ask for their password). Plain
-tables (with their column widths, joins across columns, fills, borders and header rows) and footnotes and endnotes from a WP6 file open as such; a newspaper column definition sets the document's columns; other tables are kept as hidden codes and not shown as such;
+tables (with their column widths, joins across columns, fills, borders and header rows) and footnotes and endnotes from a WP6 file open as such; newspaper columns, column breaks and tab sets apply where the document puts them; other tables are kept as hidden codes and not shown as such;
 headers and footers are shown. WordPerfect Graphics (WPG) pictures in WordPerfect files are drawn, through a C# port of libwpg that prints the same
 drawing calls as libwpg for the 34 pictures in the regression documents and 6,000 randomly generated ones. Copy puts plain text, Rich Text Format and HTML on the clipboard and Paste reads HTML or RTF from other programs with their formatting (the system clipboard needs the change in Majorsilence.Forms pull request 833; without it they stay within this program).
 See `docs/feature-matrix.md` for each feature and what it leaves out.

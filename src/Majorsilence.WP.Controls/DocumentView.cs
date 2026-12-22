@@ -380,7 +380,7 @@ public class DocumentView : Control
                     var gw = (float)(document.Page.TextWidth * 72 * PxPerPoint);
                     var gh = (float)(document.Page.TextHeight * 72 * PxPerPoint);
                     g.DrawRectangle(guide, gl, gt, gw, gh);
-                    for (var c = 1; c < Math.Clamp(document.Page.Columns, 1, 6); c++)
+                    for (var c = 1; !layout.ColumnsChange && c < Math.Clamp(document.Page.Columns, 1, 6); c++)
                     {
                         var x = (float)(gl + (c * layout.ColumnWidth + (c - 0.5) * Math.Clamp(document.Page.ColumnGap, 0, 2) * 72) * PxPerPoint);
                         g.DrawLine(guide, x, gt, x, gt + gh);

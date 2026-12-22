@@ -42,6 +42,8 @@ public static class CodeSearch
         new("Center", CodeKind.Center),
         new("Flush Right", CodeKind.FlushRight),
         new("Hard Page", CodeKind.HardPage),
+        new("Column Break", CodeKind.ColumnBreak),
+        new("Columns", CodeKind.Columns),
         new("Justification", CodeKind.Justification),
         new("Line Spacing", CodeKind.LineSpacing),
         new("Font", CodeKind.Font),

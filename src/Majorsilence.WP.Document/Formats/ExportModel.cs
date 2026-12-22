@@ -116,7 +116,7 @@ public static class ExportModel
                     break;
                 case CodeKind.BackTab:
                     break;
-                case CodeKind.HardReturn:
+                case CodeKind.HardReturn or CodeKind.ColumnBreak:
                     EndParagraph();
                     break;
                 case CodeKind.HardPage:
