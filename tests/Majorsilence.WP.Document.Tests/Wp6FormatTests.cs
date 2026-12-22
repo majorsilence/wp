@@ -869,8 +869,10 @@ public class OfficeFormatTests
         {
             var d = Wp6Format.Read(File.ReadAllBytes(f));
             static string N(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c) && c >= ' '));
-            Assert.Equal(N(d.GetText()), N(DocxFormat.Read(DocxFormat.Write(d)).GetText()));
-            Assert.Equal(N(d.GetText()), N(OdtFormat.Read(OdtFormat.Write(d)).GetText()));
+            // A text box is exported as bordered paragraphs, so its text comes back as part of the document's.
+            var expected = N(string.Concat(Enumerable.Range(0, d.Count).Select(i => d[i].Data is TextBoxData box ? box.Text : d.GetText(i, 1))));
+            Assert.Equal(expected, N(DocxFormat.Read(DocxFormat.Write(d)).GetText()));
+            Assert.Equal(expected, N(OdtFormat.Read(OdtFormat.Write(d)).GetText()));
         }
     }
 }

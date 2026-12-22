@@ -244,7 +244,7 @@ public sealed partial class MainForm : Form
 
         // The warning is about the .wpd writer; .txt holds text only, and DOCX and ODT keep these.
         if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".odt", StringComparison.OrdinalIgnoreCase) && (FileOperations.WouldLoseHeaderFooter(current.Document) || FileOperations.HasFootnotes(current.Document))
-            && MessageBox.Show(this, "WordPerfect 6 files saved by this program do not keep lines, text boxes or table joins, fills, header rows and borders yet, so they would be lost. Save anyway?\n\n(Export to DOCX or ODT keeps most of them.)",
+            && MessageBox.Show(this, "WordPerfect 6 files saved by this program do not keep table joins, fills, header rows and borders yet, and some older files have no room for new pictures, lines and text boxes, so these would be lost. Save anyway?\n\n(Export to DOCX or ODT keeps most of them.)",
                 "Save", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return false;
 

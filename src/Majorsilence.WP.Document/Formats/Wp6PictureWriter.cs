@@ -6,11 +6,40 @@ namespace Majorsilence.WP.Document.Formats;
 public sealed record RasterImage(int Width, int Height, byte[] Rgb);
 
 /// <summary>
-/// Builds the pieces a new picture needs in a WordPerfect 6 file: the image as a WPG file, a graphics box style packet and
-/// the box code. Laid out as libwpd and libwpg read them; no copy of WordPerfect has checked them.
+/// Builds the pieces a new box needs in a WordPerfect 6 file: an image as a WPG file, a graphics box style packet and the
+/// box code. Laid out as libwpd and libwpg read them; no copy of WordPerfect has checked them.
 /// </summary>
 internal static class Wp6PictureWriter
 {
+    /// <summary>Box content type: text.</summary>
+    public const byte Text = 1;
+
+    /// <summary>Box content type: an image.</summary>
+    public const byte Image = 3;
+
+    /// <summary>A WPG 1 drawing of a black line across the middle of an area, in 1/1200 inch.</summary>
+    public static byte[] LineWpg(int width, int height)
+    {
+        var o = new List<byte>(Header(1));
+        o.AddRange([0x0F, 6, 1, 0]);                      // start
+        Word(o, width);
+        Word(o, height);
+        o.AddRange([0x02, 4, 1, 0, 12, 0]);               // solid black line, 0.01 inch wide
+        o.AddRange([0x05, 8]);
+        foreach (var value in new[] { 0, height / 2, width, height / 2 }) Word(o, value);
+        o.AddRange([0x10, 0]);                            // end
+        return o.ToArray();
+    }
+
+    /// <summary>Gets whether an image is one <see cref="LineWpg"/> made.</summary>
+    public static bool IsLine(byte[] image)
+    {
+        if (image.Length != 26 + 26) return false;
+        var width = BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(30));
+        var height = BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(32));
+        return image.AsSpan().SequenceEqual(LineWpg(width, height));
+    }
+
     /// <summary>The picture as a whole WPG file, or null when it cannot be made into one.</summary>
     public static byte[]? ToWpg(PictureData picture, Func<PictureData, RasterImage?>? decode)
     {
@@ -103,8 +132,8 @@ internal static class Wp6PictureWriter
         return o.ToArray();
     }
 
-    /// <summary>A minimal "Figure Box" style: the box sits on the line like a character and holds an image.</summary>
-    public static byte[] BoxStylePacket(int width, int height)
+    /// <summary>A minimal box style: the box sits on the line like a character.</summary>
+    public static byte[] BoxStylePacket(int width, int height, byte contentType)
     {
         var box = new List<byte>();
 
@@ -117,7 +146,8 @@ internal static class Wp6PictureWriter
         Block(0, 0, 0, 0);                                        // name: not a library style, the default "Figure Box"
         Block();                                                  // counter
         Block(0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte)width, (byte)(width >> 8), 0, (byte)height, (byte)(height >> 8));   // position: as a character
-        Block(0, 3, 0, 5, 0, 1, (byte)width, (byte)(width >> 8), (byte)height, (byte)(height >> 8));                     // content: an image and its size
+        if (contentType == Image) Block(0, Image, 0, 5, 0, 1, (byte)width, (byte)(width >> 8), (byte)height, (byte)(height >> 8));   // an image and its size
+        else Block(0, contentType, 0);
         for (var i = 0; i < 5; i++) Block();                      // caption, border, fill, wrapping, hypertext
 
         var o = new List<byte>();
@@ -127,15 +157,20 @@ internal static class Wp6PictureWriter
         return o.ToArray();
     }
 
-    /// <summary>The contents of a character-anchored box code, overriding the style with this box's size and content.</summary>
-    public static byte[] BoxContents(int width, int height)
+    /// <summary>
+    /// The contents of a character-anchored box code, overriding the style with this box's size, place across the line
+    /// (0 left, 1 centre, 2 right) and content.
+    /// </summary>
+    public static byte[] BoxContents(int width, int height, byte contentType, int alignment)
     {
         var o = new List<byte>(new byte[18]);
         Word(o, 0x6000);   // overrides: positioning and content
 
         var position = new List<byte>();
-        Word(position, 0x4C00);                // general flags, width and height
+        Word(position, 0x6C00);                // general flags, horizontal position, width and height
         position.AddRange([0x03, 0x02]);       // anchored as a character
+        position.Add(alignment switch { 1 => 0x09, 2 => 0x05, _ => 0x01 });
+        position.AddRange([0, 0, 0, 0]);       // no offset, no columns
         position.Add(0);
         Word(position, width);
         position.Add(0);
@@ -144,12 +179,15 @@ internal static class Wp6PictureWriter
         o.AddRange(position);
 
         var content = new List<byte>();
-        Word(content, 0x6000);                 // content type and image settings
-        content.Add(3);                        // an image
-        Word(content, 6);
-        Word(content, 0x4000);                 // its own size
-        Word(content, width);
-        Word(content, height);
+        Word(content, contentType == Image ? 0x6000 : 0x4000);   // content type, and for an image its settings
+        content.Add(contentType);
+        if (contentType == Image)
+        {
+            Word(content, 6);
+            Word(content, 0x4000);             // its own size
+            Word(content, width);
+            Word(content, height);
+        }
         Word(o, content.Count);
         o.AddRange(content);
         return o.ToArray();

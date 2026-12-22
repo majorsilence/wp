@@ -163,7 +163,15 @@ public enum TableBorders
 public sealed record NoteData(string Text, byte[] Raw);
 
 /// <summary>The text of a text box and its width in inches.</summary>
-public sealed record TextBoxData(string Text, double Width);
+public sealed record TextBoxData(string Text, double Width)
+{
+    // The box code this was read from in a WordPerfect 6 file; editing the box makes a new one without it.
+    internal Wp6Source? Wp6 { get; init; }
+}
+
+// A code read from a WordPerfect 6 file that names the file's prefix packets by number, so it can only be written back
+// with that file's header and packets.
+internal sealed record Wp6Source(byte[] Packets, byte[] Group);
 
 /// <summary>
 /// One item of the document: a character or a code. The document is a flat list of these, as in WordPerfect, so Reveal

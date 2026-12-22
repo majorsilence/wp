@@ -545,9 +545,9 @@ public static class Wp6Format
 
         switch (id)
         {
-            // A box holding a picture, anchored to a character, paragraph or page; it is shown where its code is.
-            case BoxGroupId when !inSubDocument && sub is 0 or 1 or 2 && ReadPicture(d.AsSpan(g, len).ToArray(), doc) is { } picture:
-                return new Element(CodeKind.Picture, 0, picture);
+            // A box holding a picture or text, anchored to a character, paragraph or page; it is shown where its code is.
+            case BoxGroupId when !inSubDocument && sub is 0 or 1 or 2 && ReadBox(d.AsSpan(g, len).ToArray(), prefix, fonts, doc) is { } boxed:
+                return boxed;
             // Define Text Columns: newspaper columns become the document's columns; the code stays as it was.
             case ColumnGroupId when sub == 2 && !inSubDocument && doc.Page.ColumnsRead == 0 && U8(content + 5) is > 1 and <= 6 && (U8(content) & 3) <= 1:
             {
@@ -648,28 +648,60 @@ public static class Wp6Format
         }
     }
 
-    private static PictureData? ReadPicture(byte[] group, WpDocument doc)
+    private static Element? ReadBox(byte[] group, List<int> prefix, Dictionary<int, string> fonts, WpDocument doc)
     {
         if (pictures?.Read(group) is not { } box || doc.Preserved is not { } packets) return null;
+        var source = new Wp6Source(packets, group);
+        if (box.Image is not { } image)
+        {
+            if (textPackets is null || currentData is null) return null;
+            foreach (var id in prefix)
+                if (textPackets.TryGetValue(id, out var packet))
+                {
+                    var width = box.Width is > 0.2 and < 20 ? box.Width : 2;
+                    return new Element(CodeKind.TextBox, box.Alignment, new TextBoxData(ReadNoteText(currentData, packet, fonts), width) { Wp6 = source });
+                }
+
+            return null;
+        }
+
+        // A horizontal line is saved as a drawing of one; see WriteElement.
+        if (Wp6PictureWriter.IsLine(image)) return new Element(CodeKind.HorizontalLine, 0, source);
+
         var room = doc.Page.TextWidth * 72;
-        var picture = PictureData.FromBytes(box.Image, room);
+        var picture = PictureData.FromBytes(image, room);
         if (picture is null)
         {
-            var vector = new PictureData(box.Image, 0, 0);
+            var vector = new PictureData(image, 0, 0);
             if (vector.Drawing is not { } shapes) return null;
             picture = vector with { Width = shapes.Width * 72, Height = shapes.Height * 72 };
         }
 
-        var (width, height) = box is { Width: > 0, Height: > 0 } ? (box.Width * 72, box.Height * 72) : (picture.Width, picture.Height);
-        var fit = Math.Min(1, room / width);
-        return picture with { Width = width * fit, Height = height * fit, Wp6 = (packets, group) };
+        var (w, h) = box is { Width: > 0, Height: > 0 } ? (box.Width * 72, box.Height * 72) : (picture.Width, picture.Height);
+        var fit = Math.Min(1, room / w);
+        return new Element(CodeKind.Picture, 0, picture with { Width = w * fit, Height = h * fit, Wp6 = source });
     }
 
-    /// <summary>Gets whether <see cref="Write"/> keeps a picture: it does when the picture was read from this document's file.</summary>
-    public static bool Keeps(WpDocument doc, PictureData picture)
-        => picture.Wp6 is { } source && ReferenceEquals(source.Packets, doc.Preserved)
-           || new PacketPlan(doc.Preserved is { Length: > 30 } kept && kept[0] == 0xFF ? kept : FreshHeader()).CanAdd
-              && (picture.Drawing is not null || PictureData.FromBytes(picture.Bytes, 1) is not null);
+    /// <summary>
+    /// Gets whether <see cref="Write"/> keeps a picture, text box or horizontal line: one read from this document's file is
+    /// written back, and a new one needs a file whose index can take more packets.
+    /// </summary>
+    public static bool Keeps(WpDocument doc, Element element)
+    {
+        var source = SourceOf(element);
+        if (source is not null && ReferenceEquals(source.Packets, doc.Preserved)) return true;
+        var pre = doc.Preserved is { Length: > 30 } kept && kept[0] == 0xFF ? kept : FreshHeader();
+        return new PacketPlan(pre).CanAdd
+               && (element.Data is not PictureData picture || picture.Drawing is not null || PictureData.FromBytes(picture.Bytes, 1) is not null);
+    }
+
+    private static Wp6Source? SourceOf(in Element e) => e.Data switch
+    {
+        PictureData picture => picture.Wp6,
+        TextBoxData box => box.Wp6,
+        Wp6Source line => line,
+        _ => null,
+    };
 
     // ---- writing ---------------------------------------------------------------------------------------------------
 
@@ -857,7 +889,15 @@ public static class Wp6Format
                 pictureIds[picture.Bytes] = file = Add(0x40, Wp6PictureWriter.FilenamePacket(image), flags: 1);
             }
 
-            return [(ushort)Add(0x41, Wp6PictureWriter.BoxStylePacket(width, height)), (ushort)file];
+            return [(ushort)Add(0x41, Wp6PictureWriter.BoxStylePacket(width, height, Wp6PictureWriter.Image)), (ushort)file];
+        }
+
+        /// <summary>Adds what a new text box's code names: its box style and its text.</summary>
+        public ushort[]? AddTextBox(byte[] text, int width, int height)
+        {
+            if (!CanAdd || count + added.Count > 0x7000) return null;
+            var packet = AddText(text);
+            return [(ushort)Add(0x41, Wp6PictureWriter.BoxStylePacket(width, height, Wp6PictureWriter.Text)), (ushort)packet];
         }
 
         private int Add(byte type, byte[] data, byte flags = 0)
@@ -1068,7 +1108,7 @@ public static class Wp6Format
                 Group(o, FootnoteGroupId, (byte)(endnote ? 0x03 : 0x01), 0, [], []);
                 break;
             }
-            case CodeKind.Picture when e.Data is PictureData { Wp6: { } source } && ReferenceEquals(source.Packets, font.Packets):
+            case CodeKind.Picture or CodeKind.TextBox or CodeKind.HorizontalLine when SourceOf(e) is { } source && ReferenceEquals(source.Packets, font.Packets):
                 o.Write(source.Group);
                 break;
             case CodeKind.Picture when e.Data is PictureData picture:
@@ -1076,7 +1116,34 @@ public static class Wp6Format
                 var width = (int)Math.Clamp(Math.Round(picture.Width / 72 * 1200), 1, ushort.MaxValue);
                 var height = (int)Math.Clamp(Math.Round(picture.Height / 72 * 1200), 1, ushort.MaxValue);
                 if (plan.AddPicture(picture, width, height, font.Decode) is not { } ids) break;
-                Group(o, BoxGroupId, 0x00, 0x80, ids, Wp6PictureWriter.BoxContents(width, height));
+                Group(o, BoxGroupId, 0x00, 0x80, ids, Wp6PictureWriter.BoxContents(width, height, Wp6PictureWriter.Image, 0));
+                break;
+            }
+            case CodeKind.HorizontalLine:
+            {
+                // libwpd, and so LibreOffice, ignores WordPerfect's own line code, which leaves no way to check one. The line
+                // is written as a drawing of a line across the text area instead, and read back as a line.
+                var width = font.TextWidth;
+                const int height = 100;
+                var drawing = new PictureData(Wp6PictureWriter.LineWpg(width, height), width / 1200.0 * 72, height / 1200.0 * 72);
+                if (plan.AddPicture(drawing, width, height, null) is not { } ids) break;
+                Group(o, BoxGroupId, 0x00, 0x80, ids, Wp6PictureWriter.BoxContents(width, height, Wp6PictureWriter.Image, 0));
+                break;
+            }
+            case CodeKind.TextBox when e.Data is TextBoxData box:
+            {
+                using var text = new MemoryStream();
+                foreach (var rune in box.Text.EnumerateRunes())
+                {
+                    if (rune.Value == '\n') text.WriteByte(0xCC);
+                    else WriteChar(text, rune.Value);
+                }
+
+                var lines = box.Text.Count(c => c == '\n') + 1;
+                var width = (int)Math.Clamp(Math.Round(box.Width * 1200), 1, ushort.MaxValue);
+                var height = (int)Math.Clamp(240 + lines * 240, 1, ushort.MaxValue);
+                if (plan.AddTextBox(text.ToArray(), width, height) is not { } ids) break;
+                Group(o, BoxGroupId, 0x00, 0x80, ids, Wp6PictureWriter.BoxContents(width, height, Wp6PictureWriter.Text, e.Value));
                 break;
             }
             case CodeKind.FontSize:

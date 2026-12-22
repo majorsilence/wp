@@ -6,10 +6,13 @@ using Majorsilence.Wpd.Streams;
 
 namespace Majorsilence.Wpd;
 
-/// <summary>A picture box in a WordPerfect 6 document: its size in inches (zero when the file leaves it open) and the image file.</summary>
-public sealed record Wp6PictureBox(double Width, double Height, byte[] Image);
+/// <summary>
+/// A box in a WordPerfect 6 document: its size in inches (zero when the file leaves it open), the image file (null for a
+/// text box) and where it sits across the line (0 left, 1 centre, 2 right).
+/// </summary>
+public sealed record Wp6Box(double Width, double Height, byte[] Image, int Alignment);
 
-/// <summary>Reads the picture boxes of a WordPerfect 6 file, whose images and box styles are kept in the file's prefix packets.</summary>
+/// <summary>Reads the picture and text boxes of a WordPerfect 6 file, whose images, texts and box styles are kept in the file's prefix packets.</summary>
 public sealed class Wp6Pictures
 {
     private readonly WP6PrefixData prefixData;
@@ -32,8 +35,8 @@ public sealed class Wp6Pictures
         }
     }
 
-    /// <summary>Reads a box group (the whole function, from its ID byte). Returns null when it is not a picture that can be read.</summary>
-    public Wp6PictureBox Read(byte[] group)
+    /// <summary>Reads a box group (the whole function, from its ID byte). Returns null when it holds neither a picture nor text.</summary>
+    public Wp6Box Read(byte[] group)
     {
         if (group.Length < 2) return null;
         try
@@ -52,12 +55,14 @@ public sealed class Wp6Pictures
 
     private sealed class Capture(WP6PrefixData prefixData) : WP6Listener
     {
-        public Wp6PictureBox Box;
+        public Wp6Box Box;
         private double width, height;
+        private int alignment;
 
         public void boxOn(byte anchoringType, byte generalPositioningFlags, byte horizontalPositioningFlags, short horizontalOffset, byte leftColumn, byte rightColumn, byte verticalPositioningFlags, short verticalOffset, byte widthFlags, ushort boxWidth, byte heightFlags, ushort boxHeight, byte boxContentType, ushort nativeWidth, ushort nativeHeight, string linkTarget)
         {
-            if (boxContentType != 0x03) return;
+            if (boxContentType is not (0x01 or 0x03)) return;
+            alignment = (horizontalPositioningFlags & 0x03) == 0 ? 0 : ((horizontalPositioningFlags >> 2) & 0x07) switch { 2 => 1, 1 => 2, _ => 0 };
             // As libwpd sizes it: a side marked "scale" follows the other one in the image's own proportions.
             const double perInch = 1200;
             double w = boxWidth, h = boxHeight;
@@ -71,12 +76,13 @@ public sealed class Wp6Pictures
             }
 
             (width, height) = (w / perInch, h / perInch);
+            if (boxContentType == 0x01) Box = new Wp6Box(width, height, null, alignment);
         }
 
         public void insertGraphicsData(ushort packetId)
         {
             if (Box is null && prefixData.getPrefixDataPacket(packetId) is WP6GraphicsCachedFileDataPacket data && data.getBinaryObject() is { } image)
-                Box = new Wp6PictureBox(width, height, Convert.FromBase64String(image.GetBase64Data()));
+                Box = new Wp6Box(width, height, Convert.FromBase64String(image.GetBase64Data()), alignment);
         }
 
         public void setPrefixData(WP6PrefixData data) { }
