@@ -667,15 +667,19 @@ public static class Wp6Format
 
     /// <summary>Gets whether <see cref="Write"/> keeps a picture: it does when the picture was read from this document's file.</summary>
     public static bool Keeps(WpDocument doc, PictureData picture)
-        => picture.Wp6 is { } source && ReferenceEquals(source.Packets, doc.Preserved);
+        => picture.Wp6 is { } source && ReferenceEquals(source.Packets, doc.Preserved)
+           || new PacketPlan(doc.Preserved is { Length: > 30 } kept && kept[0] == 0xFF ? kept : FreshHeader()).CanAdd
+              && (picture.Drawing is not null || PictureData.FromBytes(picture.Bytes, 1) is not null);
 
     // ---- writing ---------------------------------------------------------------------------------------------------
 
     /// <summary>
     /// Writes a document as WordPerfect 6.0. A document that was read from a file keeps that file's header and packets; fonts, sizes and
-    /// headers or footers made in the editor are added as new prefix packets after the existing ones.
+    /// headers or footers made in the editor are added as new prefix packets after the existing ones, as are new pictures.
     /// </summary>
-    public static byte[] Write(WpDocument doc)
+    /// <param name="doc">The document.</param>
+    /// <param name="decode">Gives the pixels of a PNG, JPEG, GIF or BMP picture; without it new pictures of those kinds are left out.</param>
+    public static byte[] Write(WpDocument doc, Func<PictureData, RasterImage?>? decode = null)
     {
         var pre = doc.Preserved is { Length: > 30 } kept && kept[0] == 0xFF ? kept : FreshHeader();
         var minor61 = pre[11] != 0;
@@ -730,7 +734,7 @@ public static class Wp6Format
             WriteHeaderFooter(body, plan, doc.Page.FooterB, 3, 2);
         }
 
-        var font = new CurrentFont(doc.InitialFontName, doc.InitialFontSize * 100, -1) { TextWidth = (int)Math.Clamp(Math.Round(doc.Page.TextWidth * 1200), 1200, 60000), Packets = pre };
+        var font = new CurrentFont(doc.InitialFontName, doc.InitialFontSize * 100, -1) { TextWidth = (int)Math.Clamp(Math.Round(doc.Page.TextWidth * 1200), 1200, 60000), Packets = pre, Decode = decode };
         var seenText = false;
         for (var i = 0; i < doc.Count; i++)
         {
@@ -781,6 +785,8 @@ public static class Wp6Format
         /// <summary>The header and packets of the file the document was read from, when they are the ones being written.</summary>
         public byte[]? Packets { get; init; }
 
+        public Func<PictureData, RasterImage?>? Decode { get; init; }
+
         /// <summary>Counts outline numbers, which are written as typed text.</summary>
         public Outline Outline { get; } = new();
 
@@ -795,7 +801,8 @@ public static class Wp6Format
         private readonly int indexHeader;
         private readonly int count;
         private readonly Dictionary<string, int> fontIds = new(StringComparer.OrdinalIgnoreCase);
-        private readonly List<(byte Type, byte[] Data)> added = [];
+        private readonly List<(byte Type, byte Flags, byte[] Data)> added = [];
+        private readonly Dictionary<byte[], int> pictureIds = new(ReferenceEqualityComparer.Instance);
 
         public PacketPlan(byte[] pre)
         {
@@ -836,9 +843,26 @@ public static class Wp6Format
             return Add(GeneralTextPacketType, data);
         }
 
-        private int Add(byte type, byte[] data)
+        /// <summary>
+        /// Adds what a new picture's box code names, and returns the ids of its box style and file name packets; null when
+        /// the picture cannot be written.
+        /// </summary>
+        public ushort[]? AddPicture(PictureData picture, int width, int height, Func<PictureData, RasterImage?>? decode)
         {
-            added.Add((type, data));
+            if (!CanAdd || count + added.Count > 0x7000) return null;
+            if (!pictureIds.TryGetValue(picture.Bytes, out var file))
+            {
+                if (Wp6PictureWriter.ToWpg(picture, decode) is not { } wpg) return null;
+                var image = Add(0x6F, wpg);
+                pictureIds[picture.Bytes] = file = Add(0x40, Wp6PictureWriter.FilenamePacket(image), flags: 1);
+            }
+
+            return [(ushort)Add(0x41, Wp6PictureWriter.BoxStylePacket(width, height)), (ushort)file];
+        }
+
+        private int Add(byte type, byte[] data, byte flags = 0)
+        {
+            added.Add((type, flags, data));
             return count + added.Count - 1;
         }
 
@@ -860,9 +884,10 @@ public static class Wp6Format
             var tail = pre.AsSpan(entriesEnd).ToArray();
             var packetStart = entriesEnd + shift + tail.Length;
             var packets = new List<byte>();
-            foreach (var (type, data) in added)
+            foreach (var (type, flags, data) in added)
             {
                 var e = new byte[14];
+                e[0] = flags;
                 e[1] = type;
                 BinaryPrimitives.WriteUInt16LittleEndian(e.AsSpan(2), 1);                 // use count
                 BinaryPrimitives.WriteUInt32LittleEndian(e.AsSpan(6), (uint)data.Length);
@@ -1046,6 +1071,14 @@ public static class Wp6Format
             case CodeKind.Picture when e.Data is PictureData { Wp6: { } source } && ReferenceEquals(source.Packets, font.Packets):
                 o.Write(source.Group);
                 break;
+            case CodeKind.Picture when e.Data is PictureData picture:
+            {
+                var width = (int)Math.Clamp(Math.Round(picture.Width / 72 * 1200), 1, ushort.MaxValue);
+                var height = (int)Math.Clamp(Math.Round(picture.Height / 72 * 1200), 1, ushort.MaxValue);
+                if (plan.AddPicture(picture, width, height, font.Decode) is not { } ids) break;
+                Group(o, BoxGroupId, 0x00, 0x80, ids, Wp6PictureWriter.BoxContents(width, height));
+                break;
+            }
             case CodeKind.FontSize:
             {
                 font.Size = e.Value;

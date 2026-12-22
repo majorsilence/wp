@@ -104,7 +104,7 @@ internal static class FileOperations
     {
         var bytes = path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
             ? new UTF8Encoding(false).GetBytes(doc.GetText().Replace("\n", Environment.NewLine, StringComparison.Ordinal))
-            : Wp6Format.Write(doc);
+            : Wp6Format.Write(doc, DrawingRenderer.ToRaster);
 
         var temp = path + ".tmp";
         File.WriteAllBytes(temp, bytes);
@@ -136,8 +136,8 @@ internal static class FileOperations
     public static bool WouldLoseHeaderFooter(WpDocument doc) => Wp6Format.WouldLoseHeaders(doc);
 
     /// <summary>
-    /// Returns whether the document holds things the WordPerfect 6 writer does not write: lines, text boxes, table layout and
-    /// pictures other than those read from the same file.
+    /// Returns whether the document holds things the WordPerfect 6 writer does not write: lines, text boxes, table layout,
+    /// and pictures when the file's index cannot take new packets.
     /// </summary>
     public static bool HasFootnotes(WpDocument doc)
     {
@@ -157,7 +157,7 @@ internal static class FileOperations
         Directory.CreateDirectory(AutosaveDirectory);
         var path = Path.Combine(AutosaveDirectory, id + ".wpd");
         var temp = path + ".tmp";
-        File.WriteAllBytes(temp, Wp6Format.Write(doc));
+        File.WriteAllBytes(temp, Wp6Format.Write(doc, DrawingRenderer.ToRaster));
         File.Move(temp, path, true);
     }
 

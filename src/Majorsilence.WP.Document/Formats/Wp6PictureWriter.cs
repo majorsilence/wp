@@ -1,0 +1,157 @@
+using System.Buffers.Binary;
+
+namespace Majorsilence.WP.Document.Formats;
+
+/// <summary>A decoded bitmap: <paramref name="Rgb"/> holds three bytes a pixel, rows from the top.</summary>
+public sealed record RasterImage(int Width, int Height, byte[] Rgb);
+
+/// <summary>
+/// Builds the pieces a new picture needs in a WordPerfect 6 file: the image as a WPG file, a graphics box style packet and
+/// the box code. Laid out as libwpd and libwpg read them; no copy of WordPerfect has checked them.
+/// </summary>
+internal static class Wp6PictureWriter
+{
+    /// <summary>The picture as a whole WPG file, or null when it cannot be made into one.</summary>
+    public static byte[]? ToWpg(PictureData picture, Func<PictureData, RasterImage?>? decode)
+    {
+        if (picture.Drawing is not null)
+        {
+            var bytes = picture.Bytes;
+            // A WordPerfect 5 document embeds WPG 1 records without the file header.
+            return bytes is [0xFF, (byte)'W', (byte)'P', (byte)'C', ..] ? bytes : [.. Header(1), .. bytes];
+        }
+
+        if (decode?.Invoke(picture) is not { Width: > 0 and <= short.MaxValue, Height: > 0 and <= short.MaxValue } image
+            || image.Rgb.Length != image.Width * image.Height * 3)
+            return null;
+
+        var o = new List<byte>(Header(2));
+
+        // Start: units per inch, 16-bit coordinates, a viewport nobody reads, then the image's corners.
+        var dpi = (ushort)Math.Clamp(Math.Round(image.Width / Math.Max(picture.Width / 72, 0.01)), 1, ushort.MaxValue);
+        var start = new List<byte>();
+        Word(start, dpi);
+        Word(start, dpi);
+        start.Add(0);
+        foreach (var corner in new[] { 0, 0, image.Width, image.Height, 0, 0, image.Width, image.Height }) Word(start, corner);
+        Record(o, 0x01, start);
+
+        var placement = new List<byte>();
+        foreach (var value in new[] { 0, 0, 0, image.Width, image.Height }) Word(placement, value);   // no characterization, then the box
+        Record(o, 0x1B, placement);
+
+        var data = new List<byte>(6 + image.Rgb.Length);
+        Word(data, image.Width);
+        Word(data, image.Height);
+        data.Add(8);   // 24 bits a pixel
+        data.Add(0);   // uncompressed
+        data.AddRange(image.Rgb);
+        Record(o, 0x0E, data);
+        Record(o, 0x02, []);
+        return o.ToArray();
+    }
+
+    private static byte[] Header(byte majorVersion)
+    {
+        var h = new byte[26];
+        h[0] = 0xFF;
+        h[1] = (byte)'W';
+        h[2] = (byte)'P';
+        h[3] = (byte)'C';
+        BinaryPrimitives.WriteUInt32LittleEndian(h.AsSpan(4), (uint)h.Length);
+        h[8] = 1;                // WordPerfect
+        h[9] = 0x16;             // graphics
+        h[10] = majorVersion;
+        return h;
+    }
+
+    private static void Word(List<byte> o, int value)
+    {
+        o.Add((byte)value);
+        o.Add((byte)(value >> 8));
+    }
+
+    private static void Record(List<byte> o, byte type, List<byte> body)
+    {
+        o.Add(0);      // record class
+        o.Add(type);
+        o.Add(0);      // no sub-records
+        var length = body.Count;
+        if (length <= 0xFE) o.Add((byte)length);
+        else
+        {
+            o.Add(0xFF);
+            if (length < 0x8000) Word(o, length);
+            else
+            {
+                Word(o, 0x8000 | (length >> 16));
+                Word(o, length & 0xFFFF);
+            }
+        }
+
+        o.AddRange(body);
+    }
+
+    /// <summary>The data of the graphics filename packet: one child, the cached image, and an empty file name.</summary>
+    public static byte[] FilenamePacket(int imagePacket)
+    {
+        var o = new List<byte>();
+        Word(o, 1);
+        Word(o, imagePacket);
+        Word(o, 1);
+        Word(o, 0);
+        return o.ToArray();
+    }
+
+    /// <summary>A minimal "Figure Box" style: the box sits on the line like a character and holds an image.</summary>
+    public static byte[] BoxStylePacket(int width, int height)
+    {
+        var box = new List<byte>();
+
+        void Block(params byte[] bytes)
+        {
+            Word(box, bytes.Length);
+            box.AddRange(bytes);
+        }
+
+        Block(0, 0, 0, 0);                                        // name: not a library style, the default "Figure Box"
+        Block();                                                  // counter
+        Block(0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte)width, (byte)(width >> 8), 0, (byte)height, (byte)(height >> 8));   // position: as a character
+        Block(0, 3, 0, 5, 0, 1, (byte)width, (byte)(width >> 8), (byte)height, (byte)(height >> 8));                     // content: an image and its size
+        for (var i = 0; i < 5; i++) Block();                      // caption, border, fill, wrapping, hypertext
+
+        var o = new List<byte>();
+        Word(o, 0);   // no child packets
+        Word(o, box.Count);
+        o.AddRange(box);
+        return o.ToArray();
+    }
+
+    /// <summary>The contents of a character-anchored box code, overriding the style with this box's size and content.</summary>
+    public static byte[] BoxContents(int width, int height)
+    {
+        var o = new List<byte>(new byte[18]);
+        Word(o, 0x6000);   // overrides: positioning and content
+
+        var position = new List<byte>();
+        Word(position, 0x4C00);                // general flags, width and height
+        position.AddRange([0x03, 0x02]);       // anchored as a character
+        position.Add(0);
+        Word(position, width);
+        position.Add(0);
+        Word(position, height);
+        Word(o, position.Count);
+        o.AddRange(position);
+
+        var content = new List<byte>();
+        Word(content, 0x6000);                 // content type and image settings
+        content.Add(3);                        // an image
+        Word(content, 6);
+        Word(content, 0x4000);                 // its own size
+        Word(content, width);
+        Word(content, height);
+        Word(o, content.Count);
+        o.AddRange(content);
+        return o.ToArray();
+    }
+}

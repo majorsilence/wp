@@ -1,8 +1,10 @@
 using System.Drawing;
+using System.Runtime.CompilerServices;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Drawing;
 using Majorsilence.Forms.Drawing.Drawing2D;
 using Majorsilence.WP.Document;
+using Majorsilence.WP.Document.Formats;
 
 namespace Majorsilence.WP.Controls;
 
@@ -65,6 +67,48 @@ public static class DrawingRenderer
         using var stream = new MemoryStream();
         bitmap.Save(stream, Majorsilence.Forms.Drawing.Imaging.ImageFormat.Png);
         return stream.ToArray();
+    }
+
+    // Larger pictures are scaled down: the .wpd writer stores pixels uncompressed.
+    private const int LargestRaster = 1600;
+
+    // Autosave writes the whole document again and again; a picture's pixels are worked out once.
+    private static readonly ConditionalWeakTable<byte[], RasterImage> Rasters = [];
+
+    /// <summary>
+    /// Decodes a PNG, JPEG, GIF or BMP picture to pixels for the WordPerfect writer, over white where it is transparent.
+    /// Returns null when it cannot be decoded.
+    /// </summary>
+    public static RasterImage? ToRaster(PictureData picture)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        if (Rasters.TryGetValue(picture.Bytes, out var done)) return done;
+        using var source = Load(picture.Bytes);
+        if (source is null || PictureData.FromBytes(picture.Bytes, double.MaxValue) is null) return null;
+        var scale = Math.Min(1.0, (double)LargestRaster / Math.Max(source.Width, source.Height));
+        var width = Math.Max(1, (int)(source.Width * scale));
+        var height = Math.Max(1, (int)(source.Height * scale));
+        using var bitmap = new Bitmap(width, height);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            g.Clear(Color.White);
+            g.DrawImage(source, new RectangleF(0, 0, width, height));
+        }
+
+        var rgb = new byte[width * height * 3];
+        var at = 0;
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                var pixel = bitmap.GetPixel(x, y);
+                rgb[at++] = pixel.R;
+                rgb[at++] = pixel.G;
+                rgb[at++] = pixel.B;
+            }
+
+        var raster = new RasterImage(width, height, rgb);
+        Rasters.AddOrUpdate(picture.Bytes, raster);
+        return raster;
     }
 
     private static Image? Load(byte[] bytes)
