@@ -480,7 +480,7 @@ internal class WP3ContentListener : WpxContentListener, WP3Listener
         if (!isUndoOn())
         {
             m_ps.m_isTabPositionRelative = isRelative;
-            m_ps.m_tabStops = tabStops;
+            m_ps.m_tabStops = new(tabStops);   // a copy, as the C++ vector assignment makes
         }
     }
     public void columnChange(WpxTextColumnType _unnamed0, byte numColumns, List<double> columnWidth, List<bool> isFixedWidth)
@@ -543,7 +543,7 @@ internal class WP3ContentListener : WpxContentListener, WP3Listener
             else
                 m_ps.m_sectionAttributesChanged = true;
             m_ps.m_numColumns = numColumns;
-            m_ps.m_textColumns = tmpColumnDefinition;
+            m_ps.m_textColumns = new(tmpColumnDefinition);
             m_ps.m_isTextColumnWithoutParagraph = true;
             if ((m_ps.m_numColumns > 1 && oldColumnNum <= 1) || (m_ps.m_numColumns <= 1 && oldColumnNum > 1))
             {

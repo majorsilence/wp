@@ -21,6 +21,21 @@ internal static class WP42Heuristics
     private static bool ReadEncryptionMarker(IRvngInputStream input)
         => Wpx.U8(input, null) == 0xFE && Wpx.U8(input, null) == 0xFF && Wpx.U8(input, null) == 0x61 && Wpx.U8(input, null) == 0x61;
 
+    internal static WpdPasswordMatch verifyPassword(IRvngInputStream input, string password)
+    {
+        try
+        {
+            input.Seek(0, RvngSeek.Set);
+            if (!ReadEncryptionMarker(input))
+                return WpdPasswordMatch.DontKnow;
+            return Wpx.U16(input, null) == new WpdEncryption(password, 6).GetCheckSum() ? WpdPasswordMatch.Ok : WpdPasswordMatch.None;
+        }
+        catch (Exception)
+        {
+            return WpdPasswordMatch.DontKnow;
+        }
+    }
+
     internal static WpdConfidence isWP42FileFormat(IRvngInputStream input, string password)
     {
         try

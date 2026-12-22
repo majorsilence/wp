@@ -1,0 +1,76 @@
+// Ported from libwpd (src/lib/WP1FileStructure.cpp), https://sourceforge.net/p/libwpd/code
+// Original licence: MPL 2.0 / LGPLv2.1+. This port is used under the LGPL 2.1 or later option; see NOTICE.
+// Copyright (C) 2003 William Lachance (wrlach@gmail.com)
+// Copyright (C) 2003-2004 Marc Maurer (uwog@uwog.net)
+// Copyright (C) 2006 Fridrich Strba (fridrich.strba@bluewin.ch)
+
+namespace Majorsilence.Wpd;
+
+internal static class WP1FileStructure
+{
+    internal static readonly int[] WP1_FUNCTION_GROUP_SIZE = {
+	10,	
+	4,
+	4,
+	7,
+	7,
+	6,
+	4,
+	6,
+	8,
+	-1,
+	4,
+	6,
+	6,
+	3,
+	6,
+	3,
+	6,	
+	-1,
+	-1,
+	4,
+	4,
+	4,
+	6,
+	-1,
+	4,
+	4,
+	4,
+	4,
+	-1,
+	24,
+	6,
+	-1,
+	4,	
+	3,
+	-1,
+	150,
+	6,
+	23,
+	11,
+	3,
+	3,
+	-1,
+	-1,
+	32,
+	5,
+	-1,
+	44,
+	18,
+	6,	
+	106,
+	-1,
+	196,
+	4,
+	-1,
+	5,
+	4,
+	4,
+	8,	
+	-1,	
+	4,	
+	-1,	
+	-1,	
+	-1	
+};
+}

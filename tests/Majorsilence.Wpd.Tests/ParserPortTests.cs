@@ -25,6 +25,7 @@ public class ParserPortTests
 
     /// <summary>The port reports exactly what libwpd reports for every regression document of the ported formats.</summary>
     [Theory]
+    [InlineData("WP1")]
     [InlineData("WP3")]
     [InlineData("WP4")]
     [InlineData("WP5")]
@@ -44,6 +45,7 @@ public class ParserPortTests
 
     /// <summary>Truncated and corrupted files must end in an answer, not a crash or an endless loop.</summary>
     [Theory]
+    [InlineData("WP1")]
     [InlineData("WP3")]
     [InlineData("WP4")]
     [InlineData("WP5")]

@@ -21,6 +21,17 @@ public enum WpdConfidence
     Excellent,
 }
 
+/// <summary>The answer of <see cref="WpdDocument.VerifyPassword"/>. Mirrors <c>WPDPasswordMatch</c>.</summary>
+public enum WpdPasswordMatch
+{
+    /// <summary>The password is wrong, or the document is not encrypted.</summary>
+    None,
+    /// <summary>It cannot be told: no password, or a kind of encryption that is not supported (WP6 and later).</summary>
+    DontKnow,
+    /// <summary>The password opens the document.</summary>
+    Ok,
+}
+
 /// <summary>The outcome of a parse. Mirrors <c>WPDResult</c>.</summary>
 public enum WpdResult
 {
@@ -50,7 +61,6 @@ public static class WpdDocument
     /// <summary>
     /// Says whether <paramref name="input"/> looks like a document the port can parse.
     /// </summary>
-    /// <remarks>Of libwpd's two guesses for headerless files, only WP 4.2 is ported; WP 1 (Mac) is not yet.</remarks>
     public static WpdConfidence IsFileFormatSupported(IRvngInputStream? input)
     {
         if (input is null) return WpdConfidence.None;
@@ -60,7 +70,12 @@ public static class WpdDocument
             if (document is null) return WpdConfidence.None;
 
             var header = WpdHeader.Construct(document, null);
-            if (header is null) return WP42Heuristics.isWP42FileFormat(document, null);
+            if (header is null)
+            {
+                var wp1 = WP1Heuristics.isWP1FileFormat(document, null);
+                var wp42 = WP42Heuristics.isWP42FileFormat(document, null);
+                return wp1 != WpdConfidence.None && wp1 >= wp42 ? wp1 : wp42;
+            }
 
             var confidence = header.FileType switch
             {
@@ -80,32 +95,68 @@ public static class WpdDocument
         }
     }
 
+    /// <summary>Says whether <paramref name="password"/> matches the check sum the document stores. Mirrors <c>WPDocument::verifyPassword</c>.</summary>
+    public static WpdPasswordMatch VerifyPassword(IRvngInputStream? input, string? password)
+    {
+        if (password is null || input is null) return WpdPasswordMatch.DontKnow;
+        try
+        {
+            input.Seek(0, RvngSeek.Set);
+            var document = OpenDocumentStream(input);
+            if (document is null) return WpdPasswordMatch.None;
+
+            var header = WpdHeader.Construct(document, null);
+            if (header is not null)
+            {
+                if (header.DocumentEncryption == 0) return WpdPasswordMatch.None;
+                if (header.MajorVersion == 0x02 && header.FileType == 0x0A) return WpdPasswordMatch.DontKnow;
+                return header.DocumentEncryption == new WpdEncryption(password, 0).GetCheckSum() ? WpdPasswordMatch.Ok : WpdPasswordMatch.None;
+            }
+
+            var match = WP1Heuristics.verifyPassword(document, password);
+            if (match == WpdPasswordMatch.None)
+                match = (WpdPasswordMatch)Math.Max((int)match, (int)WP42Heuristics.verifyPassword(document, password));
+            return match;
+        }
+        catch (Exception)
+        {
+            return WpdPasswordMatch.DontKnow;
+        }
+    }
+
     /// <summary>
     /// Parses <paramref name="input"/> and reports its content to <paramref name="documentInterface"/>. Mirrors <c>WPDocument::parse</c>.
-    /// All but WP 1 (Mac) is ported so far; other formats answer <see cref="WpdResult.UnknownError"/>.
     /// </summary>
-    public static WpdResult Parse(IRvngInputStream? input, Revenge.IRvngTextInterface documentInterface)
+    public static WpdResult Parse(IRvngInputStream? input, Revenge.IRvngTextInterface documentInterface, string? password = null)
     {
         ArgumentNullException.ThrowIfNull(documentInterface);
         if (input is null) return WpdResult.FileAccessError;
         try
         {
+            if (password is not null && VerifyPassword(input, password) != WpdPasswordMatch.Ok) return WpdResult.PasswordMismatchError;
+
             input.Seek(0, RvngSeek.Set);
             var document = OpenDocumentStream(input);
             if (document is null) return WpdResult.OleError;
+
+            WpdEncryption? Decryptor(long start) => password is null ? null : new WpdEncryption(password, start);
 
             var header = WpdHeader.Construct(document, null);
             // Files before WordPerfect 5 have no header; their format is guessed from their content.
             if (header is null)
             {
-                if (WP42Heuristics.isWP42FileFormat(document, null) != WpdConfidence.Excellent) return WpdResult.FileAccessError;
-                new WP42Parser(document, null).parse(documentInterface);
+                if (WP1Heuristics.isWP1FileFormat(document, password) == WpdConfidence.Excellent)
+                    new WP1Parser(document, Decryptor(6)).parse(documentInterface);
+                else if (WP42Heuristics.isWP42FileFormat(document, password) == WpdConfidence.Excellent)
+                    new WP42Parser(document, Decryptor(6)).parse(documentInterface);
+                else
+                    return WpdResult.FileAccessError;
                 return WpdResult.Ok;
             }
 
             if (header.FileType == 0x2C && header.MajorVersion is 0x02 or 0x03 or 0x04)
             {
-                new WP3Parser(document, header, null).parse(documentInterface);
+                new WP3Parser(document, header, Decryptor(header.DocumentOffset)).parse(documentInterface);
                 return WpdResult.Ok;
             }
 
@@ -114,8 +165,9 @@ public static class WpdDocument
             WpxParser parser;
             switch (header.MajorVersion)
             {
-                case 0x00: parser = new WP5Parser(document, header, null); break;
-                case 0x02: parser = new WP6Parser(document, header, null); break;
+                case 0x00: parser = new WP5Parser(document, header, Decryptor(16)); break;
+                case 0x02 when password is null: parser = new WP6Parser(document, header, null); break;
+                case 0x02: return WpdResult.UnsupportedEncryptionError;
                 default: return WpdResult.UnknownError;
             }
 

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Prints what the libwpd port reads from a WordPerfect document, as libwpd's wpd2raw does.</Description>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Majorsilence.Wpd\Majorsilence.Wpd.csproj" />
+  </ItemGroup>
+</Project>

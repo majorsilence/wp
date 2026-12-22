@@ -308,10 +308,3 @@ internal class WpxPageSpan
         return false;
     }
 }
-
-internal static partial class WPXPageSpanStatics
-{
-    // TODO(port): const double WPX_DEFAULT_PAGE_MARGIN_TOP = 1.0
-    // TODO(port): const double WPX_DEFAULT_PAGE_MARGIN_BOTTOM = 1.0
-    // TODO(port): const unsigned char DUMMY_INTERNAL_HEADER_FOOTER = 16
-}

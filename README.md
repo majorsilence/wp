@@ -23,11 +23,13 @@ tables (no joined cells, with their column widths) and footnotes and endnotes fr
 headers and footers are shown. Copy puts plain text, Rich Text Format and HTML on the clipboard and Paste reads HTML or RTF from other programs with their formatting (the system clipboard needs the change in Majorsilence.Forms pull request 833; without it they stay within this program).
 See `docs/feature-matrix.md` for each feature and what it leaves out.
 
-Not done: the faithful libwpd port for WP 1 (the WP3, WP 4.2, WP5 and WP6 parsers match libwpd's `.raw` output for all 102 regression documents; WP1 and a `wpd2raw` tool remain), floating text boxes (a text box sits on a line of its own and is not saved to .wpd), pictures, lines, text boxes, joined cells, fills, header rows, table borders and styles in `.wpd`, IME
+Not done: floating text boxes (a text box sits on a line of its own and is not saved to .wpd), pictures, lines, text boxes, joined cells, fills, header rows, table borders and styles in `.wpd`, IME
 (needs a change in Majorsilence.Forms), and the backlog in the matrix (macros, PDF forms, and so on).
 
-Deviation from the plan: the plan put a faithful libwpd port first. A working editor over a lossless WP6 reader was built
-first instead. The port now covers WP3, WP 4.2, WP5 and WP6, and the editor does not use it yet.
+**libwpd port.** `WpdDocument.Parse` in `Majorsilence.Wpd` is a C# port of libwpd: it reads WP1, WP3, WP 4.2, WP5 and WP6
+and matches libwpd's `.raw` output for all 128 regression documents (`tools/fetch-testset.sh` downloads them, and
+`dotnet run --project tools/wpd2raw -- FILE` prints one). The plan put the port first. A working editor over a separate
+lossless WP6 reader was built before it, and the editor still uses that reader, not the port.
 
 **The `.wpd` writer is experimental.** Reading real files and writing them back is byte-exact for all 43 readable
 documents, but nothing has opened a written file in WordPerfect. A plain two-line file written by the app does open in

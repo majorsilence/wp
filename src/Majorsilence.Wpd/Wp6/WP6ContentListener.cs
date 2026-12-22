@@ -994,7 +994,7 @@ internal class WP6ContentListener : WpxContentListener, WP6Listener
             else
                 m_ps.m_sectionAttributesChanged = true;
             m_ps.m_numColumns = numColumns;
-            m_ps.m_textColumns = tmpColumnDefinition;
+            m_ps.m_textColumns = new(tmpColumnDefinition);
             m_ps.m_isTextColumnWithoutParagraph = true;
 
             if ((m_ps.m_numColumns > 1 && oldColumnNum <= 1) || (m_ps.m_numColumns <= 1 && oldColumnNum > 1))

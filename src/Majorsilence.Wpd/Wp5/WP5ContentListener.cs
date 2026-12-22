@@ -520,7 +520,7 @@ internal class WP5ContentListener : WpxContentListener, WP5Listener
         if (!isUndoOn())
         {
             m_ps.m_isTabPositionRelative = ((tabOffset & 0xffff) != 0xffff);
-            m_ps.m_tabStops = tabStops;
+            m_ps.m_tabStops = new(tabStops);   // a copy, as the C++ vector assignment makes
         }
     }
     public void insertNoteReference(string noteReference)
