@@ -138,7 +138,7 @@ public class MainFormTests
         var form = Open();
         HeadlessRenderer.TextInput(form, "Body text");
         form.View.InsertFootnote("Source: the annual report");
-        Assert.False(FileOperations.HasFootnotes(form.View.Document));   // notes are written to .wpd, so there is nothing to warn about
+        Assert.Null(FileOperations.Wp6Losses(form.View.Document));   // notes are written to .wpd, so there is nothing to warn about
         Assert.True(HeadlessRenderer.CapturePng(form, 1100, 780).Length > 1000);
         var path = Path.Combine(Path.GetTempPath(), "wp-fn-" + Guid.NewGuid().ToString("N") + ".pdf");
         try

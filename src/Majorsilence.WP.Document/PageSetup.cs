@@ -94,6 +94,12 @@ public sealed class PageSetup
     /// <summary>Gets or sets whether the user changed the margins, so a file writer must write margin codes instead of keeping the ones it read.</summary>
     public bool Edited { get; set; }
 
+    /// <summary>Gets or sets the tab settings as last read from a WordPerfect file, to tell whether they have changed since.</summary>
+    public string TabsRead { get; set; } = "0.5|";
+
+    /// <summary>Gets the tab interval and stops as one string.</summary>
+    public string TabsKey => FormattableString.Invariant($"{TabInterval:0.###}|") + string.Join(';', TabStops.Select(t => t.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)));
+
     /// <summary>Gets the width of the text area.</summary>
     public double TextWidth => Math.Max(0.5, Width - Left - Right);
 

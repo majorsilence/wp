@@ -29,6 +29,8 @@ public static class Wp6Format
     private const int CharacterGroupId = 0xD4;
     private const int EolGroupId = 0xD0;
     private const int TabGroupId = 0xE0;
+    // Tab sub-codes: the type in the upper five bits, as WordPerfect writes them.
+    private const byte LeftTab = 0x11, LeftIndent = 0x30, BothIndent = 0x38;
     private const int HeaderFooterGroupId = 0xD6;
     private const int FootnoteGroupId = 0xD7;
     private const int DisplayNumberGroupId = 0xDA;
@@ -656,14 +658,15 @@ public static class Wp6Format
                 };
             case TabGroupId:
                 if ((flags & 0x40) != 0) return Unk("Tab(ign)");
-                return sub switch
+                // The tab's type is in the upper five bits of the sub-code; the lower three are options.
+                return (sub >> 3) switch
                 {
-                    0x01 or 0x02 or 0x04 or 0x0A or 0x12 or 0x1A => Mk(CodeKind.Tab, sub),
-                    0x06 => Mk(CodeKind.Indent, 0),
-                    0x07 => Mk(CodeKind.IndentBoth, 0),
-                    0x00 => Unk("BackTab"),
-                    0x08 or 0x09 => Unk("Center"),
-                    0x10 => Unk("Flsh Rgt"),
+                    1 or 2 or 4 or 10 or 18 or 26 => Mk(CodeKind.Tab, 0),
+                    6 => Mk(CodeKind.Indent, 0),
+                    7 => Mk(CodeKind.IndentBoth, 0),
+                    0 => Unk("BackTab"),
+                    8 or 9 => Unk("Center"),
+                    16 => Unk("Flsh Rgt"),
                     _ => Unk("Tab?"),
                 };
             case ParagraphGroupId when sub == 0x01:
@@ -673,6 +676,9 @@ public static class Wp6Format
                 var spacing = (short)(raw >> 16) + (raw & 0xFFFF) / 65535.0;
                 return Mk(CodeKind.LineSpacing, (int)Math.Round(spacing * 100));
             }
+            case ParagraphGroupId when sub == 0x04:
+                if (!seenText && !inSubDocument) ReadTabSet(d.AsSpan(content, Math.Max(0, end - content)), doc.Page);
+                return Unk("Tab Set");
             case ParagraphGroupId when sub == 0x05:
                 return Mk(CodeKind.Justification, Math.Min(U8(content), 4));
             case CharacterGroupId when sub == 0x18:
@@ -786,7 +792,10 @@ public static class Wp6Format
         var plan = new PacketPlan(pre);
         using var body = new MemoryStream();
 
-        var skipMargins = doc.Page.Edited;
+        // A file read from WordPerfect keeps its own margin codes unless the margins were changed; anything else needs them written.
+        var page = doc.Page;
+        var skipMargins = page.Edited || (doc.Preserved is null
+            && (page.Width, page.Height, page.Left, page.Right, page.Top, page.Bottom) != (8.5, 11, 1, 1, 1, 1));
         if (skipMargins)
         {
             // Margins the user changed are written as codes at the start, in place of the ones that were read.
@@ -823,6 +832,9 @@ public static class Wp6Format
             Group(body, ColumnGroupId, 0x02, 0, [], nd.ToArray());
         }
 
+        var tabsChanged = doc.Page.TabsKey != doc.Page.TabsRead;
+        if (tabsChanged) WriteTabSet(body, doc.Page);
+
         var rewriteHeaders = NeedsHeaderRewrite(doc);
         if (rewriteHeaders)
         {
@@ -835,11 +847,16 @@ public static class Wp6Format
         }
 
         var font = new CurrentFont(doc.InitialFontName, doc.InitialFontSize * 100, -1) { TextWidth = (int)Math.Clamp(Math.Round(doc.Page.TextWidth * 1200), 1200, 60000), Packets = pre, Decode = decode };
+        // A document that did not come from WordPerfect may start in a font of its own, which only a code can say.
+        if (doc.Preserved is null && (doc.InitialFontName != TextState.DefaultFont || doc.InitialFontSize != TextState.DefaultSize))
+            WriteElement(body, new Element(CodeKind.Font, (int)Math.Round(doc.InitialFontSize * 100), doc.InitialFontName), plan, font);
+
         var seenText = false;
         for (var i = 0; i < doc.Count; i++)
         {
             var e = doc[i];
             if (e.IsChar) seenText = true;
+            if (tabsChanged && !seenText && e.Data is RawCode { Label: "Tab Set" }) continue;
             if (skipMargins && !seenText && e.Data is RawCode { Label: "Top Mar" or "Bot Mar" or "Lft Mar" or "Rgt Mar" or "Paper Sz/Typ" }) continue;
             if (!columnsKept && e.Data is RawCode { Label: "Columns" }) continue;
             if (rewriteHeaders && e.Data is RawCode { Label: "Header A" or "Header B" or "Footer A" or "Footer B" }) continue;
@@ -1106,9 +1123,9 @@ public static class Wp6Format
             case CodeKind.HardReturn: o.WriteByte(0xCC); break;
             case CodeKind.SoftReturn: o.WriteByte(0xCF); break;
             case CodeKind.HardPage: o.WriteByte(0xC7); break;
-            case CodeKind.Tab: Group(o, TabGroupId, 0x02, 0, [], [0, 0]); break;
-            case CodeKind.Indent: Group(o, TabGroupId, 0x06, 0, [], [0, 0]); break;
-            case CodeKind.IndentBoth: Group(o, TabGroupId, 0x07, 0, [], [0, 0]); break;
+            case CodeKind.Tab: WriteTab(o, LeftTab); break;
+            case CodeKind.Indent: WriteTab(o, LeftIndent); break;
+            case CodeKind.IndentBoth: WriteTab(o, BothIndent); break;
             case CodeKind.Justification: Group(o, ParagraphGroupId, 0x05, 0, [], [(byte)e.Value]); break;
             case CodeKind.LineSpacing:
             {
@@ -1173,9 +1190,9 @@ public static class Wp6Format
             case CodeKind.ParaNumber:
             {
                 // WordPerfect's own outline needs style packets; the number is written as text after tabs for its level.
-                for (var k = 1; k < Math.Clamp(e.Value, 1, Outline.MaxLevel); k++) Group(o, TabGroupId, 0x02, 0, [], [0, 0]);
+                for (var k = 1; k < Math.Clamp(e.Value, 1, Outline.MaxLevel); k++) WriteTab(o, LeftTab);
                 foreach (var ch in font.Outline.Next(e.Value)) WriteChar(o, ch);
-                Group(o, TabGroupId, 0x02, 0, [], [0, 0]);
+                WriteTab(o, LeftTab);
                 break;
             }
             case CodeKind.Footnote when e.Data is string note:
@@ -1243,6 +1260,86 @@ public static class Wp6Format
             }
         }
     }
+
+    // A tab set holds: whether positions count from the left margin, that margin, the number of entries, then a type and a
+    // position (1/1200 inch from the paper's edge) each. An entry with the top bit repeats a spacing that many times.
+    private static void WriteTabSet(MemoryStream o, PageSetup page)
+    {
+        static ushort Units(double inches) => (ushort)Math.Clamp(Math.Round(inches * 1200), 0, 0xFFFE);
+        var interval = Math.Clamp(page.TabInterval, 0.1, 4);
+        var stops = page.TabStops.Take(40).ToList();
+        if (stops.Count == 0) stops.Add(interval);
+        var content = new List<byte> { 1 };                               // counted from the left margin
+        content.AddRange(BitConverter.GetBytes(Units(page.Left)));
+        content.Add((byte)(stops.Count + 1));
+        foreach (var stop in stops)
+        {
+            content.Add(0);                                              // a left tab, no leader
+            content.AddRange(BitConverter.GetBytes(Units(page.Left + stop)));
+        }
+
+        var repeats = (int)Math.Clamp(Math.Ceiling((page.Width - page.Left - stops[^1]) / interval), 1, 127);
+        content.Add((byte)(0x80 | repeats));
+        content.AddRange(BitConverter.GetBytes(Units(interval)));
+        Group(o, ParagraphGroupId, 0x04, 0, [], content.ToArray());
+    }
+
+    private static void ReadTabSet(ReadOnlySpan<byte> data, PageSetup page)
+    {
+        if (data.Length < 4) return;
+        var adjust = data[0] == 0 ? page.Left : BinaryPrimitives.ReadUInt16LittleEndian(data[1..]) / 1200.0;
+        var stops = new List<double>();
+        double last = 0, interval = 0;
+        for (var k = 0; k < data[3] && 4 + 3 * k + 3 <= data.Length; k++)
+        {
+            var type = data[4 + 3 * k];
+            var value = BinaryPrimitives.ReadUInt16LittleEndian(data[(5 + 3 * k)..]);
+            if ((type & 0x80) != 0)
+            {
+                interval = value / 1200.0;
+                last += (type & 0x7F) * interval;
+            }
+            else if (value != 0xFFFF)
+            {
+                last = value / 1200.0 - adjust;
+                if (last > 0.001 && last < page.Width && (stops.Count == 0 || last > stops[^1] + 0.001)) stops.Add(Math.Round(last, 3));
+            }
+        }
+
+        if (stops.Count == 0 && interval <= 0) return;
+        if (interval > 0) page.TabInterval = Math.Round(interval, 3);
+        // One stop at the interval is only the start of the repeats, not a stop the user set.
+        if (stops.Count == 1 && interval > 0 && Math.Abs(stops[0] - interval) < 0.002) stops.Clear();
+        page.TabStops.Clear();
+        page.TabStops.AddRange(stops);
+        page.TabsRead = page.TabsKey;
+    }
+
+    /// <summary>
+    /// Returns whether every character of the document's text, headers, footers, notes and text boxes has a WordPerfect 6 code.
+    /// The writer puts a question mark for one that has none.
+    /// </summary>
+    public static bool CanWriteText(WpDocument doc)
+    {
+        static bool Has(int cp) => cp is ' ' or 0xA0 or '\n' or HeaderFooter.PageNumber or (> 0x20 and <= 0x7F) || Wp6Charsets.FromUnicode(cp) is not null;
+        static bool All(string? text) => text is null || text.EnumerateRunes().All(r => Has(r.Value));
+
+        for (var i = 0; i < doc.Count; i++)
+        {
+            var e = doc[i];
+            if (e.Kind == CodeKind.Char && !Has(e.Value)) return false;
+            if (e.Kind == CodeKind.Footnote && e.Data is string note && !All(note)) return false;
+            if (e.Data is TextBoxData box && !Keeps(doc, e) && !All(box.Text)) return false;
+        }
+
+        // Headers and footers read from a file and left alone are written back as they were.
+        var page = doc.Page;
+        return !page.HeaderFooterEdited && doc.Preserved is not null
+               || All(page.Header?.Text) && All(page.HeaderB?.Text) && All(page.Footer?.Text) && All(page.FooterB?.Text);
+    }
+
+    // A new tab has no position of its own: all ones tells a reader to use the tab set.
+    private static void WriteTab(MemoryStream o, byte sub) => Group(o, TabGroupId, sub, 0, [], [], [0xFF, 0xFF]);
 
     private static void WriteChar(MemoryStream o, int cp)
     {

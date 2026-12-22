@@ -243,8 +243,9 @@ public sealed partial class MainForm : Form
         }
 
         // The warning is about the .wpd writer; .txt holds text only, and DOCX and ODT keep these.
-        if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".odt", StringComparison.OrdinalIgnoreCase) && (FileOperations.WouldLoseHeaderFooter(current.Document) || FileOperations.HasFootnotes(current.Document))
-            && MessageBox.Show(this, "This WordPerfect file has no room for new pictures, lines and text boxes, so they would be lost. Save anyway?\n\n(Export to DOCX or ODT keeps most of them.)",
+        if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".odt", StringComparison.OrdinalIgnoreCase)
+            && FileOperations.Wp6Losses(current.Document) is { } losses
+            && MessageBox.Show(this, "Saving as a WordPerfect file would lose:\n\n" + losses + "\n\nSave anyway? (Export to DOCX or ODT keeps them.)",
                 "Save", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return false;
 

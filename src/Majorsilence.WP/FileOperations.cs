@@ -136,13 +136,22 @@ internal static class FileOperations
     public static bool WouldLoseHeaderFooter(WpDocument doc) => Wp6Format.WouldLoseHeaders(doc);
 
     /// <summary>
-    /// Returns whether the document holds pictures, lines or text boxes the WordPerfect 6 writer cannot write, because the
-    /// file's index cannot take new packets.
+    /// Says what saving as WordPerfect 6 would lose, or null when nothing: headers the file's index has no room for, new
+    /// pictures, lines and text boxes for the same reason, and characters WordPerfect has no code for.
     /// </summary>
-    public static bool HasFootnotes(WpDocument doc)
+    public static string? Wp6Losses(WpDocument doc)
     {
-        for (var i = 0; i < doc.Count; i++) if (doc[i].Kind is CodeKind.Picture or CodeKind.HorizontalLine or CodeKind.TextBox && !Wp6Format.Keeps(doc, doc[i])) return true;
-        return false;
+        var lost = new List<string>();
+        if (WouldLoseHeaderFooter(doc)) lost.Add("Changes to headers and footers: this file has no room for them.");
+        for (var i = 0; i < doc.Count; i++)
+        {
+            if (doc[i].Kind is not (CodeKind.Picture or CodeKind.HorizontalLine or CodeKind.TextBox) || Wp6Format.Keeps(doc, doc[i])) continue;
+            lost.Add("New pictures, lines or text boxes: this file has no room for them.");
+            break;
+        }
+
+        if (!Wp6Format.CanWriteText(doc)) lost.Add("Characters WordPerfect has no code for (they become question marks).");
+        return lost.Count == 0 ? null : string.Join("\n", lost);
     }
 
     // ---- autosave ------------------------------------------------------------------------------------------------------
