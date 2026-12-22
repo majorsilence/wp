@@ -18,7 +18,7 @@ columns; tables; bullets, numbering and outlines; pictures and horizontal lines;
 settings; autosave and recovery; undo and redo; multiple documents.
 
 Partial: WordPerfect 1, 3 (Mac), 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression
-set open, lay out and render; WP1, WP3, WP4.2 and WP5 files open as new documents, since there is no writer for them). Plain
+set open, lay out and render; WP1, WP3, WP4.2 and WP5 files open as new documents, through the libwpd port, since there is no writer for them; encrypted ones ask for their password). Plain
 tables (no joined cells, with their column widths) and footnotes and endnotes from a WP6 file open as such; a newspaper column definition sets the document's columns; other tables are kept as hidden codes and not shown as such;
 headers and footers are shown. Copy puts plain text, Rich Text Format and HTML on the clipboard and Paste reads HTML or RTF from other programs with their formatting (the system clipboard needs the change in Majorsilence.Forms pull request 833; without it they stay within this program).
 See `docs/feature-matrix.md` for each feature and what it leaves out.

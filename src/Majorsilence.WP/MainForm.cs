@@ -220,7 +220,8 @@ public sealed partial class MainForm : Form
         if (existing is not null) { ShowDocument(existing); return true; }
         try
         {
-            OpenDocument(FileOperations.Load(path), Path.GetFileName(path));
+            var name = Path.GetFileName(path);
+            OpenDocument(FileOperations.Load(path, () => Prompt.Ask(this, "Open " + name, "Password:", secret: true)), name);
             return true;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)

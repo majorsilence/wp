@@ -21,7 +21,7 @@ public class RealDocumentTests
         foreach (var path in TestSet.Documents("WP6").Concat(TestSet.Documents("WP5")).Concat(TestSet.Documents("WP4")).Concat(TestSet.Documents("WP1")).Concat(TestSet.Documents("WP3")))
         {
             var head = File.ReadAllBytes(path);
-            if (!Wp6Format.CanRead(head) && !Wp5Format.CanRead(head) && !Wp1Format.CanRead(head) && !Wp42Format.CanRead(head) && !Wp3Format.CanRead(head)) continue;
+            if (!Wp6Format.CanRead(head) && !LegacyFormats.CanRead(head)) continue;
             var form = new MainForm { Width = 1100, Height = 780 };
             form.Show();
             var sw = Stopwatch.StartNew();

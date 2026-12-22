@@ -28,6 +28,16 @@ public class LayoutTests
     }
 
     [Fact]
+    public void The_last_word_of_a_paragraph_wraps_too()
+    {
+        // 13 words of 6 characters and their spaces fill 77 of the 78 characters; the last word has no room.
+        var words = string.Join(' ', Enumerable.Repeat("abcdef", 11)) + " last";
+        var (_, l) = Make(words + "\nnext");
+        var lines = Lines(l);
+        Assert.Equal([words[..^5], "last", "next"], lines);
+    }
+
+    [Fact]
     public void A_hard_return_starts_a_new_paragraph_and_a_trailing_one_leaves_an_empty_line()
     {
         var (_, l) = Make("one\ntwo\n");

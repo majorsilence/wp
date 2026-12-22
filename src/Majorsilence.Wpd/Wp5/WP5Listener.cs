@@ -20,6 +20,7 @@ internal interface WP5Listener
     void insertTab(byte tabType, double tabPosition);
     void insertIndent(byte indentType, double indentPosition);
     void insertEOL();
+    void insertPageNumber();
     void insertBreak(byte breakType);
     void lineSpacingChange(double lineSpacing);
     void justificationChange(byte justification);

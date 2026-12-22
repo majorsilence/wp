@@ -11,29 +11,19 @@ internal static class FileOperations
     public const string ExportFilter = "Word document (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|PDF (*.pdf)|*.pdf";
     public const string SaveFilter = "WordPerfect 6 document (*.wpd)|*.wpd|Text file (*.txt)|*.txt";
 
-    /// <summary>Reads a document from a file. Throws <see cref="InvalidDataException"/> with a message for the user when the format is not supported.</summary>
-    public static WpDocument Load(string path)
+    /// <summary>
+    /// Reads a document from a file. Throws <see cref="InvalidDataException"/> with a message for the user when the format is
+    /// not supported. <paramref name="askPassword"/> is called for an encrypted document; without it, or when it returns null,
+    /// such a document is not opened.
+    /// </summary>
+    public static WpDocument Load(string path, Func<string?>? askPassword = null)
     {
         var bytes = File.ReadAllBytes(path);
         WpDocument doc;
-        if (bytes.Length > 4 && bytes[0] == 0xFF && bytes[1] == 'W' && bytes[2] == 'P' && bytes[3] == 'C')
+        var signed = bytes.Length > 4 && bytes[0] == 0xFF && bytes[1] == 'W' && bytes[2] == 'P' && bytes[3] == 'C';
+        if (signed && Wp6Format.CanRead(bytes))
         {
-            if (Wp6Format.CanRead(bytes))
-            {
-                doc = Wp6Format.Read(bytes);
-            }
-            else if (Wp5Format.CanRead(bytes) || Wp3Format.CanRead(bytes))
-            {
-                doc = Wp5Format.CanRead(bytes) ? Wp5Format.Read(bytes) : Wp3Format.Read(bytes);
-                // There is no writer for these formats, so saving would silently convert the file: make it a new document instead.
-                doc.FilePath = null;
-                doc.Modified = false;
-                return doc;
-            }
-            else
-            {
-                throw new InvalidDataException("This WordPerfect file is an older format (or is password-protected). Only WordPerfect 1, 3 (Mac), 4.2, 5 and 6 documents can be opened so far.");
-            }
+            doc = Wp6Format.Read(bytes);
         }
         else if (bytes.Length > 4 && bytes[0] == 'P' && bytes[1] == 'K')
         {
@@ -51,13 +41,28 @@ internal static class FileOperations
             doc.Modified = false;
             return doc;
         }
-        else if (Wp1Format.CanRead(bytes) || Wp42Format.CanRead(bytes))
+        // Text is tried before the older formats because WordPerfect 1 and 4.2 have no signature, only their content.
+        else if (!signed && LooksLikeText(bytes) && IsUtf8(bytes))
         {
-            doc = Wp1Format.CanRead(bytes) ? Wp1Format.Read(bytes) : Wp42Format.Read(bytes);
-            // Read-only, like WordPerfect 5: saving would convert it, so it opens as a new document.
+            doc = WpDocument.FromText(DecodeText(bytes));
+        }
+        else if (LegacyFormats.CanRead(bytes))
+        {
+            string? password = null;
+            if (LegacyFormats.IsEncrypted(bytes))
+            {
+                password = askPassword?.Invoke() ?? throw new InvalidDataException("This document is password-protected.");
+            }
+
+            doc = LegacyFormats.Read(bytes, password);
+            // There is no writer for these formats, so saving would silently convert the file: make it a new document instead.
             doc.FilePath = null;
             doc.Modified = false;
             return doc;
+        }
+        else if (signed)
+        {
+            throw new InvalidDataException("This WordPerfect file cannot be opened: it is password-protected, damaged or not a document.");
         }
         else if (LooksLikeText(bytes))
         {
@@ -72,6 +77,8 @@ internal static class FileOperations
         doc.Modified = false;
         return doc;
     }
+
+    private static bool IsUtf8(byte[] bytes) => System.Text.Unicode.Utf8.IsValid(bytes);
 
     private static bool LooksLikeText(byte[] bytes)
     {

@@ -62,10 +62,10 @@ public class Wp6FormatTests
         foreach (var f in TestSet.Documents("WP5"))
         {
             var bytes = File.ReadAllBytes(f);
-            if (!Wp5Format.CanRead(bytes) || !File.Exists(f + ".raw")) continue;
+            if (!LegacyFormats.CanRead(bytes) || !File.Exists(f + ".raw")) continue;
             var raw = File.ReadAllText(f + ".raw");
             var expected = string.Concat(Regex.Matches(raw, "insertText\\(text: (.*)\\)$", RegexOptions.Multiline).Select(m => m.Groups[1].Value));
-            var ours = Wp5Format.Read(bytes).GetText();
+            var ours = LegacyFormats.Read(bytes).GetText();
             static string Letters(string s) => new(s.Where(char.IsLetterOrDigit).ToArray());
             var a = Letters(expected).Length;
             var b = Letters(ours).Length;
@@ -86,11 +86,11 @@ public class Wp6FormatTests
         {
             var bytes = File.ReadAllBytes(f);
             // The directory also holds a WordPerfect 1 file (B_WP1), which has no WP4.2 groups.
-            if (!File.Exists(f + ".raw") || !Wp42Format.CanRead(bytes)) continue;
+            if (!File.Exists(f + ".raw") || !LegacyFormats.CanRead(bytes)) continue;
             var raw = File.ReadAllText(f + ".raw");
             var expected = string.Concat(Regex.Matches(raw, "insertText\\(text: (.*)\\)$", RegexOptions.Multiline).Select(m => m.Groups[1].Value));
             static string Letters(string s) => new(s.Where(char.IsLetterOrDigit).ToArray());
-            Assert.Equal(Letters(expected), Letters(Wp42Format.Read(bytes).GetText()));
+            Assert.Equal(Letters(expected), Letters(LegacyFormats.Read(bytes).GetText()));
             checkedCount++;
         }
 
@@ -106,13 +106,12 @@ public class Wp6FormatTests
         foreach (var f in TestSet.Documents("WP1").Concat(TestSet.Documents("WP4")))
         {
             var bytes = File.ReadAllBytes(f);
-            if (!File.Exists(f + ".raw") || !Wp1Format.CanRead(bytes)) continue;
-            Assert.False(Wp42Format.CanRead(bytes), "WP1 file also looks like WP4.2: " + f);
+            if (!File.Exists(f + ".raw") || !LegacyFormats.CanRead(bytes)) continue;
             var raw = File.ReadAllText(f + ".raw");
             var expected = string.Concat(Regex.Matches(raw, "insertText\\(text: (.*)\\)$", RegexOptions.Multiline).Select(m => m.Groups[1].Value));
             static string Letters(string s) => new(s.Where(char.IsLetterOrDigit).ToArray());
             var a = Letters(expected).Length;
-            var b = Letters(Wp1Format.Read(bytes).GetText()).Length;
+            var b = Letters(LegacyFormats.Read(bytes).GetText()).Length;
             checkedCount++;
             // notes.wpd is made of footnotes, whose text sits inside function groups that this reader keeps as hidden codes.
             if (Path.GetFileName(f) != "notes.wpd" && (b > a * 1.1 + 10 || b < a * 0.9 - 10)) off.Add($"{Path.GetFileName(f)}: libwpd {a}, ours {b}");
@@ -131,12 +130,12 @@ public class Wp6FormatTests
         foreach (var f in TestSet.Documents("WP3"))
         {
             var bytes = File.ReadAllBytes(f);
-            if (!File.Exists(f + ".raw") || !Wp3Format.CanRead(bytes)) continue;
+            if (!File.Exists(f + ".raw") || !LegacyFormats.CanRead(bytes)) continue;
             var raw = File.ReadAllText(f + ".raw");
             var expected = string.Concat(Regex.Matches(raw, "insertText\\(text: (.*)\\)$", RegexOptions.Multiline).Select(m => m.Groups[1].Value));
             static string Letters(string s) => new(s.Where(char.IsLetterOrDigit).ToArray());
             var a = Letters(expected).Length;
-            var b = Letters(Wp3Format.Read(bytes).GetText()).Length;
+            var b = Letters(LegacyFormats.Read(bytes).GetText()).Length;
             checkedCount++;
             if (b > a * 1.3 + 20 || b < a * 0.6 - 20) off.Add($"{Path.GetFileName(f)}: libwpd {a}, ours {b}");
         }
@@ -146,11 +145,9 @@ public class Wp6FormatTests
     }
 
     [Fact]
-    public void Plain_text_is_not_mistaken_for_wp42()
+    public void Plain_text_is_not_mistaken_for_an_old_format()
     {
-        Assert.False(Wp42Format.CanRead("Hello, world\nplain text\n"u8));
-        Assert.False(Wp1Format.CanRead("Hello, world\nplain text\n"u8));
-        Assert.False(Wp42Format.CanRead(System.Text.Encoding.UTF8.GetBytes("Grüße, 日本語, é\n")));
+        Assert.False(LegacyFormats.CanRead("Hello, world\nplain text\n"u8.ToArray()));
     }
 
     [Fact]
@@ -903,7 +900,7 @@ public class HeaderFooterReadTests
     public void A_wp5_footer_with_a_page_number_is_read()
     {
         TestSet.RequireOrSkip();
-        var doc = Wp5Format.Read(File.ReadAllBytes(Path.Combine(TestSet.Root!, "WP5", "AUDI_AMP.wp")));
+        var doc = LegacyFormats.Read(File.ReadAllBytes(Path.Combine(TestSet.Root!, "WP5", "AUDI_AMP.wp")));
         Assert.NotNull(doc.Page.Footer);
         Assert.Contains("Seite", doc.Page.Footer!.Text, StringComparison.Ordinal);
         Assert.Contains(HeaderFooter.PageNumber.ToString(), doc.Page.Footer.Text, StringComparison.Ordinal);

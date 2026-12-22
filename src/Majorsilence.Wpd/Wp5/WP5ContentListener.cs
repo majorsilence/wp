@@ -254,6 +254,14 @@ internal class WP5ContentListener : WpxContentListener, WP5Listener
             }
         }
     }
+    public void insertPageNumber()
+    {
+        if (isUndoOn() || !m_ps.m_inSubDocument || m_documentInterface is not IWpdPageNumberSink sink) return;
+        if (!m_ps.m_isSpanOpened)
+            _openSpan();
+        _flushText();
+        sink.InsertPageNumber();
+    }
     public void insertEOL()
     {
         if (!isUndoOn())

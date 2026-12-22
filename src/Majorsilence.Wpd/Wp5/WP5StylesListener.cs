@@ -67,6 +67,7 @@ internal class WP5StylesListener : WpxStylesListener, WP5Listener
     {
 
     }
+    public void insertPageNumber() { }
     public void insertEOL()
     {
          m_currentPageHasContent = true;

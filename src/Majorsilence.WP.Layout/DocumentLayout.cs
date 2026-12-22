@@ -267,8 +267,15 @@ public sealed class DocumentLayout
             line.Offset = 0;
         }
 
+        // Places the word being built, on a new line when it does not fit on this one.
         void CommitPending()
         {
+            if (pending.Count > 0 && x + pendingWidth - indent > avail - indent - rightIndent + 0.001 && line.Atoms.Count > 0)
+            {
+                Flush(false, false, pending[0].Start);
+                StartNext(pending[0].Start);
+            }
+
             foreach (var a in pending)
             {
                 a.X = x;
@@ -312,12 +319,6 @@ public sealed class DocumentLayout
             var font = FontOf(spaceState);
             var text = new string(' ', spaceCount);
             var width = measurer.Width(text, font);
-            if (pending.Count > 0 && x + pendingWidth - indent > avail - indent - rightIndent + 0.001 && line.Atoms.Count > 0)
-            {
-                Flush(false, false, pending[0].Start);
-                StartNext(pending[0].Start);
-            }
-
             CommitPending();
             line.Atoms.Add(new Atom
             {

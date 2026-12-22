@@ -65,6 +65,8 @@ internal abstract class WP5VariableLengthGroup : WP5Part
             return new WP5TableEOLGroup(input, encryption);
         case WP5_TOP_TABLE_EOP_GROUP:
             return new WP5TableEOPGroup(input, encryption);
+        case 0xD8:
+            return new WP5PageNumberGroup(input, encryption);
         default:
 
             return new WP5UnsupportedVariableLengthGroup(input, encryption);
