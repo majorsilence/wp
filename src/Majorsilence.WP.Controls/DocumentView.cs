@@ -1027,11 +1027,10 @@ public class DocumentView : Control
                 var bh = (float)(a.PictureHeight * PxPerPoint);
                 var by = (float)(baseline - bh);
                 using (var boxPen = new Pen(Color.Black, 1)) g.DrawRectangle(boxPen, bx, by, (float)(a.BoxWidth * PxPerPoint), bh);
-                var boxFont = GetFont(a.Font.Name, a.Font.Size * PxPerPoint, FontStyle.Regular);
                 using var boxBrush = new SolidBrush(Color.Black);
                 var lh = a.Font.Size * 1.2;
                 for (var k = 0; k < a.BoxLines!.Count; k++)
-                    g.DrawRun(a.BoxLines[k], boxFont, boxBrush, (float)(bx + Atom.BoxPad * PxPerPoint), (float)(by + (Atom.BoxPad + k * lh + a.Font.Size) * PxPerPoint));
+                    ExactText.Draw(g, a.BoxLines[k], a.Font.Name, FontStyle.Regular, a.Font.Size * PxPerPoint, boxBrush, bx + Atom.BoxPad * PxPerPoint, by + (Atom.BoxPad + k * lh + a.Font.Size) * PxPerPoint);
                 continue;
             }
 
@@ -1051,8 +1050,7 @@ public class DocumentView : Control
             using var brush = new SolidBrush(color);
             if (a.Kind == AtomKind.Word)
             {
-                var font = GetFont(a.Font.Name, a.Font.Size * PxPerPoint, style);
-                g.DrawRun(a.Text, font, brush, (float)x, (float)baseline);
+                ExactText.Draw(g, a.Text, a.Font.Name, style, a.Font.Size * PxPerPoint, brush, x, baseline);
             }
 
             var w = (float)(a.Width * PxPerPoint);

@@ -250,7 +250,7 @@ public class DocumentViewTests
     [Fact]
     public void Make_it_fit_shrinks_margins_until_the_page_count_is_reached_or_gives_up_unchanged()
     {
-        var (_, view) = Open(string.Join("\n", Enumerable.Range(0, 44).Select(i => "Line " + i)));
+        var (_, view) = Open(string.Join("\n", Enumerable.Range(0, 49).Select(i => "Line " + i)));
         var before = view.TextLayout.Pages.Count;
         Assert.True(before >= 2);
         var lastLine = view.TextLayout.Pages[^1].Lines.Count; var firstLines = view.TextLayout.Pages[0].Lines.Count;

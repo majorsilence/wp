@@ -48,7 +48,9 @@ public sealed class FormsTextMeasurer : ITextMeasurer, IDisposable
     /// <inheritdoc />
     public (double Ascent, double Descent) Metrics(in FontSpec font)
     {
-        var (a, d) = graphics.MeasureRunMetrics(FontFor(font));
+        var f = FontFor(font);
+        var (a, d) = graphics.MeasureRunMetrics(f);
+        d = Math.Max(d, f.GetHeight() - a);   // the line gap goes below
         return (a / Reference * font.Size, d / Reference * font.Size);
     }
 

@@ -13,12 +13,12 @@ public interface ITextMeasurer
     (double Ascent, double Descent) Metrics(in FontSpec font);
 }
 
-/// <summary>A measurer with fixed-width characters, for tests: every character is 0.5 em wide, ascent 0.8 em and descent 0.2 em.</summary>
+/// <summary>A measurer with fixed-width characters, for tests: every character is 0.5 em wide, ascent 0.845 em and descent 0.305 em (a line of 1.15 em).</summary>
 public sealed class FixedWidthMeasurer : ITextMeasurer
 {
     /// <inheritdoc />
     public double Width(string text, in FontSpec font) => text.Length * font.Size * 0.5;
 
     /// <inheritdoc />
-    public (double Ascent, double Descent) Metrics(in FontSpec font) => (font.Size * 0.8, font.Size * 0.2);
+    public (double Ascent, double Descent) Metrics(in FontSpec font) => (font.Size * 0.845, font.Size * 0.305);
 }

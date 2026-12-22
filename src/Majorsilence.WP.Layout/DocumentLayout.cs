@@ -604,8 +604,9 @@ public sealed class DocumentLayout
         foreach (var a in line.Atoms) Take(a.Font);
         if (line.Atoms.Count == 0) Take(FontOf(endState));
         var spacing = Math.Max(0.5, endState.LineSpacing);
-        line.Height = (asc + desc) * 1.15 * spacing;
-        line.Baseline = asc * 1.15 * spacing - (asc + desc) * 0.15 * spacing * 0.5 + 0;
+        // Single spacing is the font's own line height, as word processors have it.
+        line.Height = (asc + desc) * spacing;
+        line.Baseline = asc * spacing;
         line.Baseline = Math.Min(line.Baseline, line.Height - desc);
         var tallest = 0.0;
         foreach (var a in line.Atoms) tallest = Math.Max(tallest, a.PictureHeight);
@@ -613,7 +614,7 @@ public sealed class DocumentLayout
         {
             // A picture stands on the baseline: the line grows to hold it and the text's descent below.
             line.Baseline = Math.Max(line.Baseline, tallest + 1);
-            line.Height = Math.Max(line.Height, line.Baseline + desc * 1.15 * spacing);
+            line.Height = Math.Max(line.Height, line.Baseline + desc * spacing);
         }
 
         // Trailing spaces hang: they do not count when aligning.

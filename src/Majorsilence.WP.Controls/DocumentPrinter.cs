@@ -103,13 +103,10 @@ public static class DocumentPrinter
                     var bh = (float)(a.PictureHeight * Hundredths);
                     var by = (float)(baseline - bh);
                     using (var boxPen = new Pen(Color.Black, 1)) g.DrawRectangle(boxPen, bx, by, (float)(a.BoxWidth * Hundredths), bh);
-                    var bkey = (a.Font.Name, (int)Math.Round(a.Font.Size * 4), FontStyle.Regular);
-                    if (!fonts.TryGetValue(bkey, out var boxFont))
-                        fonts[bkey] = boxFont = new Font(a.Font.Name, (float)(a.Font.Size * Hundredths), FontStyle.Regular, GraphicsUnit.Pixel);
                     using var boxBrush = new SolidBrush(Color.Black);
                     var lh = a.Font.Size * 1.2;
                     for (var k = 0; k < a.BoxLines!.Count; k++)
-                        g.DrawRun(a.BoxLines[k], boxFont, boxBrush, (float)(bx + Atom.BoxPad * Hundredths), (float)(by + (Atom.BoxPad + k * lh + a.Font.Size) * Hundredths));
+                        ExactText.Draw(g, a.BoxLines[k], a.Font.Name, FontStyle.Regular, a.Font.Size * Hundredths, boxBrush, bx + Atom.BoxPad * Hundredths, by + (Atom.BoxPad + k * lh + a.Font.Size) * Hundredths);
                     continue;
                 }
 
@@ -127,10 +124,7 @@ public static class DocumentPrinter
                 using var brush = new SolidBrush(color);
                 if (a.Kind == AtomKind.Word)
                 {
-                    var key = (a.Font.Name, (int)Math.Round(a.Font.Size * 4), style);
-                    if (!fonts.TryGetValue(key, out var font))
-                        fonts[key] = font = new Font(a.Font.Name, (float)(a.Font.Size * Hundredths), style, GraphicsUnit.Pixel);
-                    g.DrawRun(a.Text, font, brush, (float)x, (float)baseline);
+                    ExactText.Draw(g, a.Text, a.Font.Name, style, a.Font.Size * Hundredths, brush, x, baseline);
                 }
 
                 var w = (float)(a.Width * Hundredths);
