@@ -179,6 +179,12 @@ public sealed class RvngPropertyList
     /// <summary>Sets an integer property.</summary>
     public void Insert(string name, int value) => Insert(name, RvngProperty.NewInt(value));
 
+    /// <summary>Inserts an unsigned integer (without this it would widen to a length in inches).</summary>
+    public void Insert(string name, uint value) => Insert(name, RvngProperty.NewInt(unchecked((int)value)));
+
+    /// <summary>Inserts a length in inches, librevenge's default unit for a double.</summary>
+    public void Insert(string name, double value) => Insert(name, RvngProperty.NewInch(value));
+
     /// <summary>Sets a boolean property.</summary>
     public void Insert(string name, bool value) => Insert(name, RvngProperty.NewBool(value));
 
