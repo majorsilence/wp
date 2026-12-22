@@ -272,4 +272,14 @@ public class MainFormTests
             System.IO.File.Delete(path + ".bak");
         }
     }
+
+    [Fact]
+    public void Symbol_dialog_offers_each_set_and_renders()
+    {
+        Assert.Contains('€', SymbolDialog.CharactersOf("Currency"));
+        Assert.Contains('Ω', SymbolDialog.CharactersOf("Greek"));
+        using var dialog = new SymbolDialog();
+        Assert.True(HeadlessRenderer.CapturePng(dialog, 410, 340).Length > 1000);
+        Assert.Equal("", dialog.Chosen);
+    }
 }

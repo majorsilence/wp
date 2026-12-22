@@ -137,7 +137,7 @@ public sealed partial class MainForm
 
         menu.Items.Add(SubMenu("&Insert",
             Item("&Date/Time", InsertDate, Keys.Control | Keys.D),
-            Item("&Symbol...", null, shortcutText: "Ctrl+W"),
+            Item("&Symbol...", ShowSymbols, Keys.Control | Keys.W),
             Item("&Page Break", () => InsertCode(Element.HPg), Keys.Control | Keys.Shift | Keys.Enter),
             Sep(),
             Item("Header &A...", () => EditHeaderFooter(true)),
@@ -425,6 +425,12 @@ public sealed partial class MainForm
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         if (view.SortParagraphs(dialog.Descending, dialog.Numeric) == 0)
             MessageBox.Show(this, "There is nothing to sort: select two or more paragraphs outside tables.", "Sort", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void ShowSymbols()
+    {
+        using var dialog = new SymbolDialog();
+        if (dialog.ShowDialog(this) == DialogResult.OK && dialog.Chosen.Length > 0) view.TypeText(dialog.Chosen);
     }
 
     private void ShowMerge()

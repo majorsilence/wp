@@ -16,7 +16,6 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Files | Plain text open and save | 2 | done | |
 | Window | Menu bar, toolbar, property bar, application bar | 3 | partial | Unbuilt menu items are disabled. Toolbar buttons are text, not icons (no artwork copied) |
 | Window | Ruler with draggable margins and tab stops | 3 | partial | Margin markers drag; a click on the ruler sets a left tab stop (eighth of an inch from the left margin), dragging moves it and releasing it off the ruler removes it. Only left tabs (saved in DOCX/ODT, not `.wpd`), no paragraph indent markers |
-| Window | Guidelines, shadow cursor | 6 | todo | |
 | Views | Draft, Page, Two Pages, zoom | 2 | done | |
 | Views | Guidelines | 6 | partial | View > Guidelines: blue outline of the text area and a line in each column gap, not saved. WordPerfect's draggable guidelines are not built |
 | Views | Shadow cursor | 6 | partial | View > Shadow Cursor (on by default): click past the end of a line and what you type there gets tabs to reach the click, by the tab interval. No spaces or centring, not in table cells, no visible shadow marker |
@@ -51,6 +50,7 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Format | Header B / Footer B | 5 | partial | Format > Header B / Footer B: used on even pages when set, A on the others (WordPerfect's "every other page" use). Shown on screen, print and PDF. Saved to and read from `.wpd` (A odd, B even); saved to and read from DOCX (even-page references) and ODT (header-left/footer-left); LibreOffice alternates them in both. No per-header discontinue, no Header B on a single page |
 | Tools | Merge | 6 | partial | Tools > Merge (Shift+F9): write fields as `{{Name}}` in the letter; choose a comma, semicolon or tab separated file whose first row names the fields; a new document holds one filled copy per row, a page break between them, formatting kept. Fields the file lacks are left as written. No merge to the printer or e-mail, no field codes in the letter (the fields are plain text), no conditions, no sorting or selecting of records |
 | Tools | Sort | 6 | partial | Tools > Sort (Alt+F9): the selected paragraphs (all of them when nothing is selected) in ascending or descending order, by text or by the number each starts with; each keeps its codes. Not for tables, and no sorting by line, field or word, no key lists |
+| Insert | Symbols | 6 | partial | Insert > Symbol (Ctrl+W): seven sets (typographic, currency, math, arrows, Greek, Latin, shapes) written for this program; click then Insert, or double-click, to put the character at the caret as Unicode. WordPerfect's numbered character sets are not reproduced |
 
 Backlog (not planned): macros, PDF forms/import, eBook, legal tools, redaction, Grammatik, thesaurus,
 Classic 5.1 and Word workspace modes, equation editor, WP6 encryption.
