@@ -395,6 +395,11 @@ public sealed class DocumentLayout
 
         void CloseTokens(int at) { EndWord(at); EndSpace(at); }
 
+        // A hyphen or dash between two letters is a place to break the line.
+        bool BreaksAfterHyphen(int from, int next)
+            => from >= 0 && wordText.Length >= 2 && wordText[^1] is '-' or '\u2010' or '\u2013' or '\u2014'
+                && char.IsLetter(wordText[^2]) && next is > 0 and < 0xD800 && char.IsLetter((char)next);
+
         var ended = false;
         while (i < doc.Count && !ended)
         {
@@ -408,6 +413,12 @@ public sealed class DocumentLayout
                     break;
                 case CodeKind.Char:
                     if (spaceStart >= 0) EndSpace(i);
+                    if (BreaksAfterHyphen(wordStart, e.Value))
+                    {
+                        EndWord(i);
+                        CommitPending();
+                    }
+
                     if (wordStart >= 0 && !SameDrawState(wordState, state)) EndWord(i);
                     if (wordStart < 0) { wordStart = i; wordState = state.Clone(); }
                     wordText.Append(char.ConvertFromUtf32(e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) ? e.Value : 0xFFFD));

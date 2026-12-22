@@ -50,3 +50,17 @@ public class LineCodeTests
         Assert.Equal(36, lines[1].Offset + lines[1].Atoms.First(a => a.Text.Length > 0).X, 3);
     }
 }
+
+public class HyphenBreakTests
+{
+    [Fact]
+    public void A_line_breaks_after_a_hyphen_between_letters()
+    {
+        var word = string.Join('-', Enumerable.Repeat("abcdefgh", 20));
+        var lines = new DocumentLayout(WpDocument.FromText(word), new FixedWidthMeasurer()).Pages[0].Lines;
+
+        Assert.True(lines.Count > 1);
+        Assert.All(lines.Take(lines.Count - 1), l => Assert.EndsWith("-", l.Atoms[^1].Text));
+        Assert.Equal(word, string.Concat(lines.SelectMany(l => l.Atoms).Select(a => a.Text)));
+    }
+}
