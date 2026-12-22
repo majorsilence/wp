@@ -17,6 +17,11 @@ libwpd (https://libwpd.sourceforge.net)
   same dual licence; ported files say so in their headers.
   The OLE2 compound-file reader (Streams/CompoundFile.cs) is original code, not a port of POLE (Ariya Hidayat, BSD-style,
   which librevenge uses), so no POLE code is included.
+libwpg 0.3.x (https://libwpg.sourceforge.net)
+  Majorsilence.Wpd/Wpg is a C# port of libwpg (WordPerfect Graphics), with librevenge's drawing interface and raw
+  drawing generator. libwpg is dual-licensed MPL 2.0 / LGPL 2.1+; this port is used under the LGPL 2.1+ option.
+  Copyright (C) 2006 Ariya Hidayat, 2005-2007 Fridrich Strba, 2004 Marc Oude Kotte and other contributors.
+  Each ported file names the C++ file it came from.
 
 Majorsilence.Forms (https://github.com/majorsilence/Majorsilence.Forms), MIT, is used as a dependency and is
 not part of this repository.

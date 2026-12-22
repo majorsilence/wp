@@ -1,0 +1,35 @@
+startDocument()
+  startPage(svg:height: 3.3333in, svg:width: 5.0000in)
+    openGroup()
+      setStyle(draw:fill: solid, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: none, svg:stroke-color: #ffff00, svg:stroke-opacity: 100.0000%, svg:stroke-width: 0.0000in)
+      drawEllipse (librevenge:rotate: 1970.0000in, svg:cx: -0.4908in, svg:cy: 1.2133in, svg:rx: 0.2600in, svg:ry: 0.5458in)
+      setStyle(draw:fill: solid, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: none, svg:stroke-color: #ffff00, svg:stroke-opacity: 100.0000%, svg:stroke-width: 0.0000in)
+      drawPolyline (svg:points: ((svg:x: -0.7817in, svg:y: 4.9283in), (svg:x: -0.3442in, svg:y: 3.3658in)))
+      drawGraphicObject (librevenge:mime-type: image/bmp, office:binary-data: Qk2mAAAAAAAAADYAAAAoAAAABwAAAAQAAAABACAAAAAAAHAAAAASCwAAEgsAAAAAAAAAAAAAAAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/w==, svg:height: 5.2778in, svg:width: 4.0278in, svg:x: 0.1389in, svg:y: 50.0000in)
+    closeGroup
+    drawGraphicObject (librevenge:mime-type: image/x-eps, office:binary-data: K5+FTn9iGkx30A==, svg:height: 0.8258in, svg:width: 0.2300in, svg:x: -1.9517in, svg:y: 4.8500in)
+    setStyle(draw:fill: solid, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: none, svg:stroke-color: #ffff00, svg:stroke-opacity: 100.0000%, svg:stroke-width: 0.0000in)
+    drawRectangle (svg:height: -0.2667in, svg:width: 1.0892in, svg:x: 0.0417in, svg:y: 1.3725in)
+    drawGraphicObject (librevenge:mime-type: image/bmp, office:binary-data: Qk1GAAAAAAAAADYAAAAoAAAAAgAAAAIAAAABACAAAAAAABAAAABhDwAAEgsAAAAAAAAAAAAAf38A/39/AP9/fwD/f38A/w==, svg:height: 5.2778in, svg:width: 2.9000in, svg:x: 0.1000in, svg:y: 50.0000in)
+    drawGraphicObject (librevenge:mime-type: application/x-postscript, office:binary-data: fctd1xnMZHNvODg4, svg:height: 40.3611in, svg:width: -3.5694in, svg:x: 20.0972in, svg:y: -30.3611in)
+    openGroup()
+      setStyle(draw:distance: 0.4235pt, draw:dots1: 1, draw:dots1-length: 1.0165pt, draw:dots2: 1, draw:dots2-length: 0.3388pt, draw:fill: solid, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: solid, svg:stroke-color: #713800, svg:stroke-opacity: 100.0000%, svg:stroke-width: 0.0250in)
+      drawPolygon (svg:points: ((svg:x: 2.3008in, svg:y: 2.3075in), (svg:x: -1.4067in, svg:y: 3.6358in), (svg:x: -1.4150in, svg:y: 4.1125in)))
+      startTextObject (svg:x: 3579137.1483in, svg:y: 1.5408in)
+        openParagraph ()
+          openSpan(fo:color: #41343c, fo:font-size: 12.0000pt)
+            insertText (JBXUDA)
+          closeSpan
+        closeParagraph
+      endTextObject
+    closeGroup
+    drawGraphicObject (librevenge:mime-type: image/x-eps, office:binary-data: 805s5XhjfxFFBA==, svg:height: 2.2900in, svg:width: 1.2592in, svg:x: 0.9942in, svg:y: 2.6883in)
+    setStyle(draw:distance: 0.4235pt, draw:dots1: 1, draw:dots1-length: 1.0165pt, draw:dots2: 1, draw:dots2-length: 0.3388pt, draw:fill: solid, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: solid, svg:stroke-color: #713800, svg:stroke-opacity: 100.0000%, svg:stroke-width: 0.0250in)
+    drawPath (svg:d: ((librevenge:path-action: M, svg:x: -2.3700in, svg:y: 2.1658in), (librevenge:path-action: C, svg:x: 2.4625in, svg:x1: -1.5642in, svg:x2: 1.6317in, svg:y: 3.3458in, svg:y1: 2.0408in, svg:y2: 2.1383in)))
+    setStyle(draw:distance: 0.4235pt, draw:dots1: 1, draw:dots1-length: 1.0165pt, draw:dots2: 1, draw:dots2-length: 0.3388pt, draw:fill: solid, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: solid, svg:stroke-color: #713800, svg:stroke-opacity: 100.0000%, svg:stroke-width: 0.0250in)
+    drawPolygon (svg:points: ())
+    setStyle(draw:distance: 0.4235pt, draw:dots1: 1, draw:dots1-length: 1.0165pt, draw:dots2: 1, draw:dots2-length: 0.3388pt, draw:fill: solid, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: solid, svg:stroke-color: #713800, svg:stroke-opacity: 100.0000%, svg:stroke-width: 0.0250in)
+    drawRectangle (svg:height: -1.1625in, svg:width: 1.7558in, svg:x: 1.0092in, svg:y: 2.5008in)
+  endPage
+endDocument
+RESULT 1

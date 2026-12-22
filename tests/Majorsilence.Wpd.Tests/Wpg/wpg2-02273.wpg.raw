@@ -1,0 +1,27 @@
+startDocument()
+  startPage(svg:height: 1.9600in, svg:width: 0.5367in)
+    startLayer (svg:id: 5)
+      drawGraphicObject (librevenge:mime-type: image/bmp, office:binary-data: Qk2GAAAAAAAAADYAAAAoAAAACgAAAAIAAAABACAAAAAAAFAAAAAAAAAAAAAAAAAAAAAAAAAA///G//8sLP/BhP//wYT//0L/Qv/kAAD//79C/27/////Fhb/5ADk/0L/oP97AAD/ERER/9OOAP/kTgD/Fhb//3t7AP8ApwD/AHTp///GWP8=, svg:height: 0.0000in, svg:width: 0.0000in, svg:x: 0.0000in, svg:y: 0.0000in)
+      setStyle(draw:fill: none, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: solid, svg:stroke-color: #000000, svg:stroke-opacity: 100.0000%, svg:stroke-width: 0.0000in)
+      drawPolyline (svg:points: ())
+      setStyle(draw:fill: none, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: none, svg:stroke-color: #000000, svg:stroke-opacity: 100.0000%, svg:stroke-width: 0.0000in)
+      drawEllipse (librevenge:rotate: 5.9793, svg:cx: 0.7450in, svg:cy: 0.6908in, svg:rx: 1.6358in, svg:ry: -1.7825in)
+      drawGraphicObject (librevenge:mime-type: image/bmp, office:binary-data: Qk22AAAAAAAAADYAAAAoAAAACAAAAAQAAAABACAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAArKys/0RERP89PT3/BQUF/xEREf+EhIT/VlZW/3t7e/+qqqr/eXl5/6Ojo/8wMDD/1NTU/+vr6//AwMD/LCws/0VFRf/IyMj/k5OT/9HR0f9kZGT/z8/P//z8/P8fHx//lpaW/56env+QkJD/XFxc/19fX//d3d3/iYmJ/y8vL/8=, svg:height: 0.0000in, svg:width: 0.0000in, svg:x: 0.0000in, svg:y: 0.0000in)
+      setStyle(draw:distance: 0.0000pt, draw:dots1: 1, draw:dots1-length: 0.0000pt, draw:dots2: 2, draw:dots2-length: 0.0000pt, draw:fill: none, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: none, svg:stroke-color: #07bab3, svg:stroke-opacity: 54.9020%, svg:stroke-width: 0.0000in)
+      drawPath (svg:d: ((librevenge:path-action: M, svg:x: 0.5158in, svg:y: 2.5292in), (librevenge:path-action: A, svg:rx: 0.0242in, svg:ry: 0.5117in, svg:x: 0.8225in, svg:y: 1.4425in)))
+      setStyle(draw:distance: 0.0000pt, draw:dots1: 1, draw:dots1-length: 0.0000pt, draw:dots2: 2, draw:dots2-length: 0.0000pt, draw:fill: none, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: dash, svg:stroke-color: #07bab3, svg:stroke-opacity: 54.9020%, svg:stroke-width: 0.0000in)
+      drawRectangle (svg:height: 1.6775in, svg:rx: -0.4700in, svg:ry: 0.5433in, svg:width: 0.3842in, svg:x: 1.9708in, svg:y: -2.5108in)
+      setStyle(draw:distance: 0.0000pt, draw:dots1: 1, draw:dots1-length: 0.0000pt, draw:dots2: 2, draw:dots2-length: 0.0000pt, draw:fill: none, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: none, svg:stroke-color: #07bab3, svg:stroke-opacity: 54.9020%, svg:stroke-width: 0.0000in)
+      drawRectangle (svg:height: 1.0642in, svg:rx: 1.4433in, svg:ry: -1.0050in, svg:width: 1.9092in, svg:x: 1.5317in, svg:y: -0.3175in)
+      setStyle(draw:distance: 0.0000pt, draw:dots1: 1, draw:dots1-length: 0.0000pt, draw:dots2: 2, draw:dots2-length: 0.0000pt, draw:fill: solid, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: none, svg:linearGradient: (), svg:stroke-color: #07bab3, svg:stroke-opacity: 54.9020%, svg:stroke-width: 0.0000in)
+      drawRectangle (svg:height: 1.9033in, svg:rx: -2.1025in, svg:ry: 0.9558in, svg:width: 2.6467in, svg:x: 0.2783in, svg:y: -1.6000in)
+      setStyle(draw:angle: 0, draw:distance: 0.0000pt, draw:dots1: 1, draw:dots1-length: 0.0000pt, draw:dots2: 2, draw:dots2-length: 0.0000pt, draw:fill: gradient, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: dash, svg:fill-rule: evenodd, svg:linearGradient: ((svg:offset: 0.0000%, svg:stop-color: #cd0e0d, svg:stop-opacity: 21.1765%), (svg:offset: 99.9985%, svg:stop-color: #6d40ea, svg:stop-opacity: 98.0392%)), svg:stroke-color: #da3ddd, svg:stroke-opacity: 52.5490%, svg:stroke-width: 0.0000in)
+      drawPath (svg:d: ((librevenge:path-action: Z)))
+      setStyle(draw:angle: 0, draw:distance: 0.0000pt, draw:dots1: 1, draw:dots1-length: 0.0000pt, draw:dots2: 2, draw:dots2-length: 0.0000pt, draw:fill: none, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: dash, svg:stroke-color: #770a25, svg:stroke-opacity: 27.0588%, svg:stroke-width: 0.0000in)
+      drawPolyline (svg:points: ((svg:x: 3.7475in, svg:y: 0.8642in)))
+    endLayer
+    startLayer (svg:id: 4)
+    endLayer
+  endPage
+endDocument
+RESULT 1

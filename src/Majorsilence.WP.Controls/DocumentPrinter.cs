@@ -115,7 +115,9 @@ public static class DocumentPrinter
 
                 if (a.Kind == AtomKind.Picture)
                 {
-                    if (a.Picture is not null && Picture(a.Picture) is { } img)
+                    if (a.Picture?.Drawing is { } shapes)
+                        DrawingRenderer.Draw(g, shapes, new RectangleF((float)x, (float)(baseline - a.PictureHeight * Hundredths), (float)(a.Width * Hundredths), (float)(a.PictureHeight * Hundredths)));
+                    else if (a.Picture is not null && Picture(a.Picture) is { } img)
                         g.DrawImage(img, new RectangleF((float)x, (float)(baseline - a.PictureHeight * Hundredths), (float)(a.Width * Hundredths), (float)(a.PictureHeight * Hundredths)));
                     continue;
                 }

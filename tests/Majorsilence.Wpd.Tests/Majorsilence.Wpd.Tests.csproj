@@ -9,4 +9,7 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\Majorsilence.Wpd\Majorsilence.Wpd.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Wpg\*.wpg;Wpg\*.raw" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

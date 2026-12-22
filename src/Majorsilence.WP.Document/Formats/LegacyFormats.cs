@@ -213,14 +213,21 @@ public static class LegacyFormats
             PictureData? picture = null;
             if (Text(props, "office:binary-data") is { } base64)
                 picture = PictureData.FromBytes(Convert.FromBase64String(base64), doc.Page.TextWidth * 72);
+            if (picture is null && mime == "image/x-wpg" && Text(props, "office:binary-data") is { } wpg
+                && new PictureData(Convert.FromBase64String(wpg), 0, 0) is { Drawing: { } shapes } vector)
+            {
+                var fit = Math.Min(1, doc.Page.TextWidth / shapes.Width) * 72;
+                picture = vector with { Width = shapes.Width * fit, Height = shapes.Height * fit };
+            }
+
             if (picture is not null && frameWidth > 0 && frameHeight > 0)
             {
                 var width = Math.Min(frameWidth, doc.Page.TextWidth) * 72;
                 picture = picture with { Width = width, Height = width * frameHeight / frameWidth };
             }
 
-            // Vector formats such as WPG cannot be shown yet; the code marks where the picture was. It has no file bytes,
-            // so saving writes nothing for it.
+            // For a format that cannot be shown the code marks where the picture was. It has no file bytes, so saving
+            // writes nothing for it.
             AddContent(picture is not null
                 ? new Element(CodeKind.Picture, 0, picture)
                 : new Element(CodeKind.Unknown, 0, new RawCode("Image:" + mime[(mime.IndexOf('/') + 1)..], [])));

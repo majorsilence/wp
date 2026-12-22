@@ -1,13 +1,25 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 
 namespace Majorsilence.WP.Document;
 
-/// <summary>An image kept in the document: its file bytes (PNG, JPEG, GIF or BMP) and the size it is shown at.</summary>
+/// <summary>An image kept in the document: its file bytes (PNG, JPEG, GIF, BMP or, from a WordPerfect file, WPG) and the size it is shown at.</summary>
 /// <param name="Bytes">The image file.</param>
 /// <param name="Width">The width on the page, in points.</param>
 /// <param name="Height">The height on the page, in points.</param>
 public sealed record PictureData(byte[] Bytes, double Width, double Height)
 {
+    // Kept beside the bytes rather than in a field, which would take part in the record's equality.
+    private static readonly ConditionalWeakTable<byte[], Tuple<VectorDrawing?>> Drawings = [];
+
+    /// <summary>Gets the picture as shapes when the bytes are a WPG image, or null for a bitmap file.</summary>
+    public VectorDrawing? Drawing
+        => Drawings.GetValue(Bytes, static b => Tuple.Create(PixelSize(b) is null ? VectorDrawing.FromWpg(b) : null)).Item1;
+
+    // What DOCX and ODT can hold: a bitmap file as it is, a WPG drawing only once the caller has turned it into one.
+    internal PictureData? ForExport(Func<PictureData, byte[]?>? rasterize)
+        => Drawing is null ? this : rasterize?.Invoke(this) is { } png ? this with { Bytes = png } : null;
+
     /// <summary>
     /// Reads the pixel size from the file header (without decoding it) and sizes the picture at 96 dpi, shrunk to fit
     /// <paramref name="maxWidth"/> points. Returns null when the bytes are not a PNG, JPEG, GIF or BMP.

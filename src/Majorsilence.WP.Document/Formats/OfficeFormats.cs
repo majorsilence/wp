@@ -12,7 +12,9 @@ public static class DocxFormat
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
     /// <summary>Writes a document as .docx.</summary>
-    public static byte[] Write(WpDocument doc)
+    /// <param name="doc">The document.</param>
+    /// <param name="rasterize">Turns a picture that is a drawing into a PNG file; without it such pictures are left out.</param>
+    public static byte[] Write(WpDocument doc, Func<PictureData, byte[]?>? rasterize = null)
     {
         var body = new XElement(W + "body");
         var notes = new List<string>();
@@ -40,7 +42,11 @@ public static class DocxFormat
             if (pPr.HasElements) para.Add(pPr);
             foreach (var run in p.Runs)
             {
-                if (run.Picture is { } picture) { images.Add(picture); para.Add(DrawingRun(picture, images.Count)); continue; }
+                if (run.Picture is { } shown)
+                {
+                    if (shown.ForExport(rasterize) is { } picture) { images.Add(picture); para.Add(DrawingRun(picture, images.Count)); }
+                    continue;
+                }
                 if (run.Note is null) { AddRun(para, run); continue; }
                 var list = run.Endnote ? endnotes : notes;
                 list.Add(run.Note);
@@ -580,7 +586,9 @@ public static class OdtFormat
     private const string XLink = "http://www.w3.org/1999/xlink";
 
     /// <summary>Writes a document as .odt.</summary>
-    public static byte[] Write(WpDocument doc)
+    /// <param name="doc">The document.</param>
+    /// <param name="rasterize">Turns a picture that is a drawing into a PNG file; without it such pictures are left out.</param>
+    public static byte[] Write(WpDocument doc, Func<PictureData, byte[]?>? rasterize = null)
     {
         var inv = CultureInfo.InvariantCulture;
         var styles = new List<string>();
@@ -634,8 +642,9 @@ public static class OdtFormat
             body.Append(CultureInfo.InvariantCulture, $"<text:p text:style-name=\"{ParaStyle(p)}\">");
             foreach (var run in p.Runs)
             {
-                if (run.Picture is { } picture)
+                if (run.Picture is { } shown)
                 {
+                    if (shown.ForExport(rasterize) is not { } picture) continue;
                     images.Add(picture);
                     body.Append(CultureInfo.InvariantCulture, $"<draw:frame draw:name=\"Image{images.Count}\" text:anchor-type=\"as-char\" svg:width=\"{(picture.Width / 72).ToString("0.####", inv)}in\" svg:height=\"{(picture.Height / 72).ToString("0.####", inv)}in\"><draw:image xlink:href=\"Pictures/img{images.Count}.{DocxFormat.ImageExtension(picture.Bytes)}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>");
                     continue;

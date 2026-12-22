@@ -1037,7 +1037,9 @@ public class DocumentView : Control
 
             if (a.Kind == AtomKind.Picture)
             {
-                if (a.Picture is not null && PictureImage(a.Picture) is { } img)
+                if (a.Picture?.Drawing is { } shapes)
+                    DrawingRenderer.Draw(g, shapes, new RectangleF((float)x, (float)(baseline - a.PictureHeight * PxPerPoint), (float)(a.Width * PxPerPoint), (float)(a.PictureHeight * PxPerPoint)));
+                else if (a.Picture is not null && PictureImage(a.Picture) is { } img)
                     g.DrawImage(img, new RectangleF((float)x, (float)(baseline - a.PictureHeight * PxPerPoint), (float)(a.Width * PxPerPoint), (float)(a.PictureHeight * PxPerPoint)));
                 else
                     using (var missing = new Pen(Color.Gray, 1)) g.DrawRectangle(missing, (float)x, (float)(baseline - a.PictureHeight * PxPerPoint), (float)(a.Width * PxPerPoint), (float)(a.PictureHeight * PxPerPoint));

@@ -1,4 +1,5 @@
 using System.Text;
+using Majorsilence.WP.Controls;
 using Majorsilence.WP.Document;
 using Majorsilence.WP.Document.Formats;
 
@@ -122,7 +123,7 @@ internal static class FileOperations
     /// <summary>Writes a copy in another format (.docx or .odt) without changing the document's own file or its modified state.</summary>
     public static void Export(WpDocument doc, string path)
     {
-        var bytes = path.EndsWith(".odt", StringComparison.OrdinalIgnoreCase) ? OdtFormat.Write(doc) : DocxFormat.Write(doc);
+        var bytes = path.EndsWith(".odt", StringComparison.OrdinalIgnoreCase) ? OdtFormat.Write(doc, DrawingRenderer.ToPng) : DocxFormat.Write(doc, DrawingRenderer.ToPng);
         var temp = path + ".tmp";
         File.WriteAllBytes(temp, bytes);
         File.Move(temp, path, true);

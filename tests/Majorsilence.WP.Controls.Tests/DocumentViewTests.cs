@@ -626,4 +626,20 @@ public class DocumentViewTests
         Assert.StartsWith("pear\nfig\nApple\n9 a\n10 b", view.Document.GetText());
         Assert.Equal(0, Open("single").Item2.SortParagraphs(false, false));
     }
+
+    [Fact]
+    public void A_drawing_is_rendered_to_a_png_with_its_colours()
+    {
+        HeadlessRenderer.Use();
+        byte[] wpg = [0x0F, 6, 1, 0, 0x60, 0x09, 0xB0, 0x04, 0x01, 2, 1, 4, 0x07, 8, 0, 0, 0, 0, 0xB0, 0x04, 0xB0, 0x04, 0x10, 0, 0, 0, 0, 0];
+
+        var png = DrawingRenderer.ToPng(new PictureData(wpg, 144, 72));
+
+        Assert.NotNull(png);
+        using var image = new Bitmap(new MemoryStream(png));
+        Assert.Equal((400, 200), (image.Width, image.Height));
+        var left = image.GetPixel(100, 100);
+        Assert.Equal((0x7F, 0, 0), ((int)left.R, (int)left.G, (int)left.B));   // the rectangle covers the left half
+        Assert.Equal(0, image.GetPixel(300, 100).A);
+    }
 }

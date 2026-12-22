@@ -1,0 +1,9 @@
+startDocument()
+  startPage(svg:height: 3.3133in, svg:width: 1.4642in)
+    setStyle(draw:fill: none, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: solid, svg:fill-rule: evenodd, svg:stroke-color: #000000, svg:stroke-opacity: 100.0000%, svg:stroke-width: 0.0000in)
+    drawPath (svg:d: ((librevenge:path-action: M, svg:x: -0.7942in, svg:y: -4.3217in), (librevenge:path-action: C, svg:x: 0.4658in, svg:x1: 0.2775in, svg:x2: 1.2217in, svg:y: -2.4067in, svg:y1: 1.5617in, svg:y2: -4.9783in)))
+    setStyle(draw:fill: solid, draw:fill-color: #000000, draw:opacity: 100.0000%, draw:stroke: solid, svg:fill-rule: evenodd, svg:linearGradient: (), svg:stroke-color: #000000, svg:stroke-opacity: 100.0000%, svg:stroke-width: 0.0000in)
+    drawPolygon (svg:points: ((svg:x: 0.2250in, svg:y: -1.6450in), (svg:x: 0.9858in, svg:y: -1.1367in), (svg:x: -0.8067in, svg:y: 2.9050in)))
+  endPage
+endDocument
+RESULT 1
