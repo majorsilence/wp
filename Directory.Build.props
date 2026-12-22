@@ -25,5 +25,7 @@
     <FormsRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Majorsilence.Forms'))</FormsRoot>
     <UseLocalForms Condition="'$(UseLocalForms)' == '' and Exists('$(FormsRoot)/src/Majorsilence.Forms/Majorsilence.Forms.csproj')">true</UseLocalForms>
     <UseLocalForms Condition="'$(UseLocalForms)' == ''">false</UseLocalForms>
+    <!-- Input methods need ITextInputControl, which not every Forms checkout has yet; the editor builds without it. -->
+    <DefineConstants Condition="'$(UseLocalForms)' == 'true' and Exists('$(FormsRoot)/src/Majorsilence.Forms/ITextInputControl.cs')">$(DefineConstants);FORMS_TEXT_INPUT</DefineConstants>
   </PropertyGroup>
 </Project>

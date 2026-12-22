@@ -34,6 +34,23 @@ public class DocumentViewTests
     }
 
     [Fact]
+    public void An_input_method_is_told_where_the_caret_is()
+    {
+        var (form, view) = Open();
+#if FORMS_TEXT_INPUT
+        Assert.IsAssignableFrom<ITextInputControl>(view);
+#endif
+        var before = view.CaretBounds;
+
+        HeadlessRenderer.TextInput(form, "\u65e5\u672c");
+
+        Assert.True(view.AcceptsTextInput);
+        Assert.True(view.CaretBounds.X > before.X);
+        Assert.Equal(before.Y, view.CaretBounds.Y);
+        Assert.Equal("\u65e5\u672c", view.Document.GetText());
+    }
+
+    [Fact]
     public void Arrows_home_end_and_backspace_edit()
     {
         var (form, view) = Open("abc def");

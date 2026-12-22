@@ -24,8 +24,7 @@ headers and footers are shown. WordPerfect Graphics (WPG) pictures in WordPerfec
 drawing calls as libwpg for the 34 pictures in the regression documents and 6,000 randomly generated ones. Copy puts plain text, Rich Text Format and HTML on the clipboard and Paste reads HTML or RTF from other programs with their formatting (the system clipboard needs Majorsilence.Forms with pull request 833).
 See `docs/feature-matrix.md` for each feature and what it leaves out.
 
-Not done: floating text boxes and page-anchored pictures (they sit in the line of text; pictures anchored to a paragraph do float), styles in `.wpd`, IME
-(needs a change in Majorsilence.Forms), and the backlog in the matrix (macros, PDF forms, and so on).
+Not done: floating text boxes and page-anchored pictures (they sit in the line of text; pictures anchored to a paragraph do float), styles in `.wpd`, and the backlog in the matrix (macros, PDF forms, and so on).
 
 **libwpd port.** `WpdDocument.Parse` in `Majorsilence.Wpd` is a C# port of libwpd: it reads WP1, WP3, WP 4.2, WP5 and WP6
 and matches libwpd's `.raw` output for all 128 regression documents (`tools/fetch-testset.sh` downloads them, and
@@ -48,7 +47,7 @@ dotnet run --project src/Majorsilence.WP
 ```
 
 Majorsilence.Forms is referenced from `../Majorsilence.Forms` when that checkout exists, otherwise from NuGet. Force
-either with `-p:UseLocalForms=true|false`. This project needs `Graphics.DrawRun` and `MeasureRunMetrics`, which were merged into Majorsilence.Forms (PR #827) after the 26.12.0 release,
+either with `-p:UseLocalForms=true|false`. Input methods need a Majorsilence.Forms checkout with `ITextInputControl` (on a branch that is not yet merged; the editor builds without it). This project also needs `Graphics.DrawRun` and `MeasureRunMetrics`, merged (PR #827) after the 26.12.0 release,
 so the local checkout must be at or after that commit, and `-p:UseLocalForms=false` does not build until a Forms release after 26.12.0 is published. See
 `docs/forms-gaps.md`.
 

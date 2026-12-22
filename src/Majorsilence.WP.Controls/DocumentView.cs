@@ -26,6 +26,9 @@ public enum ViewMode
 /// the document's element list, so it can sit between codes as well as between characters.
 /// </summary>
 public class DocumentView : Control
+#if FORMS_TEXT_INPUT
+    , ITextInputControl
+#endif
 {
     private const double PointsToPixels = 96.0 / 72.0;
     private const int Gap = 14;
@@ -1106,6 +1109,19 @@ public class DocumentView : Control
             g.DrawLine(pen, px, y + (up ? 0 : 2), nx, y + (up ? 2 : 0));
             px = nx;
             up = !up;
+        }
+    }
+
+    /// <summary>Gets whether typed text goes into the document: always, so an input method is offered while this has the focus.</summary>
+    public bool AcceptsTextInput => true;
+
+    /// <summary>Gets the caret's place in this control, where an input method shows what it is composing.</summary>
+    public System.Drawing.Rectangle CaretBounds
+    {
+        get
+        {
+            var (x, y, h) = CaretPoint();
+            return new System.Drawing.Rectangle((int)Math.Round(x), (int)Math.Round(y), 1, (int)Math.Ceiling(h));
         }
     }
 
