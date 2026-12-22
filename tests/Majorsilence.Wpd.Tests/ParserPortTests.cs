@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Majorsilence.Wpd.Tests;
 
-public class Wp6ParserTests
+public class ParserPortTests
 {
     private static (WpdResult Result, string Raw) Dump(byte[] data)
     {
@@ -15,20 +15,22 @@ public class Wp6ParserTests
         return (result, writer.ToString());
     }
 
-    private static string[] WithExpectedOutput()
+    private static string[] WithExpectedOutput(string format)
     {
         TestSet.RequireOrSkip();
-        var documents = TestSet.Documents("WP6").Where(f => File.Exists(f + ".raw")).ToArray();
+        var documents = TestSet.Documents(format).Where(f => File.Exists(f + ".raw")).ToArray();
         Assert.NotEmpty(documents);
         return documents;
     }
 
-    /// <summary>The port reports exactly what libwpd reports for every WP6 regression document.</summary>
-    [Fact]
-    public void Output_matches_libwpd_for_every_regression_document()
+    /// <summary>The port reports exactly what libwpd reports for every regression document of the ported formats.</summary>
+    [Theory]
+    [InlineData("WP5")]
+    [InlineData("WP6")]
+    public void Output_matches_libwpd_for_every_regression_document(string format)
     {
         var differences = new List<string>();
-        foreach (var file in WithExpectedOutput())
+        foreach (var file in WithExpectedOutput(format))
         {
             var (result, raw) = Dump(File.ReadAllBytes(file));
             var expected = File.ReadAllText(file + ".raw");
@@ -39,10 +41,12 @@ public class Wp6ParserTests
     }
 
     /// <summary>Truncated and corrupted files must end in an answer, not a crash or an endless loop.</summary>
-    [Fact]
-    public async Task Damaged_documents_are_survived()
+    [Theory]
+    [InlineData("WP5")]
+    [InlineData("WP6")]
+    public async Task Damaged_documents_are_survived(string format)
     {
-        var documents = WithExpectedOutput();
+        var documents = WithExpectedOutput(format);
         var work = Task.Run(() =>
         {
             var random = new Random(6);

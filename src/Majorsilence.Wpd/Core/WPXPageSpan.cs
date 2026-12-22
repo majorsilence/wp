@@ -47,6 +47,15 @@ internal class WpxPageSpan
                && other.getHeaderFooterList().All(b => getHeaderFooterList().Any(a => Same(a, b)));
     }
 
+    /// Upstream's implicit copy constructor.
+    internal WpxPageSpan Clone()
+    {
+        var copy = (WpxPageSpan)MemberwiseClone();
+        copy.m_isHeaderFooterSuppressed = (bool[])m_isHeaderFooterSuppressed.Clone();
+        copy.m_headerFooterList = new List<WpxHeaderFooter>(m_headerFooterList);
+        return copy;
+    }
+
     internal bool[] m_isHeaderFooterSuppressed = new bool[WPX_NUM_HEADER_FOOTER_TYPES];
     internal bool m_isPageNumberSuppressed;
     internal double m_formLength;

@@ -85,7 +85,7 @@ public static class WpdDocument
 
     /// <summary>
     /// Parses <paramref name="input"/> and reports its content to <paramref name="documentInterface"/>. Mirrors <c>WPDocument::parse</c>.
-    /// Only WordPerfect 6 and later are ported so far; other formats answer <see cref="WpdResult.UnknownError"/>.
+    /// Only WordPerfect 5 and 6 (and later) are ported so far; other formats answer <see cref="WpdResult.UnknownError"/>.
     /// </summary>
     public static WpdResult Parse(IRvngInputStream? input, Revenge.IRvngTextInterface documentInterface)
     {
@@ -98,9 +98,17 @@ public static class WpdDocument
             if (document is null) return WpdResult.OleError;
 
             var header = WpdHeader.Construct(document, null);
-            if (header is null || header.FileType != 0x0A || header.MajorVersion != 0x02) return WpdResult.UnknownError;
+            if (header is null || header.FileType != 0x0A) return WpdResult.UnknownError;
 
-            new WP6Parser(document, header, null).parse(documentInterface);
+            WpxParser parser;
+            switch (header.MajorVersion)
+            {
+                case 0x00: parser = new WP5Parser(document, header, null); break;
+                case 0x02: parser = new WP6Parser(document, header, null); break;
+                default: return WpdResult.UnknownError;
+            }
+
+            parser.parse(documentInterface);
             return WpdResult.Ok;
         }
         catch (WpdFileException) { return WpdResult.FileAccessError; }
