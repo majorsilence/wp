@@ -1,12 +1,12 @@
 # Majorsilence.Forms gaps found while building Majorsilence.WP
 
-Changes made in `../Majorsilence.Forms` (uncommitted there; the Forms repo's own rules apply):
+Changes made in `../Majorsilence.Forms` (the Forms repo's own rules apply):
 
 | Gap | What was done |
 |---|---|
 | `DrawString` rounds the font size and snaps position; the editor needs a run at an exact baseline that matches `MeasureRunWidth` | Added `Graphics.DrawRun` and `Graphics.MeasureRunMetrics` (`DrawRunTests.cs`, 5 tests). |
-| `DrawRun`, `MeasureRunWidth` and `MeasureRunSpans` had no font fallback, so characters the font lacks (the check boxes in forms) were invisible | They now take those characters from a font that has them (branch `run-font-fallback`, one new test in `DrawRunTests.cs`; not yet pushed). Without it the boxes do not show. |
-| No way for a custom control to use an input method, and desktop windows gave Avalonia no text-input client | Added `ITextInputControl` and the desktop client (branch `custom-control-text-input`, one new test; not yet pushed, and not tried with a real input method). |
+| `DrawRun`, `MeasureRunWidth` and `MeasureRunSpans` had no font fallback, so characters the font lacks (the check boxes in forms) were invisible | They now take those characters from a font that has them (pull request 842, one new test in `DrawRunTests.cs`). Without it the boxes do not show. |
+| No way for a custom control to use an input method, and desktop windows gave Avalonia no text-input client | Added `ITextInputControl` and the desktop client (pull request 843, one new test; not tried with a real input method). |
 | `SplitContainer.Panel2Collapsed` left Panel1 at the splitter distance | Fixed in `SplitContainer.cs`; two tests fail without the fix. The app does not rely on it: with Reveal Codes hidden the view is a plain Fill control. |
 
 Gaps found and **not** changed:

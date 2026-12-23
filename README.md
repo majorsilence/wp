@@ -47,7 +47,7 @@ dotnet run --project src/Majorsilence.WP
 ```
 
 Majorsilence.Forms is referenced from `../Majorsilence.Forms` when that checkout exists, otherwise from NuGet. Force
-either with `-p:UseLocalForms=true|false`. Input methods need a Majorsilence.Forms checkout with `ITextInputControl` (on a branch that is not yet merged; the editor builds without it). This project also needs `Graphics.DrawRun` and `MeasureRunMetrics`, merged (PR #827) after the 26.12.0 release,
+either with `-p:UseLocalForms=true|false`. Input methods need a Majorsilence.Forms checkout with `ITextInputControl` (pull request 843; the editor builds without it). This project also needs `Graphics.DrawRun` and `MeasureRunMetrics`, merged (PR #827) after the 26.12.0 release,
 so the local checkout must be at or after that commit, and `-p:UseLocalForms=false` does not build until a Forms release after 26.12.0 is published. See
 `docs/forms-gaps.md`.
 

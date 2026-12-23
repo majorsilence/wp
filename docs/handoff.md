@@ -58,16 +58,17 @@ Sibling checkout `../Majorsilence.Forms`, used automatically when present. Its `
 `main`, pull requests target `main` and must be up to date, **no attribution trailers**, do not commit or push unless
 the user asks.
 
-Three changes the editor uses, each a branch off Forms `main`:
+Three changes the editor uses, each an independent pull request against Forms `main`, opened 2026-12-22:
 
-| Branch | Gives |
-|---|---|
-| `image-from-stream-metafile` | EMF and WMF pictures load from data |
-| `run-font-fallback` | characters the font lacks (check boxes) are drawn |
-| `custom-control-text-input` | input methods (`ITextInputControl`) |
+| Pull request | Branch | Gives |
+|---|---|---|
+| 841 | `image-from-stream-metafile` | EMF and WMF pictures load from data |
+| 842 | `run-font-fallback` | characters the font lacks (check boxes) are drawn |
+| 843 | `custom-control-text-input` | input methods (`ITextInputControl`) |
 
 Check their state with `gh pr list` in that repo. Until all three are merged, the local branch `wp-integration` holds
-the three together; check it out to run the editor with everything. The editor builds without them.
+the three together; check it out to run the editor with everything, and go back to `main` once they are merged. The
+editor builds without them.
 
 `-p:UseLocalForms=false` (NuGet) does not build until a Forms release includes `DrawRun` (merged in PR #827, after
 26.12.0).
