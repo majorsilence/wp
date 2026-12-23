@@ -92,21 +92,30 @@ public static class DocxFormat
         }
 
         var all = ExportModel.Build(doc);
-        var sectionEnds = new List<(XElement After, int Columns)>();   // where the number of columns changes
-        var columns = all[0].Columns;
+        var sectionEnds = new List<(XElement After, int Columns, ColumnSettings? Own)>();   // where the number of columns changes
+        var (columns, ownColumns) = (all[0].Columns, all[0].ColumnSettings);
         for (var i = 0; i < all.Count; i++)
         {
             var p = all[i];
-            if (p.Columns != columns && body.Elements().LastOrDefault() is { } last)
+            if ((p.Columns != columns || p.ColumnSettings != ownColumns) && body.Elements().LastOrDefault() is { } last)
             {
                 // A section ends with a paragraph that holds its settings; a table cannot, so one follows it.
-                if (last.Name != W + "p") body.Add(last = new XElement(W + "p"));
-                sectionEnds.Add((last, columns));
+                if (last.Name != W + "p") body.Add(last = LowParagraph());
+                sectionEnds.Add((last, columns, ownColumns));
             }
 
-            columns = p.Columns;
+            (columns, ownColumns) = (p.Columns, p.ColumnSettings);
             if (p.TableId < 0) { body.Add(MakePara(p)); continue; }
             var group = all.Skip(i).TakeWhile(x => x.TableId == p.TableId).ToList();
+            if (p.ColumnBreakBefore)
+            {
+                // A cell cannot hold a column break.
+                var holder = LowParagraph();
+                holder.Add(new XElement(W + "r", new XElement(W + "br", new XAttribute(W + "type", "column"))));
+                body.Add(holder);
+                p.ColumnBreakBefore = false;
+            }
+
             i += group.Count - 1;
             var widths = Enumerable.Range(0, p.TableCols).Select(c => p.TableWidths is { } tw ? (int)Math.Round(tw[c] * 1440) : textWidthTwips / p.TableCols).ToArray();
             var borders = new XElement(W + "tblBorders");
@@ -145,7 +154,7 @@ public static class DocxFormat
         Func<double, int> tw = inches => (int)Math.Round(inches * 1440);
         XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         var evenOdd = pg.HeaderB is not null || pg.FooterB is not null;
-        XElement Section(int count, bool continuous)
+        XElement Section(int count, ColumnSettings? own, bool continuous)
         {
             var sect = new XElement(W + "sectPr");
             if (pg.Header is not null) sect.Add(new XElement(W + "headerReference", new XAttribute(W + "type", "default"), new XAttribute(r + "id", "rIdHdr")));
@@ -165,25 +174,28 @@ public static class DocxFormat
                     new XElement(W + "lnNumType", new XAttribute(W + "countBy", 1), new XAttribute(W + "restart", "newPage")));
             }
 
-            if (count > 1) sect.Add(new XElement(W + "cols", new XAttribute(W + "num", count), new XAttribute(W + "space", tw(pg.ColumnGap))));
+            if (own is not null)
+                sect.Add(new XElement(W + "cols", new XAttribute(W + "num", count), new XAttribute(W + "equalWidth", 0),
+                    own.Widths.Select((w, k) => new XElement(W + "col", new XAttribute(W + "w", tw(w)), k < own.Gaps.Count ? new XAttribute(W + "space", tw(own.Gaps[k])) : null))));
+            else if (count > 1) sect.Add(new XElement(W + "cols", new XAttribute(W + "num", count), new XAttribute(W + "space", tw(pg.ColumnGap))));
             return sect;
         }
 
         for (var i = 0; i < sectionEnds.Count; i++)
         {
-            var (after, count) = sectionEnds[i];
+            var (after, count, own) = sectionEnds[i];
             if (after.Element(W + "pPr") is not { } pPr) after.AddFirst(pPr = new XElement(W + "pPr"));
-            pPr.Add(Section(count, i > 0));
+            pPr.Add(Section(count, own, i > 0));
         }
 
-        body.Add(Section(columns, sectionEnds.Count > 0));
+        body.Add(Section(columns, ownColumns, sectionEnds.Count > 0));
         if (pg.PleadingLines > 0) body.AddFirst(Bookmark(ref bookmarks, PleadingBookmark + pg.PleadingLines.ToString(CultureInfo.InvariantCulture)));
 
         var document = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), new XElement(W + "document", new XAttribute(XNamespace.Xmlns + "w", W), new XAttribute(XNamespace.Xmlns + "r", r), body.Descendants(EquationXml.M + "oMath").Any() ? new XAttribute(XNamespace.Xmlns + "m", EquationXml.M) : null, body));
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
         {
-            Add(zip, "[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>" + string.Concat(images.Select(x => ImageExtension(x.Bytes)).Distinct().Select(x => $"<Default Extension=\"{x}\" ContentType=\"{ImageMime(x)}\"/>")) + "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>" + (pg.Header is null ? "" : "<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>") + (pg.Footer is null ? "" : "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") + (pg.HeaderB is null ? "" : "<Override PartName=\"/word/header2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>") + (pg.FooterB is null ? "" : "<Override PartName=\"/word/footer2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") + (evenOdd ? "<Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>" : "") + "</Types>");
+            Add(zip, "[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>" + string.Concat(images.Select(x => ImageExtension(x.Bytes)).Distinct().Select(x => $"<Default Extension=\"{x}\" ContentType=\"{ImageMime(x)}\"/>")) + "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>" + (pg.Header is null ? "" : "<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>") + (pg.Footer is null ? "" : "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") + (pg.HeaderB is null ? "" : "<Override PartName=\"/word/header2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>") + (pg.FooterB is null ? "" : "<Override PartName=\"/word/footer2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") + ("<Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>") + "</Types>");
             Add(zip, "_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>");
             Add(zip, "word/document.xml", document.Declaration + Environment.NewLine + document.Root);
             Add(zip, "word/styles.xml", StyleXml.DocxPart(doc.Styles));
@@ -193,7 +205,7 @@ public static class DocxFormat
                     + (pg.Footer is null ? "" : "<Relationship Id=\"rIdFtr\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>")
                     + (pg.HeaderB is null ? "" : "<Relationship Id=\"rIdHdr2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header2.xml\"/>")
                     + (pg.FooterB is null ? "" : "<Relationship Id=\"rIdFtr2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer2.xml\"/>")
-                    + (evenOdd ? "<Relationship Id=\"rIdSet\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>" : "")
+                    + ("<Relationship Id=\"rIdSet\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>")
                     + string.Concat(images.Select((x, k) => $"<Relationship Id=\"rIdImg{k + 1}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/image{k + 1}.{ImageExtension(x.Bytes)}\"/>"))
                     + (notes.Count == 0 ? "" : "<Relationship Id=\"rIdFn\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes\" Target=\"footnotes.xml\"/>")
                     + (endnotes.Count == 0 ? "" : "<Relationship Id=\"rIdEn\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes\" Target=\"endnotes.xml\"/>") + "</Relationships>");
@@ -201,7 +213,8 @@ public static class DocxFormat
                 if (pg.Footer is not null) Add(zip, "word/footer1.xml", HeaderFooterPart("ftr", pg.Footer));
                 if (pg.HeaderB is not null) Add(zip, "word/header2.xml", HeaderFooterPart("hdr", pg.HeaderB));
                 if (pg.FooterB is not null) Add(zip, "word/footer2.xml", HeaderFooterPart("ftr", pg.FooterB));
-                if (evenOdd) Add(zip, "word/settings.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:evenAndOddHeaders/></w:settings>");
+                // Programs differ in how far apart they take the tab stops to be when the file does not say.
+                Add(zip, "word/settings.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">" + $"<w:defaultTabStop w:val=\"{tw(pg.TabInterval)}\"/>" + (evenOdd ? "<w:evenAndOddHeaders/>" : "") + "</w:settings>");
                 if (notes.Count > 0) Add(zip, "word/footnotes.xml", FootnotesPart(notes, "footnote"));
                 if (endnotes.Count > 0) Add(zip, "word/endnotes.xml", FootnotesPart(endnotes, "endnote"));
                 for (var k = 0; k < images.Count; k++) AddBytes(zip, $"word/media/image{k + 1}.{ImageExtension(images[k].Bytes)}", images[k].Bytes);
@@ -214,6 +227,13 @@ public static class DocxFormat
     // What Word has no code for is kept as bookmarks, which it leaves alone.
     private const string PleadingBookmark = "_WPpleading_";
     private const string TableBookmark = "_WPtable_";
+
+    // A paragraph too low to see, for what a table cannot say itself: the end of a section, or a column break.
+    private static XElement LowParagraph() => new(W + "p", new XElement(W + "pPr",
+        new XElement(W + "spacing", new XAttribute(W + "before", 0), new XAttribute(W + "after", 0), new XAttribute(W + "line", 20), new XAttribute(W + "lineRule", "exact"))));
+
+    private static bool IsLow(XElement p) => p.Element(W + "pPr")?.Element(W + "spacing") is { } spacing && spacing.Attribute(W + "lineRule")?.Value == "exact"
+        && int.TryParse(spacing.Attribute(W + "line")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var line) && line <= 20 && string.IsNullOrEmpty(p.Value);
 
     private static XElement[] Bookmark(ref int count, string name)
     {
@@ -494,25 +514,72 @@ public static class DocxFormat
             }
         }
 
+        if (body.Element(W + "sectPr") is { } sect)
+        {
+            double Inches(XElement? e, string a, double dflt) => e?.Attribute(W + a)?.Value is { } v && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t / 1440 : dflt;
+            var sz = sect.Element(W + "pgSz");
+            var mar = sect.Element(W + "pgMar");
+            doc.Page.Width = Inches(sz, "w", 8.5);
+            doc.Page.Height = Inches(sz, "h", 11);
+            doc.Page.Left = Inches(mar, "left", 1);
+            doc.Page.Right = Inches(mar, "right", 1);
+            doc.Page.Top = Inches(mar, "top", 1);
+            doc.Page.Bottom = Inches(mar, "bottom", 1);
+            doc.Page.Header = ReadHeaderFooterPart(zip, sect, "headerReference");
+            doc.Page.Footer = ReadHeaderFooterPart(zip, sect, "footerReference");
+            doc.Page.HeaderB = ReadHeaderFooterPart(zip, sect, "headerReference", "even");
+            doc.Page.FooterB = ReadHeaderFooterPart(zip, sect, "footerReference", "even");
+        }
+
+        if (zip.GetEntry("word/settings.xml") is { } settingsEntry)
+        {
+            using var s = settingsEntry.Open();
+            if (double.TryParse(XDocument.Load(s).Root?.Element(W + "defaultTabStop")?.Attribute(W + "val")?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var distance) && distance > 0) doc.Page.TabInterval = Math.Clamp(distance / 1440, 0.1, 4);
+        }
+
+        // A section's settings come with its last paragraph; they are used where it starts.
+        var codes = new LayoutCodes(doc, items);
+        var sectionSettings = new Queue<XElement>(Blocks(body).Where(b => b.Name == W + "p").Select(b => b.Element(W + "pPr")?.Element(W + "sectPr")).OfType<XElement>());
+        if (body.Element(W + "sectPr") is { } lastSection) sectionSettings.Enqueue(lastSection);
+        var inCell = false;
+        XElement? starts = null;   // the section the next paragraph or table starts
+        void NextSection() => starts = sectionSettings.TryDequeue(out var next) ? next : null;
+        NextSection();
+
+        void StartSection(XElement section)
+        {
+            var type = section.Element(W + "type")?.Attribute(W + "val")?.Value ?? "nextPage";
+            if (type != "continuous") codes.Break(type == "nextColumn" ? CodeKind.ColumnBreak : CodeKind.HardPage);
+        }
+
+        void SetColumns(XElement section)
+        {
+            starts = null;
+            var cols = section.Element(W + "cols");
+            double Of(XElement? e, string name, double otherwise) => double.TryParse(e?.Attribute(W + name)?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var twips) ? twips / 1440 : otherwise;
+            var own = cols?.Attribute(W + "equalWidth")?.Value is "0" or "false" or "off" ? cols.Elements(W + "col").ToList() : [];
+            var count = own.Count > 0 ? own.Count : int.TryParse(cols?.Attribute(W + "num")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : 1;
+            codes.Columns(count, Of(cols, "space", 0.5), own.Count > 0 ? [.. own.Select(c => Of(c, "w", 0))] : null, own.Count > 0 ? [.. own.SkipLast(1).Select(c => Of(c, "space", 0))] : null);
+        }
+
         void ReadPara(XElement p)
         {
             if (!first) items.Add(Element.HRt);
             first = false;
+            var began = items.Count;
             var pPr = p.Element(W + "pPr");
-            if (pPr?.Element(W + "pageBreakBefore") is not null && items.Count > 0 && items[^1].Kind == CodeKind.HardReturn) { items.RemoveAt(items.Count - 1); items.Add(Element.HPg); }
+            if (starts is not null && !inCell) StartSection(starts);
+            if (pPr?.Element(W + "pageBreakBefore") is { } breaks && breaks.Attribute(W + "val")?.Value is not ("0" or "false") && !inCell) codes.Break(CodeKind.HardPage);
+            if (starts is not null && !inCell) SetColumns(starts);
             if (pPr?.Element(W + "pBdr")?.Element(W + "bottom") is not null && !p.Elements(W + "r").Any()) items.Add(new Element(CodeKind.HorizontalLine));
-            if (doc.Page.TabStops.Count == 0 && pPr?.Element(W + "tabs") is { } tabsEl)
-            {
-                foreach (var t in tabsEl.Elements(W + "tab").Where(t => t.Attribute(W + "val")?.Value is "left" or "start" or null))
-                    if (int.TryParse(t.Attribute(W + "pos")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var twips) && twips > 0) doc.Page.TabStops.Add(twips / 1440.0);
-                doc.Page.TabStops.Sort();
-            }
-
-            if (pPr?.Element(W + "ind") is { } ind && pPr.Element(W + "pBdr") is null)
-            {
-                double Twips(params string[] names) => names.Select(n => ind.Attribute(W + n)?.Value).FirstOrDefault(v => v is not null) is { } v && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t / 1440 : 0;
-                IndentCodes(items, doc.Page, Twips("left", "start"), Twips("firstLine") - Twips("hanging"), Twips("right", "end"));
-            }
+            var ind = pPr?.Element(W + "pBdr") is null ? pPr?.Element(W + "ind") : null;
+            double Twips(params string[] names) => names.Select(n => ind?.Attribute(W + n)?.Value).FirstOrDefault(v => v is not null) is { } v && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t / 1440 : 0;
+            var (indent, firstLine, indentRight) = (Twips("left", "start"), Twips("firstLine") - Twips("hanging"), Twips("right", "end"));
+            var stops = new List<double>();
+            foreach (var t in pPr?.Element(W + "tabs")?.Elements(W + "tab").Where(t => t.Attribute(W + "val")?.Value is "left" or "start" or null) ?? [])
+                if (int.TryParse(t.Attribute(W + "pos")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var twips) && twips > 0) stops.Add(twips / 1440.0);
+            codes.Tabs(stops, indent != 0 || firstLine != 0 || p.Descendants(W + "tab").Any(t => t.Parent?.Name == W + "r"));
+            IndentCodes(items, codes.Page, indent, firstLine, indentRight);
 
             var jc = pPr?.Element(W + "jc")?.Attribute(W + "val")?.Value;
             var just = jc switch { "center" => Justification.Center, "right" => Justification.Right, "both" => Justification.Full, _ => Justification.Left };
@@ -624,6 +691,12 @@ public static class DocxFormat
                     else if (part.Name == W + "t") items.AddRange(WpDocument.ToElements(part.Value.Replace("\n", " ", StringComparison.Ordinal)));
                     else if (part.Name == W + "tab") items.Add(toMargin ? new Element(CodeKind.FlushRight) : Element.Tab);
                     else if (part.Name == W + "br" && part.Attribute(W + "type")?.Value == "page") items.Add(Element.HPg);
+                    else if (part.Name == W + "br" && part.Attribute(W + "type")?.Value == "column" && !inCell)
+                    {
+                        // At the start of a paragraph the break stands for the end of the one before.
+                        if (began > 0 && items[began - 1].Kind == CodeKind.HardReturn && items.Skip(began).All(e => e.Kind is CodeKind.Columns or CodeKind.TabSet or CodeKind.Justification or CodeKind.LineSpacing or CodeKind.AttrOn or CodeKind.AttrOff or CodeKind.Font or CodeKind.FontSize or CodeKind.Color)) items[began - 1] = new Element(CodeKind.ColumnBreak);
+                        else items.Add(new Element(CodeKind.ColumnBreak));
+                    }
                 }
             }
         }
@@ -632,7 +705,18 @@ public static class DocxFormat
         static IEnumerable<XElement> Blocks(XElement parent) => parent.Elements().SelectMany(e => e.Name == W + "sdt" ? e.Element(W + "sdtContent") is { } content ? Blocks(content) : [] : [e]);
         foreach (var child in Blocks(body))
         {
-            if (child.Name == W + "p") ReadPara(child);
+            if (child.Name == W + "p")
+            {
+                if (IsLow(child) && child.Descendants(W + "br").SingleOrDefault()?.Attribute(W + "type")?.Value == "column")
+                {
+                    if (!first) items.Add(Element.HRt);
+                    codes.Break(CodeKind.ColumnBreak);
+                    first = true;   // the table takes its place
+                }
+                else if (!first || !IsLow(child) || child.Element(W + "pPr")?.Element(W + "sectPr") is null) ReadPara(child);
+
+                if (child.Element(W + "pPr")?.Element(W + "sectPr") is not null) NextSection();
+            }
             else if (child.Name == W + "tbl")
             {
                 var rows = child.Elements(W + "tr").ToList();
@@ -640,6 +724,9 @@ public static class DocxFormat
                 var cols = rows.Count == 0 ? 0 : rows.Max(r => r.Elements(W + "tc").Sum(SpanOfTc));
                 if (cols == 0) continue;
                 if (!first) items.Add(Element.HRt);
+                if (starts is not null) StartSection(starts);
+                if (rows[0].Elements(W + "tc").FirstOrDefault()?.Element(W + "p")?.Element(W + "pPr")?.Element(W + "pageBreakBefore") is { } breaks && breaks.Attribute(W + "val")?.Value is not ("0" or "false")) codes.Break(CodeKind.HardPage);
+                if (starts is not null) SetColumns(starts);
                 var grid = child.Element(W + "tblGrid")?.Elements(W + "gridCol").Select(g => double.TryParse(g.Attribute(W + "w")?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var tw) ? tw / 1440 : 0).ToArray();
                 var tableWidths = grid is { Length: > 0 } && grid.Length == Math.Min(cols, 12) && grid.All(w => w > 0.05) ? grid : null;
                 var edges = child.Element(W + "tblPr")?.Element(W + "tblBorders");
@@ -670,6 +757,7 @@ public static class DocxFormat
                 var headerRows = rows.TakeWhile(r => r.Element(W + "trPr")?.Element(W + "tblHeader") is not null).Count();
                 items.Add(new Element(CodeKind.TableStart, ncols, new TableData(rows.Count, null, tableWidths, tableBorders,
                     spans.All(x => x == 1) ? null : spans, fills.All(x => x < 0) ? null : fills, Math.Min(headerRows, Math.Max(0, rows.Count - 1)))));
+                inCell = true;
                 foreach (var rowSlots in slots)
                 {
                     for (var c = 0; c < ncols; c++)
@@ -681,35 +769,13 @@ public static class DocxFormat
                 }
 
                 first = true;
+                inCell = false;
             }
         }
 
         SwitchAttributes(items, state, 0);
         foreach (var name in body.Elements(W + "bookmarkStart").Select(b => b.Attribute(W + "name")?.Value ?? "").Where(n => n.StartsWith(PleadingBookmark, StringComparison.Ordinal)))
             if (int.TryParse(name[PleadingBookmark.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var numbered)) doc.Page.PleadingLines = Math.Min(numbered, 60);
-        if (body.Element(W + "sectPr") is { } sect)
-        {
-            double Inches(XElement? e, string a, double dflt) => e?.Attribute(W + a)?.Value is { } v && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t / 1440 : dflt;
-            var sz = sect.Element(W + "pgSz");
-            var mar = sect.Element(W + "pgMar");
-            doc.Page.Width = Inches(sz, "w", 8.5);
-            doc.Page.Height = Inches(sz, "h", 11);
-            doc.Page.Left = Inches(mar, "left", 1);
-            doc.Page.Right = Inches(mar, "right", 1);
-            doc.Page.Top = Inches(mar, "top", 1);
-            doc.Page.Bottom = Inches(mar, "bottom", 1);
-            if (sect.Element(W + "cols") is { } colsEl)
-            {
-                if (int.TryParse(colsEl.Attribute(W + "num")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num)) doc.Page.Columns = Math.Clamp(num, 1, 6);
-                if (double.TryParse(colsEl.Attribute(W + "space")?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var space)) doc.Page.ColumnGap = Math.Clamp(space / 1440, 0, 2);
-            }
-
-            doc.Page.Header = ReadHeaderFooterPart(zip, sect, "headerReference");
-            doc.Page.Footer = ReadHeaderFooterPart(zip, sect, "footerReference");
-            doc.Page.HeaderB = ReadHeaderFooterPart(zip, sect, "headerReference", "even");
-            doc.Page.FooterB = ReadHeaderFooterPart(zip, sect, "footerReference", "even");
-        }
-
         doc.Load(items);
         return doc;
     }
@@ -832,7 +898,7 @@ public static class OdtFormat
             }
 
             // OpenDocument counts tab stops from the paragraph's indent, not from the margin.
-            var stops = (p.TabStops ?? doc.Page.TabStops).Select(t => t - left).Where(t => t > 0.001).ToList();
+            var stops = (p.TabStops ?? doc.Page.TabStops).Select(t => t - (p.Box?.Left ?? left)).ToList();
             var tabStopsXml = stops.Count == 0 && p.RightTab ? $"<style:tab-stops><style:tab-stop style:position=\"{In(doc.Page.TextWidth - left)}\" style:type=\"right\"/></style:tab-stops>" : stops.Count == 0 ? "" : "<style:tab-stops>" + string.Concat(stops.Select(t => $"<style:tab-stop style:position=\"{In(t)}\"/>")) + "</style:tab-stops>";
             var key = attrs + tabStopsXml;
             if (!paraStyles.TryGetValue(key, out var name))
@@ -916,24 +982,27 @@ public static class OdtFormat
             body.Append("</text:p>");
         }
 
+        string ColumnXml(double width, double before, double after) => $"<style:column style:rel-width=\"{Math.Max(1, (int)Math.Round((width + before + after) * 1440))}*\" fo:start-indent=\"{In(before)}\" fo:end-indent=\"{In(after)}\"/>";
+
         var tableNumber = 0;
         var cellStyles = new HashSet<string>();
         var all = ExportModel.Build(doc);
         // One number of columns throughout is a page setting; where it changes, each stretch of columns is a section.
-        var changing = all.Any(x => x.Columns != Math.Clamp(doc.Page.Columns, 1, 6));
+        var changing = all.Any(x => x.Columns != Math.Clamp(doc.Page.Columns, 1, 6) || x.ColumnSettings is not null);
+        ColumnSettings? openOwn = null;
         var open = 1;
         var sections = 0;
         for (var i = 0; i < all.Count; i++)
         {
             var p = all[i];
-            if (changing && p.Columns != open)
+            if (changing && (p.Columns != open || p.ColumnSettings != openOwn))
             {
                 if (open > 1) body.Append("</text:section>");
-                open = p.Columns;
+                (open, openOwn) = (p.Columns, p.ColumnSettings);
                 if (open > 1)
                 {
                     sections++;
-                    styles.Add($"<style:style style:name=\"Sect{sections}\" style:family=\"section\"><style:section-properties><style:columns fo:column-count=\"{open}\" fo:column-gap=\"{In(doc.Page.ColumnGap)}\"/></style:section-properties></style:style>");
+                    styles.Add($"<style:style style:name=\"Sect{sections}\" style:family=\"section\"><style:section-properties{(openOwn is not null && doc.Page.TextWidth - openOwn.Widths.Sum() - openOwn.Gaps.Sum() is > 0.02 and var spare ? $" fo:margin-right=\"{In(spare)}\"" : "")}><style:columns fo:column-count=\"{open}\"{(openOwn is null ? $" fo:column-gap=\"{In(doc.Page.ColumnGap)}\"" : "")}>{(openOwn is null ? "" : string.Concat(openOwn.Widths.Select((w, k) => ColumnXml(w, k == 0 ? 0 : openOwn.Gaps[k - 1] / 2, k == open - 1 ? 0 : openOwn.Gaps[k] / 2))))}</style:columns></style:section-properties></style:style>");
                     body.Append(CultureInfo.InvariantCulture, $"<text:section text:style-name=\"Sect{sections}\" text:name=\"Section{sections}\">");
                 }
             }
@@ -942,7 +1011,11 @@ public static class OdtFormat
             var group = all.Skip(i).TakeWhile(x => x.TableId == p.TableId).ToList();
             i += group.Count - 1;
             tableNumber++;
-            body.Append(CultureInfo.InvariantCulture, $"<table:table table:name=\"Table{tableNumber}\">");
+            // A break before the table is the table's, not its first cell's.
+            var tableBreak = p.PageBreakBefore ? "page" : p.ColumnBreakBefore ? "column" : null;
+            (p.PageBreakBefore, p.ColumnBreakBefore) = (false, false);
+            if (tableBreak is not null) styles.Add($"<style:style style:name=\"TBreak{tableNumber}\" style:family=\"table\"><style:table-properties fo:break-before=\"{tableBreak}\" table:align=\"margins\"/></style:style>");
+            body.Append(CultureInfo.InvariantCulture, $"<table:table table:name=\"Table{tableNumber}\"{(tableBreak is null ? "" : $" table:style-name=\"TBreak{tableNumber}\"")}>");
             for (var c = 0; c < p.TableCols; c++)
             {
                 var widthIn = (p.TableWidths?[c] ?? doc.Page.TextWidth / p.TableCols).ToString("0.####", inv) + "in";
@@ -1014,7 +1087,7 @@ public static class OdtFormat
             return sb.Append("</style:" + tag + ">").ToString();
         }
 
-        var stylesXml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"{Office}\" xmlns:style=\"{Style}\" xmlns:text=\"{Text}\" xmlns:fo=\"{Fo}\" office:version=\"1.2\"><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{In(pg.Width)}\" fo:page-height=\"{In(pg.Height)}\" fo:margin-top=\"{In(pg.Top)}\" fo:margin-bottom=\"{In(pg.Bottom)}\" fo:margin-left=\"{In(pg.Left)}\" fo:margin-right=\"{In(pg.Right)}\">{(pg.Columns > 1 && !changing ? $"<style:columns fo:column-count=\"{Math.Clamp(pg.Columns, 1, 6)}\" fo:column-gap=\"{In(pg.ColumnGap)}\"/>" : "")}</style:page-layout-properties></style:page-layout><style:style style:name=\"HFL\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"start\"/></style:style><style:style style:name=\"HFC\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"center\"/></style:style><style:style style:name=\"HFR\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"end\"/></style:style></office:automatic-styles>{StyleXml.OdtStyles(doc.Styles)}<office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{HeaderFooterXml("header", pg.Header)}{HeaderFooterXml("header-left", pg.HeaderB)}{HeaderFooterXml("footer", pg.Footer)}{HeaderFooterXml("footer-left", pg.FooterB)}</style:master-page></office:master-styles></office:document-styles>";
+        var stylesXml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"{Office}\" xmlns:style=\"{Style}\" xmlns:text=\"{Text}\" xmlns:fo=\"{Fo}\" office:version=\"1.2\"><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{In(pg.Width)}\" fo:page-height=\"{In(pg.Height)}\" fo:margin-top=\"{In(pg.Top)}\" fo:margin-bottom=\"{In(pg.Bottom)}\" fo:margin-left=\"{In(pg.Left)}\" fo:margin-right=\"{In(pg.Right)}\">{(pg.Columns > 1 && !changing ? $"<style:columns fo:column-count=\"{Math.Clamp(pg.Columns, 1, 6)}\" fo:column-gap=\"{In(pg.ColumnGap)}\"/>" : "")}</style:page-layout-properties></style:page-layout><style:style style:name=\"HFL\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"start\"/></style:style><style:style style:name=\"HFC\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"center\"/></style:style><style:style style:name=\"HFR\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"end\"/></style:style></office:automatic-styles>{StyleXml.OdtStyles(doc.Styles, pg.TabInterval)}<office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{HeaderFooterXml("header", pg.Header)}{HeaderFooterXml("header-left", pg.HeaderB)}{HeaderFooterXml("footer", pg.Footer)}{HeaderFooterXml("footer-left", pg.FooterB)}</style:master-page></office:master-styles></office:document-styles>";
 
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
@@ -1107,9 +1180,16 @@ public static class OdtFormat
         XNamespace officeNs = Office, textNs = Text, styleNs = Style, foNs = Fo;
         var namedStyles = stylesDoc is null ? null : StyleXml.ReadOdt(stylesDoc);
         var textStyles = new Dictionary<string, (uint Attrs, double Size, string? Font, int Color)>();
-        var paraStyles = new Dictionary<string, (Justification J, double Spacing, bool Break, bool Rule)>();
+        var paraStyles = new Dictionary<string, (Justification J, double Spacing, CodeKind? Break, bool Rule)>();
         var paraIndents = new Dictionary<string, (double Left, double First, double Right)>();
-        var odtTabStops = new List<double>();
+        var paraStops = new Dictionary<string, (List<double> Left, bool ToMargin)>();
+        var sectionColumns = new Dictionary<string, XElement>();
+        var tableBreaks = new Dictionary<string, CodeKind>();
+        // Tab stops count from the paragraph's indent unless the file says otherwise.
+        var fromIndent = true;
+        if (zip.GetEntry("settings.xml") is { } settingsEntry)
+            using (var s = settingsEntry.Open())
+                fromIndent = !XDocument.Load(s).Descendants().Any(e => e.Name.LocalName == "config-item" && e.Attributes().Any(a => a.Value == "TabsRelativeToIndent") && e.Value.Trim() == "false");
         static bool TryInches(string? v, out double inches)
         {
             inches = 0;
@@ -1123,6 +1203,8 @@ public static class OdtFormat
         {
             var name = st.Attribute(styleNs + "name")?.Value;
             if (name is null) continue;
+            if (st.Element(styleNs + "section-properties")?.Element(styleNs + "columns") is { } sectionCols) sectionColumns[name] = sectionCols;
+            if (st.Elements().FirstOrDefault(e => e.Name.LocalName == "table-properties")?.Attribute(foNs + "break-before")?.Value is ("page" or "column") and var broken) tableBreaks[name] = broken == "page" ? CodeKind.HardPage : CodeKind.ColumnBreak;
             if (st.Element(styleNs + "text-properties") is { } tp)
             {
                 uint a = 0;
@@ -1154,39 +1236,90 @@ public static class OdtFormat
                 var marginLeft = Indent("margin-left");
                 if (pp.Attribute(foNs + "border") is null && (marginLeft != 0 || Indent("text-indent") != 0 || Indent("margin-right") != 0))
                     paraIndents[name] = (marginLeft, Indent("text-indent"), Indent("margin-right"));
-                if (odtTabStops.Count == 0 && pp.Element(styleNs + "tab-stops") is { } stopsEl)
+                if (pp.Element(styleNs + "tab-stops") is { } stopsEl)
                 {
+                    var stops = new List<double>();
                     foreach (var ts in stopsEl.Elements(styleNs + "tab-stop").Where(t => t.Attribute(styleNs + "type")?.Value is null or "left"))
-                        if (TryInches(ts.Attribute(styleNs + "position")?.Value, out var inches) && inches > 0) odtTabStops.Add(Math.Round(inches + marginLeft, 3));
-                    odtTabStops.Sort();
+                        if (TryInches(ts.Attribute(styleNs + "position")?.Value, out var inches) && inches + (fromIndent ? marginLeft : 0) is > 0.001 and var at) stops.Add(at);
+                    paraStops[name] = (stops, stopsEl.Elements(styleNs + "tab-stop").Select(t => t.Attribute(styleNs + "type")?.Value).ToList() is ["right"]);
                 }
 
-                paraStyles[name] = (j, sp is > 0 ? sp / 100 : 1, pp.Attribute(foNs + "break-before")?.Value == "page", pp.Attribute(foNs + "border-bottom")?.Value is { } bb && !bb.StartsWith("none", StringComparison.Ordinal));
+                paraStyles[name] = (j, sp is > 0 ? sp / 100 : 1, pp.Attribute(foNs + "break-before")?.Value switch { "page" => CodeKind.HardPage, "column" => CodeKind.ColumnBreak, _ => null }, pp.Attribute(foNs + "border-bottom")?.Value is { } bb && !bb.StartsWith("none", StringComparison.Ordinal));
             }
         }
 
         var doc = new WpDocument();
-        doc.Page.TabStops.AddRange(odtTabStops);
         var items = new List<Element>();
         var state = new TextState();
         var textEl = content.Descendants(officeNs + "text").FirstOrDefault() ?? throw new InvalidDataException("The document has no text.");
+        var layout = stylesDoc?.Descendants(styleNs + "page-layout-properties").FirstOrDefault();
+        if (layout is not null)
+        {
+            double Inches(string a, double dflt)
+            {
+                var v = layout.Attribute(foNs + a)?.Value;
+                if (v is null) return dflt;
+                var unit = v.EndsWith("in", StringComparison.Ordinal) ? 1.0 : v.EndsWith("cm", StringComparison.Ordinal) ? 1 / 2.54 : v.EndsWith("mm", StringComparison.Ordinal) ? 1 / 25.4 : 0;
+                return unit > 0 && double.TryParse(v[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d * unit : dflt;
+            }
+
+            doc.Page.Width = Inches("page-width", 8.5);
+            doc.Page.Height = Inches("page-height", 11);
+            doc.Page.Left = Inches("margin-left", 1);
+            doc.Page.Right = Inches("margin-right", 1);
+            doc.Page.Top = Inches("margin-top", 1);
+            doc.Page.Bottom = Inches("margin-bottom", 1);
+        }
+
+        if (stylesDoc?.Descendants(styleNs + "default-style").FirstOrDefault(e => e.Attribute(styleNs + "family")?.Value == "paragraph")?.Element(styleNs + "paragraph-properties") is { } ordinary
+            && TryInches(ordinary.Attribute(styleNs + "tab-stop-distance")?.Value, out var distance) && distance > 0) doc.Page.TabInterval = Math.Clamp(distance, 0.1, 4);
+        var codes = new LayoutCodes(doc, items);
+        var pageColumns = layout?.Element(styleNs + "columns");
+        var inCell = false;
+
+        // The columns of the innermost section that has any, or else of the page.
+        void SetColumns(XElement? cols)
+        {
+            var count = int.TryParse(cols?.Attribute(foNs + "column-count")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : 1;
+            var parts = cols?.Elements(styleNs + "column").Select(c => (
+                Share: double.TryParse(c.Attribute(styleNs + "rel-width")?.Value.TrimEnd('*'), NumberStyles.Float, CultureInfo.InvariantCulture, out var share) ? share : 0,
+                Before: TryInches(c.Attribute(foNs + "start-indent")?.Value, out var before) ? before : 0, After: TryInches(c.Attribute(foNs + "end-indent")?.Value, out var after) ? after : 0)).ToList() ?? [];
+            var own = parts.Count == count && count > 1 && parts.All(c => c.Share > 0);
+            var total = parts.Sum(c => c.Share);
+            double Margin(string side) => cols?.Parent?.Name == styleNs + "section-properties" && TryInches(cols.Parent.Attribute(foNs + "margin-" + side)?.Value, out var margin) ? margin : 0;
+            var room = doc.Page.TextWidth - Margin("left") - Margin("right");
+            codes.Columns(count, TryInches(cols?.Attribute(foNs + "column-gap")?.Value, out var gap) ? gap : 0.5,
+                own ? [.. parts.Select(c => c.Share / total * room - c.Before - c.After)] : null, own ? [.. parts.Skip(1).Select((c, k) => parts[k].After + c.Before)] : null);
+        }
+
         var formControls = new Dictionary<string, XElement>();
         foreach (var control in textEl.Descendants().Where(e => e.Name.Namespace == FormFieldXml.Form))
             foreach (var id in control.Attributes().Where(a => a.Name.LocalName == "id")) formControls.TryAdd(id.Value, control);
         var first = true;
         XNamespace tableNs = Table;
+        XElement? columnsHere = null;
         void ReadPara(XElement p)
         {
             if (!first) items.Add(Element.HRt);
             first = false;
             if (p.Attribute(textNs + "style-name")?.Value is { } pn && paraStyles.TryGetValue(pn, out var ps))
             {
-                if (ps.Break && items.Count > 0 && items[^1].Kind == CodeKind.HardReturn) { items.RemoveAt(items.Count - 1); items.Add(Element.HPg); }
+                if (ps.Break is { } kind && !inCell) codes.Break(kind);
+                if (!inCell) SetColumns(columnsHere);
                 if (ps.J != state.Justification) { items.Add(new Element(CodeKind.Justification, (int)ps.J)); state.Justification = ps.J; }
                 if (Math.Abs(ps.Spacing - state.LineSpacing) > 0.001) { items.Add(new Element(CodeKind.LineSpacing, (int)Math.Round(ps.Spacing * 100))); state.LineSpacing = ps.Spacing; }
                 if (ps.Rule && !p.Nodes().Any()) items.Add(new Element(CodeKind.HorizontalLine));
-                if (paraIndents.TryGetValue(pn, out var indent)) DocxFormat.IndentCodes(items, doc.Page, indent.Left, indent.First, indent.Right);
+                var indented = paraIndents.TryGetValue(pn, out var indent);
+                codes.Tabs(paraStops.TryGetValue(pn, out var listed) ? listed.Left : [], indented || p.Descendants(textNs + "tab").Any());
+                if (indented) DocxFormat.IndentCodes(items, codes.Page, indent.Left, indent.First, indent.Right);
             }
+            else
+            {
+                if (!inCell) SetColumns(columnsHere);
+                codes.Tabs([], p.Descendants(textNs + "tab").Any());
+            }
+
+            var toMargin = p.Attribute(textNs + "style-name")?.Value is { } styled && paraStops.TryGetValue(styled, out var only) && only.ToMargin;
 
             // A formula object, in the frame itself or as a file of its own.
             EquationData? ReadObject(XElement frame)
@@ -1208,7 +1341,7 @@ public static class OdtFormat
                         items.AddRange(WpDocument.ToElements(t.Value.Replace("\n", " ", StringComparison.Ordinal)));
                         break;
                     case XElement e when e.Name == textNs + "tab":
-                        items.Add(Element.Tab);
+                        items.Add(toMargin ? new Element(CodeKind.FlushRight) : Element.Tab);
                         break;
                     case XElement e when e.Name == textNs + "s":
                         var c = int.TryParse(e.Attribute(textNs + "c")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 1;
@@ -1271,12 +1404,15 @@ public static class OdtFormat
             foreach (var n in p.Nodes()) Walk(n);
         }
 
-        // Sections (where the columns change) are read through: their paragraphs and tables are in the text as before.
-        IEnumerable<XElement> Blocks(XElement parent)
-            => parent.Elements().SelectMany(e => e.Name == textNs + "section" ? Blocks(e) : [e]);
+        // Sections are read through; only their columns count.
+        IEnumerable<(XElement Block, XElement? Columns)> Blocks(XElement parent, XElement? inherited)
+            => parent.Elements().SelectMany(e => e.Name == textNs + "section"
+                ? Blocks(e, e.Attribute(textNs + "style-name")?.Value is { } named && sectionColumns.TryGetValue(named, out var its) && its.Attribute(foNs + "column-count")?.Value is not (null or "0" or "1") ? its : inherited)
+                : [(e, inherited)]);
 
-        foreach (var child in Blocks(textEl))
+        foreach (var (child, itsColumns) in Blocks(textEl, pageColumns))
         {
+            columnsHere = itsColumns;
             if (child.Name == textNs + "p") ReadPara(child);
             else if (child.Name == tableNs + "table")
             {
@@ -1284,6 +1420,8 @@ public static class OdtFormat
                 var cols = rows.Count == 0 ? 0 : rows.Max(r => r.Elements().Count(x => x.Name == tableNs + "table-cell" || x.Name == tableNs + "covered-table-cell"));
                 if (cols == 0) continue;
                 if (!first) items.Add(Element.HRt);
+                if (child.Attribute(tableNs + "style-name")?.Value is { } tableStyle && tableBreaks.TryGetValue(tableStyle, out var before)) codes.Break(before);
+                SetColumns(columnsHere);
                 var colWidths = new List<double>();
                 foreach (var colEl in child.Elements(tableNs + "table-column"))
                 {
@@ -1318,6 +1456,7 @@ public static class OdtFormat
                 var oHeader = child.Element(tableNs + "table-header-rows")?.Elements(tableNs + "table-row").Count() ?? 0;
                 items.Add(new Element(CodeKind.TableStart, ocols, new TableData(rows.Count, null, odtWidths, odtBorders,
                     oSpans.All(x => x == 1) ? null : oSpans, oFill.All(x => x < 0) ? null : oFill, Math.Min(oHeader, Math.Max(0, rows.Count - 1)))));
+                inCell = true;
                 foreach (var row in rows)
                 {
                     var cells = row.Elements().Where(x => x.Name == tableNs + "table-cell" || x.Name == tableNs + "covered-table-cell").ToList();
@@ -1330,35 +1469,11 @@ public static class OdtFormat
                 }
 
                 first = true;
+                inCell = false;
             }
         }
 
         DocxFormat.SwitchAttributes(items, state, 0);
-        var layout = stylesDoc?.Descendants(styleNs + "page-layout-properties").FirstOrDefault();
-        if (layout is not null)
-        {
-            double Inches(string a, double dflt)
-            {
-                var v = layout.Attribute(foNs + a)?.Value;
-                if (v is null) return dflt;
-                var unit = v.EndsWith("in", StringComparison.Ordinal) ? 1.0 : v.EndsWith("cm", StringComparison.Ordinal) ? 1 / 2.54 : v.EndsWith("mm", StringComparison.Ordinal) ? 1 / 25.4 : 0;
-                return unit > 0 && double.TryParse(v[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d * unit : dflt;
-            }
-
-            doc.Page.Width = Inches("page-width", 8.5);
-            doc.Page.Height = Inches("page-height", 11);
-            doc.Page.Left = Inches("margin-left", 1);
-            doc.Page.Right = Inches("margin-right", 1);
-            doc.Page.Top = Inches("margin-top", 1);
-            doc.Page.Bottom = Inches("margin-bottom", 1);
-            if (layout.Element(styleNs + "columns") is { } colsEl)
-            {
-                if (int.TryParse(colsEl.Attribute(foNs + "column-count")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num)) doc.Page.Columns = Math.Clamp(num, 1, 6);
-                var g = colsEl.Attribute(foNs + "column-gap")?.Value;
-                if (g is not null && g.EndsWith("in", StringComparison.Ordinal) && double.TryParse(g[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var gap)) doc.Page.ColumnGap = Math.Clamp(gap, 0, 2);
-            }
-        }
-
         if (stylesDoc is not null)
         {
             var master = stylesDoc.Descendants(styleNs + "master-page").FirstOrDefault();

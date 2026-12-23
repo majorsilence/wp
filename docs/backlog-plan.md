@@ -95,5 +95,5 @@ neither read nor written: that needs samples.
 
 Smaller than most of the above, and worth doing first if file fidelity matters more than features: page-anchored
 pictures and floating text boxes; vertical picture offsets and clicking floating pictures; parallel columns (needs a
-sample); named styles in `.wpd`; reading column and tab-set changes back from DOCX and ODT; moving the editor from its
-own WP6 reader to the libwpd port, or deciding not to. Nothing written as `.wpd` has been opened in real WordPerfect.
+sample); named styles in `.wpd`; moving the editor from its own WP6 reader to the libwpd port, or deciding
+not to. Nothing written as `.wpd` has been opened in real WordPerfect.

@@ -80,9 +80,9 @@ internal static class StyleXml
 
     // ---- ODT ----------------------------------------------------------------------------------------------------------
 
-    public static string OdtStyles(IReadOnlyDictionary<string, TextState> styles)
+    public static string OdtStyles(IReadOnlyDictionary<string, TextState> styles, double tabInterval)
     {
-        var sb = new StringBuilder("<office:styles>");
+        var sb = new StringBuilder("<office:styles>").Append(CultureInfo.InvariantCulture, $"<style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"{tabInterval:0.####}in\"/></style:default-style>");
         foreach (var (name, s) in styles)
         {
             var align = s.Justification switch { Justification.Center => "center", Justification.Right => "end", Justification.Full => "justify", _ => "start" };

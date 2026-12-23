@@ -1181,7 +1181,7 @@ public static class Wp6Format
             case CodeKind.SoftReturn: o.WriteByte(0xCF); break;
             case CodeKind.HardPage: o.WriteByte(0xC7); break;
             case CodeKind.ColumnBreak: Group(o, EolGroupId, 0x07, 0, [], []); break;
-            case CodeKind.Columns: WriteColumns(o, font.Page!, e.Value); break;
+            case CodeKind.Columns: WriteColumns(o, font.Page!, e.Value, e.Data as ColumnSettings); break;
             case CodeKind.TabSet when e.Data is TabSettings tabs:
             {
                 var page = font.Page!.Clone();
@@ -1428,19 +1428,21 @@ public static class Wp6Format
     }
 
     // Define Text Columns: type, line spacing in the definition (1.0), the count, then a width for each column and gap.
-    private static void WriteColumns(MemoryStream o, PageSetup page, int columns)
+    private static void WriteColumns(MemoryStream o, PageSetup page, int columns, ColumnSettings? own = null)
     {
         var n = Math.Clamp(columns, 1, 6);
         var gap = (int)Math.Clamp(Math.Round(page.ColumnGap * 1200), 0, 6000);
         var text = (int)Math.Clamp(Math.Round(page.TextWidth * 1200), 1200, 60000);
         var each = Math.Max(1, (text - gap * (n - 1)) / n);
+        static int Units(double inches) => (int)Math.Clamp(Math.Round(inches * 1200), 0, 60000);
+        if (own?.Widths.Count != n || own.Gaps.Count != n - 1) own = null;
         var nd = new List<byte> { 0 };
         nd.AddRange(BitConverter.GetBytes(0x00010000u));
         nd.Add((byte)n);
         for (var k = 0; k < 2 * n - 1; k++)
         {
             nd.Add(1);   // a fixed width
-            nd.AddRange(BitConverter.GetBytes((ushort)(k % 2 == 0 ? each : gap)));
+            nd.AddRange(BitConverter.GetBytes((ushort)(own is not null ? Units(k % 2 == 0 ? own.Widths[k / 2] : own.Gaps[k / 2]) : k % 2 == 0 ? each : gap)));
         }
 
         Group(o, ColumnGroupId, 0x02, 0, [], nd.ToArray());

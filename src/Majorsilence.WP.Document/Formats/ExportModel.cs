@@ -46,6 +46,9 @@ public sealed class ExportParagraph
     /// <summary>Gets or sets the number of newspaper columns the paragraph is set in.</summary>
     public int Columns { get; set; } = 1;
 
+    /// <summary>Gets or sets the widths and gaps of those columns, or null when they are equal, with the gap of the page setup.</summary>
+    public ColumnSettings? ColumnSettings { get; set; }
+
     /// <summary>Gets or sets whether the paragraph's last tab goes to the right margin.</summary>
     public bool RightTab { get; set; }
 
@@ -103,6 +106,7 @@ public static class ExportModel
         var cell = 0;
         Justification? lineAlignment = null;   // set by [Center] or [Flsh Rgt] at the start of a paragraph
         var columns = Math.Clamp(doc.Page.Columns, 1, 6);
+        ColumnSettings? columnSettings = null;
         var tabInterval = doc.Page.TabInterval;
         IReadOnlyList<double> tabStops = doc.Page.TabStops;
         IReadOnlyList<double>? ownStops = null;   // set by [Tab Set]
@@ -114,6 +118,7 @@ public static class ExportModel
         void Settings()
         {
             current.Columns = columns;
+            current.ColumnSettings = columnSettings;
             current.InContents = inContents;
             current.TabStops = ownStops;
             current.ColumnBreakBefore = pendingColumnBreak;
@@ -166,6 +171,7 @@ public static class ExportModel
                 case CodeKind.Columns:
                     FlushRun();
                     columns = Math.Clamp(e.Value, 1, 6);
+                    columnSettings = columns > 1 && e.Data is ColumnSettings own && own.Widths.Count == columns && own.Gaps.Count == columns - 1 ? own : null;
                     break;
                 case CodeKind.TabSet when e.Data is TabSettings set:
                     FlushRun();
