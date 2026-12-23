@@ -72,9 +72,12 @@ public sealed partial class MainForm : Form
         UpdateBars();
     }
 
+    private AppSettings settings = new();
+
     /// <summary>Puts the settings into effect.</summary>
     internal void ApplySettings(AppSettings settings)
     {
+        this.settings = settings;
         autosaveTimer.Interval = settings.AutosaveSeconds * 1000;
         view.SpellCheckAsYouGo = settings.SpellAsYouGo;
         view.QuickCorrectEnabled = settings.QuickCorrect;

@@ -217,7 +217,7 @@ public sealed partial class MainForm
             Item("&Spell Check...", ShowSpellCheck, Keys.Control | Keys.F1),
             spellItem,
             Item("&Thesaurus...", ShowThesaurus, Keys.Alt | Keys.F1),
-            Item("&Grammatik", null),
+            Item("&Grammar Check...", ShowGrammarCheck, Keys.Alt | Keys.Shift | Keys.F1),
             quickCorrectItem,
             Sep(),
             Item("&Word Count", ShowWordCount),
@@ -367,13 +367,18 @@ public sealed partial class MainForm
 
     private void ShowSettings()
     {
-        var current = AppSettings.Load();
-        current.SpellAsYouGo = view.SpellCheckAsYouGo;
-        current.QuickCorrect = view.QuickCorrectEnabled;
-        current.View = view.Mode;
-        using var dialog = new SettingsDialog(current);
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var result = dialog.Result;
+        settings.SpellAsYouGo = view.SpellCheckAsYouGo;
+        settings.QuickCorrect = view.QuickCorrectEnabled;
+        settings.View = view.Mode;
+        using var dialog = new SettingsDialog(settings);
+        while (true)
+        {
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            if (dialog.Problem is not { } problem) break;
+            MessageBox.Show(this, problem, "Settings", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        var result = dialog.Result.Normalised();
         ApplySettings(result);
         if (!result.Save())
             MessageBox.Show(this, "The settings are in effect but could not be saved.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -529,6 +534,25 @@ public sealed partial class MainForm
     {
         using var dialog = new SpellCheckDialog(view);
         dialog.ShowDialog(this);
+    }
+
+    private void ShowGrammarCheck()
+    {
+        if (!settings.GrammarCheck)
+        {
+            MessageBox.Show(this, "Grammar check is off. It needs a LanguageTool server, a free program you can run on this computer. Once it is running, turn grammar check on in Tools > Settings.", "Grammar Check", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        try
+        {
+            using var dialog = new GrammarDialog(view, new GrammarClient(settings.GrammarAddress, settings.GrammarLanguage, settings.GrammarAllowRemote));
+            dialog.ShowDialog(this);
+        }
+        catch (GrammarException e)
+        {
+            MessageBox.Show(this, e.Message, "Grammar Check", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void MarkForRedaction()

@@ -1,14 +1,14 @@
 # Plan: the work outside the core scope
 
 The original plan left these on a backlog. This file says how to build each one, in the order recommended. Items 1
-to 3 are built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
+to 4 are built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
 
 | # | Item | Size | Depends on | Main risk |
 |---|---|---|---|---|
 | 1 | Thesaurus | done | | |
 | 2 | Redaction | done | | |
 | 3 | eBook (EPUB) export | done | | |
-| 4 | Grammar check | M | 1's side-panel work, if shared | external program |
+| 4 | Grammar check | done | | external program |
 | 5 | Workspace modes (Classic, Word) | M | | |
 | 6 | Legal tools | L | | page numbers must be right |
 | 7 | Equation editor | L | | layout and font support |
@@ -39,14 +39,13 @@ export format (such as item 3) should be added to it.
 Built: see the eBook row in `feature-matrix.md`. After changing `EpubFormat`, make books with `WP_EPUB_DIR` set and run
 `tools/check-epub.sh` on them (it needs epubcheck and Java; about a minute).
 
-## 4. Grammar check
+## 4. Grammar check (done)
 
-- Recommended: talk to a LanguageTool server the user runs, over its HTTP API, off by default. It is a Java program
-  under LGPL (confirm the version before documenting it), so nothing is bundled.
-- **Privacy:** only a local address by default. Any other address sends the document's text off the machine, so the
-  setting must say so.
-- `GrammarClient` (map offsets back to element positions, skipping codes), a dialog like `SpellCheckDialog`, settings.
-- Done when tests against a fake local server pass and a manual run against the real server has been made.
+Built: see the grammar row in `feature-matrix.md`. The tests use a fake server. To try a real one, unpack LanguageTool
+(https://languagetool.org/download/, needs Java), start it, and set `WP_LANGUAGETOOL` when running the tests:
+
+    java -cp languagetool-server.jar org.languagetool.server.HTTPServer --port 8081
+    WP_LANGUAGETOOL=http://localhost:8081 dotnet test tests/Majorsilence.WP.Tests -c Release --filter "FullyQualifiedName~Grammar"
 
 ## 5. Workspace modes
 

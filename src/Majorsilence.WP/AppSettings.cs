@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Majorsilence.WP.Controls;
+using Majorsilence.WP.Document;
 
 namespace Majorsilence.WP;
 
@@ -22,11 +23,25 @@ internal sealed class AppSettings
     /// <summary>Gets or sets the view new windows open in.</summary>
     public ViewMode View { get; set; } = ViewMode.Page;
 
+    /// <summary>Gets or sets whether Tools > Grammar Check may be used. It needs a LanguageTool server.</summary>
+    public bool GrammarCheck { get; set; }
+
+    /// <summary>Gets or sets the address of the LanguageTool server.</summary>
+    public string GrammarAddress { get; set; } = GrammarClient.DefaultAddress;
+
+    /// <summary>Gets or sets the language to check, or "auto".</summary>
+    public string GrammarLanguage { get; set; } = GrammarClient.AutoLanguage;
+
+    /// <summary>Gets or sets whether the server may be another computer, which is then sent the text of the document.</summary>
+    public bool GrammarAllowRemote { get; set; }
+
     /// <summary>Returns a copy with out-of-range values brought back into range.</summary>
     public AppSettings Normalised()
     {
         AutosaveSeconds = Math.Clamp(AutosaveSeconds, 10, 3600);
         if (!Enum.IsDefined(View)) View = ViewMode.Page;
+        if (string.IsNullOrWhiteSpace(GrammarAddress)) GrammarAddress = GrammarClient.DefaultAddress;
+        if (string.IsNullOrWhiteSpace(GrammarLanguage)) GrammarLanguage = GrammarClient.AutoLanguage;
         return this;
     }
 

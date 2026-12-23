@@ -1,5 +1,6 @@
 using Majorsilence.Forms;
 using Majorsilence.WP.Controls;
+using Majorsilence.WP.Document;
 
 namespace Majorsilence.WP;
 
@@ -10,12 +11,16 @@ internal sealed class SettingsDialog : Form
     private readonly CheckBox spell = new() { Left = 12, Top = 44, Width = 260, Text = "Spell check as you type" };
     private readonly CheckBox quick = new() { Left = 12, Top = 70, Width = 260, Text = "QuickCorrect as you type" };
     private readonly ComboBox view = new() { Left = 200, Top = 100, Width = 90, DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly CheckBox grammar = new() { Left = 12, Top = 136, Width = 380, Text = "Grammar check with a LanguageTool server" };
+    private readonly TextBox address = new() { Left = 200, Top = 162, Width = 190 };
+    private readonly TextBox language = new() { Left = 200, Top = 192, Width = 90 };
+    private readonly CheckBox remote = new() { Left = 12, Top = 222, Width = 380, Text = "The server may be another computer" };
 
     public SettingsDialog(AppSettings settings)
     {
         Text = "Settings";
-        Width = 320;
-        Height = 215;
+        Width = 418;
+        Height = 345;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -30,8 +35,19 @@ internal sealed class SettingsDialog : Form
         Controls.Add(quick);
         Controls.Add(new Label { Text = "Open documents in view:", Left = 12, Top = 103, Width = 185 });
         Controls.Add(view);
-        var ok = new Button { Text = "OK", Left = 140, Top = 140, Width = 70, DialogResult = DialogResult.OK };
-        var cancel = new Button { Text = "Cancel", Left = 218, Top = 140, Width = 70, DialogResult = DialogResult.Cancel };
+        grammar.Checked = settings.GrammarCheck;
+        address.Text = settings.GrammarAddress;
+        language.Text = settings.GrammarLanguage;
+        remote.Checked = settings.GrammarAllowRemote;
+        Controls.Add(grammar);
+        Controls.Add(new Label { Text = "Server address:", Left = 30, Top = 165, Width = 165 });
+        Controls.Add(address);
+        Controls.Add(new Label { Text = "Language (auto, en-GB...):", Left = 30, Top = 195, Width = 168 });
+        Controls.Add(language);
+        Controls.Add(remote);
+        Controls.Add(new Label { Text = "That computer is then sent the text of the documents you check.", Left = 30, Top = 246, Width = 365 });
+        var ok = new Button { Text = "OK", Left = 242, Top = 272, Width = 70, DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Cancel", Left = 320, Top = 272, Width = 70, DialogResult = DialogResult.Cancel };
         Controls.Add(ok);
         Controls.Add(cancel);
         AcceptButton = ok;
@@ -45,5 +61,30 @@ internal sealed class SettingsDialog : Form
         SpellAsYouGo = spell.Checked,
         QuickCorrect = quick.Checked,
         View = view.SelectedIndex switch { 0 => ViewMode.Draft, 2 => ViewMode.TwoPages, _ => ViewMode.Page },
+        GrammarCheck = grammar.Checked,
+        GrammarAddress = address.Text.Trim(),
+        GrammarLanguage = language.Text.Trim(),
+        GrammarAllowRemote = remote.Checked,
     };
+
+    /// <summary>Gets why the settings cannot be used as they are, or null.</summary>
+    public string? Problem
+    {
+        get
+        {
+            if (!grammar.Checked) return null;
+            try
+            {
+                using var client = new GrammarClient(Result.Normalised().GrammarAddress, language.Text, remote.Checked);
+                return null;
+            }
+            catch (GrammarException e) { return e.Message; }
+        }
+    }
+
+    internal CheckBox GrammarBox => grammar;
+
+    internal TextBox AddressBox => address;
+
+    internal CheckBox RemoteBox => remote;
 }

@@ -337,6 +337,29 @@ public class DocumentView : Control
         return result;
     }
 
+    /// <summary>
+    /// Changes a stretch of text into another by replacing only the characters that differ, so the rest keeps its formatting
+    /// and every code stays. The new text is left selected.
+    /// </summary>
+    public void ReplaceDifference(int start, int end, string replacement, string label)
+    {
+        var old = Enumerable.Range(start, end - start).Where(i => document[i].IsChar).ToList();
+        var now = WpDocument.ToElements(replacement).ToList();
+        var same = 0;
+        while (same < old.Count && same < now.Count && document[old[same]] == now[same]) same++;
+        var tail = 0;
+        while (tail < old.Count - same && tail < now.Count - same && document[old[^(tail + 1)]] == now[^(tail + 1)]) tail++;
+        // Text that is only added goes straight after the character before it, and so takes that one's formatting.
+        var gone = old.GetRange(same, old.Count - same - tail);
+        var from = gone.Count > 0 ? gone[0] : same > 0 ? old[same - 1] + 1 : start;
+        var to = gone.Count > 0 ? gone[^1] + 1 : from;
+        var added = now.GetRange(same, now.Count - same - tail);
+        var before = document.Count;
+        var codes = document.Slice(from, to - from).Where(x => !x.IsChar);
+        document.Replace(from, to - from, [.. added, .. codes], label);
+        Select(start, end + document.Count - before);
+    }
+
     /// <summary>Redraws the pages after a header or footer changed.</summary>
     public void ApplyHeaderFooter()
     {
