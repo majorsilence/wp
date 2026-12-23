@@ -160,6 +160,7 @@ public sealed partial class MainForm
             Item("Insert.Table", "&Table...", CreateTable),
             Item("Insert.Image", "&Image...", InsertPicture),
             Item("Insert.Equation", "E&quation...", EditEquation),
+            Item("Insert.FormField", "Fo&rm Field...", EditFormField),
             Item("Insert.HorizontalLine", "&Horizontal Line", () => view.InsertHorizontalLine()),
             Item("Insert.TextBox", "Text &Box...", InsertTextBox)));
 
@@ -397,6 +398,16 @@ public sealed partial class MainForm
     {
         using var dialog = new EquationDialog(view.SelectedEquation, view.Document.StateAt(view.CaretIndex));
         if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertEquation(dialog.Equation);
+    }
+
+    // Edits the selected form field, or makes a new one.
+    private void EditFormField()
+    {
+        var selected = view.SelectedFormField;
+        var doc = view.Document;
+        var taken = Enumerable.Range(0, doc.Count).Select(i => doc[i].Data as FormFieldData).Where(f => f is not null && !ReferenceEquals(f, selected)).Select(f => f!.Name).ToHashSet(StringComparer.Ordinal);
+        using var dialog = new FormFieldDialog(selected, taken);
+        if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertFormField(dialog.Field);
     }
 
     private void InsertPicture()

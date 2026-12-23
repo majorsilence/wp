@@ -65,6 +65,8 @@ public enum CodeKind : byte
     Mark,
     /// <summary>[Equation] an equation in the line of text; Data is an <see cref="EquationData"/>.</summary>
     Equation,
+    /// <summary>[Form Field] a field to fill in; Data is a <see cref="FormFieldData"/>.</summary>
+    FormField,
 }
 
 /// <summary>Paragraph justification, numbered as WordPerfect numbers it.</summary>
@@ -300,6 +302,7 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
         CodeKind.ParaNumber => "Para Num:" + Value,
         CodeKind.TextBox => "TextBox",
         CodeKind.Mark => (Data as MarkData)?.Label ?? "Mark",
+        CodeKind.FormField => "Form Field:" + (Data as FormFieldData)?.Name,
         CodeKind.Equation => "Equation:" + (Data as EquationData)?.Source,
         _ => (Data as RawCode)?.Label ?? (Data is byte[] b ? $"Code:{b.Length}b" : "Code"),
     };

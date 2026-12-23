@@ -139,6 +139,7 @@ public static class EpubFormat
         private object? Run(ExportRun run, TextState around)
         {
             if (run.Equation is { } equation) return EquationXml.ToMathMl(equation) is var math && Equation.PlainText(Equation.Parse(equation.Source).Root).Length > 0 ? math : null;
+            if (run.Field is { } field) run = run with { Text = field.PlainText };
             if (run.Picture is { } picture) return Picture(picture);
             if (run.Note is { } note) return NoteReference(note, run.Endnote);
             if (run.Text.Length == 0) return null;

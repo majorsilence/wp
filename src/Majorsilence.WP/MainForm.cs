@@ -67,6 +67,7 @@ public sealed partial class MainForm : Form
 
         view.SelectionChanged += (_, _) => UpdateBars();
         view.EquationActivated += (_, _) => EditEquation();
+        view.FormFieldActivated += (_, _) => EditFormField();
         view.ZoomChanged += (_, _) => UpdateBars();
         reveal.CodeActivated += (_, index) => EditCode(index);
         FormClosing += OnFormClosing;
@@ -344,8 +345,9 @@ public sealed partial class MainForm : Form
 
     internal void WritePdf(string path, BatesStamp? bates)
     {
-        using var printDoc = DocumentPrinter.Create(current.Document, view.TextLayout, current.Title, bates);
-        printDoc.PrintToPdf(path);
+        var temp = path + ".tmp";
+        File.WriteAllBytes(temp, FileOperations.ToPdf(current.Document, view.TextLayout, current.Title, bates));
+        File.Move(temp, path, true);
     }
 
     private void PrintDocument()

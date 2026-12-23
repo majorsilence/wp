@@ -748,6 +748,7 @@ public static class Wp6Format
     {
         if (pictures?.Read(group) is not { } box || doc.Preserved is not { } packets) return null;
         var source = new Wp6Source(packets, group);
+        if (box.Image is { } hidden && Wp6PictureWriter.ReadField(hidden) is { } field) return new Element(CodeKind.FormField, 0, field with { Wp6 = source });
         if (box.Image is { } drawn && Wp6PictureWriter.ReadEquation(drawn) is { } equation) return new Element(CodeKind.Equation, 0, equation with { Wp6 = source });
         if (box.Image is not { } image)
         {
@@ -804,6 +805,7 @@ public static class Wp6Format
     {
         PictureData picture => picture.Wp6,
         EquationData equation => equation.Wp6,
+        FormFieldData field => field.Wp6,
         TextBoxData box => box.Wp6,
         Wp6Source line => line,
         _ => null,
@@ -818,9 +820,10 @@ public static class Wp6Format
     /// <param name="doc">The document.</param>
     /// <param name="decode">Gives the pixels of a PNG, JPEG, GIF or BMP picture; without it new pictures of those kinds are left out.</param>
     /// <param name="drawEquation">Draws equations, which are saved as pictures with their source beside them; without it they are left out.</param>
-    public static byte[] Write(WpDocument doc, Func<PictureData, RasterImage?>? decode = null, EquationDrawer? drawEquation = null)
+    /// <param name="drawField">Draws a form field, which is saved as a picture; without it form fields are left out.</param>
+    public static byte[] Write(WpDocument doc, Func<PictureData, RasterImage?>? decode = null, EquationDrawer? drawEquation = null, FormFieldDrawer? drawField = null)
     {
-        doc = DrawEquations(doc, drawEquation);
+        doc = DrawObjects(doc, drawEquation, drawField);
         var pre = doc.Preserved is { Length: > 30 } kept && kept[0] == 0xFF ? kept : FreshHeader();
         var minor61 = pre[11] != 0;
         var plan = new PacketPlan(pre);
@@ -890,18 +893,26 @@ public static class Wp6Format
 
     // WordPerfect has equation boxes of its own, but no sample to write them by: an equation becomes a picture. Its source goes
     // after the end of the picture's file, where programs do not look, so that this one can still edit it.
-    private static WpDocument DrawEquations(WpDocument doc, EquationDrawer? draw)
+    // Form fields are saved the same way.
+    private static WpDocument DrawObjects(WpDocument doc, EquationDrawer? draw, FormFieldDrawer? drawField)
     {
-        if (!Enumerable.Range(0, doc.Count).Any(i => doc[i].Kind == CodeKind.Equation)) return doc;
+        if (!Enumerable.Range(0, doc.Count).Any(i => doc[i].Kind is CodeKind.Equation or CodeKind.FormField)) return doc;
         var state = new TextState(doc.InitialFontName, doc.InitialFontSize);
         var items = new List<Element>(doc.Count);
         for (var i = 0; i < doc.Count; i++)
         {
             var e = doc[i];
             state.Apply(e);
-            if (e.Kind != CodeKind.Equation) { items.Add(e); continue; }
-            if (e.Data is not EquationData equation) continue;
+            if (e.Kind is not (CodeKind.Equation or CodeKind.FormField)) { items.Add(e); continue; }
             var look = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{state.FontName}|{state.EffectiveSize}|{state.Has(Attr.Bold)}|{state.Color}");
+            if (e.Data is FormFieldData field)
+            {
+                if (field.Wp6 is { } kept && field.DrawnAs == look && ReferenceEquals(kept.Packets, doc.Preserved)) items.Add(new Element(CodeKind.Picture, 0, new PictureData([], 0, 0) { Wp6 = kept }));
+                else if (drawField?.Invoke(field, state) is { } box) items.Add(new Element(CodeKind.Picture, 0, box.Picture with { Field = field with { DrawnAs = look, Wp6 = null } }));
+                continue;
+            }
+
+            if (e.Data is not EquationData equation) continue;
             // One that looks as it did when it was read keeps the code it was read from.
             if (equation.Wp6 is { } source && equation.DrawnAs == look && ReferenceEquals(source.Packets, doc.Preserved)) items.Add(new Element(CodeKind.Picture, 0, new PictureData([], 0, 0) { Wp6 = source }));
             else if (draw?.Invoke(equation, state) is { } drawn) items.Add(new Element(CodeKind.Picture, 0, drawn.Picture with { Equation = equation with { DrawnAs = look, Wp6 = null } }));
@@ -1013,7 +1024,8 @@ public static class Wp6Format
         public ushort[]? AddPicture(PictureData picture, int width, int height, Func<PictureData, RasterImage?>? decode)
         {
             if (!CanAdd || count + added.Count > 0x7000) return null;
-            if (!pictureIds.TryGetValue(picture.Bytes, out var file))
+            // A form field that looks like another is still its own.
+            if (picture.Field is not null || !pictureIds.TryGetValue(picture.Bytes, out var file))
             {
                 if (Wp6PictureWriter.ToWpg(picture, decode) is not { } wpg) return null;
                 var image = Add(0x6F, wpg);

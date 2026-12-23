@@ -22,6 +22,7 @@ public static class DocxFormat
         var images = new List<PictureData>();
         var textWidthTwips = (int)Math.Round(doc.Page.TextWidth * 1440);
         var bookmarks = 0;
+        var fieldCount = 0;
         XElement MakePara(ExportParagraph p)
         {
             var pPr = new XElement(W + "pPr");
@@ -53,7 +54,7 @@ public static class DocxFormat
             if (pPr.HasElements) para.Add(pPr);
             if (p.ColumnBreakBefore) para.Add(new XElement(W + "r", new XElement(W + "br", new XAttribute(W + "type", "column"))));
             // Word sets an equation large only when it has the paragraph to itself.
-            var alone = p.Runs.All(r => r.Equation is not null || r.Mark is not null || string.IsNullOrWhiteSpace(r.Text) && r.Note is null && r.Picture is null) && p.Runs.Count(r => r.Equation is not null) == 1;
+            var alone = p.Runs.All(r => r.Equation is not null || r.Mark is not null || string.IsNullOrWhiteSpace(r.Text) && r.Field is null && r.Note is null && r.Picture is null) && p.Runs.Count(r => r.Equation is not null) == 1;
             foreach (var run in p.Runs)
             {
                 if (run.Equation is { } equation)
@@ -71,6 +72,15 @@ public static class DocxFormat
                     continue;
                 }
                 if (run.Mark is { } mark) { AddMark(para, mark, ref bookmarks); continue; }
+                if (run.Field is { } field)
+                {
+                    var holder = new XElement("holder");
+                    AddRun(holder, run with { Text = "x" });
+                    var inner = holder.Elements().First();
+                    inner.Remove();
+                    para.Add(FormFieldXml.ToWord(field, 1000 + ++fieldCount, inner));
+                    continue;
+                }
                 if (run.Note is null) { AddRun(para, run); continue; }
                 var list = run.Endnote ? endnotes : notes;
                 list.Add(run.Note);
@@ -524,8 +534,9 @@ public static class DocxFormat
             }
 
             var toMargin = pPr?.Element(W + "tabs")?.Elements(W + "tab").Select(t => t.Attribute(W + "val")?.Value).ToList() is ["right"];
-            foreach (var r in p.Descendants().Where(x => x.Name == W + "r" || x.Name == W + "bookmarkStart" || x.Name == EquationXml.M + "oMath"))
+            foreach (var r in p.Descendants().Where(x => FormFieldXml.IsField(x) || x.Name == W + "r" || x.Name == W + "bookmarkStart" || x.Name == EquationXml.M + "oMath"))
             {
+                if (r.Ancestors().TakeWhile(a => a != p).Any(FormFieldXml.IsField)) continue;   // the field has its text
                 if (r.Name == EquationXml.M + "oMath")
                 {
                     var source = Equation.ToSource(EquationXml.FromOffice(r));
@@ -582,7 +593,8 @@ public static class DocxFormat
                     continue;
                 }
 
-                var rPr = r.Element(W + "rPr");
+                var field = r.Name == W + "sdt" ? FormFieldXml.FromWord(r) : null;
+                var rPr = field is null ? r.Element(W + "rPr") : r.Element(W + "sdtContent")?.Descendants(W + "r").FirstOrDefault()?.Element(W + "rPr");
                 var wanted = Attributes(rPr);
                 SwitchAttributes(items, state, wanted);
                 var size = rPr?.Element(W + "sz")?.Attribute(W + "val")?.Value;
@@ -593,12 +605,13 @@ public static class DocxFormat
                 }
 
                 var font = rPr?.Element(W + "rFonts")?.Attribute(W + "ascii")?.Value;
-                if (font is not null && font != state.FontName)
+                if (font is not null && font != state.FontName && field?.Kind != FormFieldKind.CheckBox)
                 {
                     items.Add(new Element(CodeKind.Font, 0, font));
                     state.FontName = font;
                 }
 
+                if (field is not null) { items.Add(new Element(CodeKind.FormField, 0, field)); continue; }
                 foreach (var part in r.Elements())
                 {
                     if (part.Name == W + "fldChar")
@@ -615,7 +628,9 @@ public static class DocxFormat
             }
         }
 
-        foreach (var child in body.Elements())
+        // A content control may hold whole paragraphs and tables.
+        static IEnumerable<XElement> Blocks(XElement parent) => parent.Elements().SelectMany(e => e.Name == W + "sdt" ? e.Element(W + "sdtContent") is { } content ? Blocks(content) : [] : [e]);
+        foreach (var child in Blocks(body))
         {
             if (child.Name == W + "p") ReadPara(child);
             else if (child.Name == W + "tbl")
@@ -660,7 +675,7 @@ public static class DocxFormat
                     for (var c = 0; c < ncols; c++)
                     {
                         first = true;
-                        if (c < rowSlots.Count && rowSlots[c] is { } tcEl) foreach (var cp in tcEl.Elements(W + "p")) ReadPara(cp);
+                        if (c < rowSlots.Count && rowSlots[c] is { } tcEl) foreach (var cp in Blocks(tcEl).Where(b => b.Name == W + "p")) ReadPara(cp);
                         items.Add(new Element(CodeKind.Cell));
                     }
                 }
@@ -833,6 +848,7 @@ public static class OdtFormat
         var noteNumber = 0;
         var images = new List<PictureData>();
         var equations = new List<EquationData>();
+        var controls = new List<XElement>();
         void WriteParagraph(ExportParagraph p)
         {
             body.Append(CultureInfo.InvariantCulture, $"<text:p text:style-name=\"{ParaStyle(p)}\">");
@@ -847,6 +863,16 @@ public static class OdtFormat
                 }
 
                 if (run.Mark is not null) continue;
+                if (run.Field is { } field)
+                {
+                    controls.Add(FormFieldXml.ToOpenDocument(field, controls.Count + 1));
+                    var size = run.State.EffectiveSize;
+                    var (across, high) = field.Kind == FormFieldKind.CheckBox ? (size, size) : (field.Width * 72, field.Lines * size * 1.2 + 4);
+                    if (controls.Count == 1) styles.Add("<style:style style:name=\"FormField\" style:family=\"graphic\"><style:graphic-properties style:vertical-pos=\"from-top\" style:vertical-rel=\"baseline\"/></style:style>");
+                    body.Append(CultureInfo.InvariantCulture, $"<text:span text:style-name=\"{RunStyle(run.State)}\"><draw:control draw:style-name=\"FormField\" text:anchor-type=\"as-char\" svg:y=\"{In((0.25 * size - high) / 72)}\" svg:width=\"{In(across / 72)}\" svg:height=\"{In(high / 72)}\" draw:control=\"{FormFieldXml.ControlId(controls.Count)}\"/></text:span>");
+                    continue;
+                }
+
                 if (run.Equation is { } equation)
                 {
                     // An object of its own within the file, with a picture for programs that do not draw formulas themselves.
@@ -965,7 +991,8 @@ public static class OdtFormat
 
         if (changing && open > 1) body.Append("</text:section>");
         var pg = doc.Page;
-        var content = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"{Office}\" xmlns:text=\"{Text}\" xmlns:style=\"{Style}\" xmlns:fo=\"{Fo}\" xmlns:svg=\"{Svg}\" xmlns:table=\"{Table}\" xmlns:draw=\"{Draw}\" xmlns:xlink=\"{XLink}\" office:version=\"1.2\"><office:automatic-styles>{string.Concat(styles)}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>";
+        var forms = controls.Count == 0 ? "" : new XElement(XName.Get("forms", Office), new XElement(FormFieldXml.Form + "form", new XAttribute(FormFieldXml.Form + "name", "Form"), controls)).ToString(SaveOptions.DisableFormatting);
+        var content = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"{Office}\" xmlns:text=\"{Text}\" xmlns:style=\"{Style}\" xmlns:fo=\"{Fo}\" xmlns:svg=\"{Svg}\" xmlns:table=\"{Table}\" xmlns:draw=\"{Draw}\" xmlns:xlink=\"{XLink}\" office:version=\"1.2\"><office:automatic-styles>{string.Concat(styles)}</office:automatic-styles><office:body><office:text>{forms}{body}</office:text></office:body></office:document-content>";
         string HeaderFooterXml(string tag, HeaderFooter? hf)
         {
             if (hf is null) return "";
@@ -1143,6 +1170,9 @@ public static class OdtFormat
         var items = new List<Element>();
         var state = new TextState();
         var textEl = content.Descendants(officeNs + "text").FirstOrDefault() ?? throw new InvalidDataException("The document has no text.");
+        var formControls = new Dictionary<string, XElement>();
+        foreach (var control in textEl.Descendants().Where(e => e.Name.Namespace == FormFieldXml.Form))
+            foreach (var id in control.Attributes().Where(a => a.Name.LocalName == "id")) formControls.TryAdd(id.Value, control);
         var first = true;
         XNamespace tableNs = Table;
         void ReadPara(XElement p)
@@ -1184,6 +1214,13 @@ public static class OdtFormat
                         var c = int.TryParse(e.Attribute(textNs + "c")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 1;
                         for (var i = 0; i < c; i++) items.Add(Element.Char(' '));
                         break;
+                    case XElement e when e.Name.NamespaceName == Draw && e.Name.LocalName == "control":
+                    {
+                        double Points(string name) => TryInches(e.Attributes().FirstOrDefault(a => a.Name.LocalName == name)?.Value, out var inches) ? inches * 72 : 0;
+                        var id = e.Attributes().FirstOrDefault(a => a.Name.LocalName == "control")?.Value;
+                        if (id is not null && formControls.TryGetValue(id, out var control) && FormFieldXml.FromOpenDocument(control, Points("width"), Points("height"), state.FontSize) is { } field) items.Add(new Element(CodeKind.FormField, 0, field));
+                        break;
+                    }
                     case XElement e when e.Name.NamespaceName == Draw && e.Name.LocalName == "frame":
                     {
                         if (ReadObject(e) is { Source.Length: > 0 } equation) { items.Add(new Element(CodeKind.Equation, 0, equation)); break; }

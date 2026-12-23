@@ -8,9 +8,10 @@ namespace Majorsilence.WP.Document.Formats;
 /// <param name="Endnote">For a note, whether it is an endnote rather than a footnote.</param>
 /// <param name="Picture">For an inline picture, the picture (and <paramref name="Text"/> is empty); otherwise null.</param>
 /// <param name="Equation">For an equation, its data; otherwise null.</param>
+/// <param name="Field">For a form field, its data; otherwise null.</param>
 /// <param name="Mark">For a mark, which shows nothing, its data; otherwise null.</param>
 /// <param name="Note">For a footnote reference, the note's text (and <paramref name="Text"/> is empty); otherwise null.</param>
-public sealed record ExportRun(string Text, TextState State, string? Note = null, PictureData? Picture = null, bool Endnote = false, MarkData? Mark = null, EquationData? Equation = null);
+public sealed record ExportRun(string Text, TextState State, string? Note = null, PictureData? Picture = null, bool Endnote = false, MarkData? Mark = null, EquationData? Equation = null, FormFieldData? Field = null);
 
 /// <summary>A paragraph as the office formats see it.</summary>
 public sealed class ExportParagraph
@@ -251,6 +252,10 @@ public static class ExportModel
                 case CodeKind.Equation:
                     FlushRun();
                     if (e.Data is EquationData equation) current.Runs.Add(new ExportRun("", state.Clone(), Equation: equation));
+                    break;
+                case CodeKind.FormField:
+                    FlushRun();
+                    if (e.Data is FormFieldData field) current.Runs.Add(new ExportRun("", state.Clone(), Field: field));
                     break;
                 case CodeKind.TableStart:
                     FlushRun();

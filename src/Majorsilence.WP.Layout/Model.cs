@@ -19,6 +19,8 @@ public enum AtomKind : byte
     Box,
     /// <summary>An equation; <see cref="Atom.Equation"/> holds it.</summary>
     Equation,
+    /// <summary>A form field; <see cref="Atom.Field"/> holds it.</summary>
+    FormField,
 }
 
 /// <summary>The smallest drawn piece of a line: a word fragment, spaces or a tab gap, in one style.</summary>
@@ -60,6 +62,9 @@ public sealed class Atom
 
     /// <summary>Gets the equation shown, for <see cref="AtomKind.Equation"/>.</summary>
     public EquationBox? Equation { get; init; }
+
+    /// <summary>Gets the form field shown, for <see cref="AtomKind.FormField"/>.</summary>
+    public FormFieldBox? Field { get; init; }
 
     /// <summary>Gets the wrapped lines of a text box.</summary>
     public IReadOnlyList<string>? BoxLines { get; init; }

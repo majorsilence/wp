@@ -16,7 +16,12 @@ public static class DocumentPrinter
     private const double Hundredths = 100.0 / 72.0;   // print units per point
 
     /// <summary>Makes a print document for a laid-out document.</summary>
-    public static PrintDocument Create(WpDocument document, DocumentLayout layout, string name, BatesStamp? bates = null)
+    /// <param name="document">The document.</param>
+    /// <param name="layout">Its layout.</param>
+    /// <param name="name">The name of the job or file.</param>
+    /// <param name="bates">Numbers for the pages, or null.</param>
+    /// <param name="formFields">Whether to draw what is in form fields; false when a PDF gets them as fields to fill in.</param>
+    public static PrintDocument Create(WpDocument document, DocumentLayout layout, string name, BatesStamp? bates = null, bool formFields = true)
     {
         var printDoc = new PrintDocument { DocumentName = name };
         var page = document.Page;
@@ -28,7 +33,7 @@ public static class DocumentPrinter
         printDoc.PrintPage += (_, e) =>
         {
             var pages = layout.Pages;
-            DrawPage(e.Graphics!, document, pages[Math.Min(index, pages.Count - 1)], fonts, index + 1);
+            DrawPage(e.Graphics!, document, pages[Math.Min(index, pages.Count - 1)], fonts, index + 1, formFields);
             PageExtras.DrawPleading(e.Graphics!, layout, 0, 0, Hundredths, Color.Black);
             if (bates is not null) PageExtras.DrawBates(e.Graphics!, page, bates, index, Hundredths);
             index++;
@@ -42,7 +47,7 @@ public static class DocumentPrinter
         return printDoc;
     }
 
-    private static void DrawPage(Graphics g, WpDocument doc, PageLayout page, Dictionary<(string, int, FontStyle), Font> fonts, int pageNumber)
+    private static void DrawPage(Graphics g, WpDocument doc, PageLayout page, Dictionary<(string, int, FontStyle), Font> fonts, int pageNumber, bool formFields)
     {
         DrawHeaderFooters(g, doc, fonts, pageNumber);
         DrawFootnotes(g, doc, page, fonts);
@@ -85,7 +90,7 @@ public static class DocumentPrinter
         }
         var left = doc.Page.Left * 72;
         var top = doc.Page.Top * 72;
-        foreach (var line in page.RepeatedLines.Concat(page.Lines))
+        foreach (var (line, repeated) in page.RepeatedLines.Select(l => (l, true)).Concat(page.Lines.Select(l => (l, false))))
         {
             foreach (var f in line.Floats)
             {
@@ -131,6 +136,7 @@ public static class DocumentPrinter
                 var style = (a.Font.Bold ? FontStyle.Bold : FontStyle.Regular) | (a.Font.Italic ? FontStyle.Italic : FontStyle.Regular);
                 var color = a.State.Has(Attr.Redline) ? Color.FromArgb(0xC0, 0, 0) : a.State.Color != 0 ? Color.FromArgb(a.State.Color | unchecked((int)0xFF000000)) : Color.Black;
                 if (a.Equation is { } equation) EquationPainter.Draw(g, equation, x, baseline, Hundredths, color);
+                if (a.Field is { } field) FormFieldPainter.Draw(g, field, x, baseline, Hundredths, color, formFields || repeated);
                 using var brush = new SolidBrush(color);
                 if (a.Kind == AtomKind.Word)
                 {

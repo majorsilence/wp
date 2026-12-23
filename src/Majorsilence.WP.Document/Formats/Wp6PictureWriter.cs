@@ -80,28 +80,46 @@ internal static class Wp6PictureWriter
         Record(o, 0x02, []);
         if (picture.Equation is { } equation)
         {
-            var text = Encoding.UTF8.GetBytes((equation.Display ? "1" : "0") + "\n" + equation.DrawnAs + "\n" + equation.Source);
-            o.AddRange(EquationMark);
-            o.AddRange(text);
-            o.AddRange(BitConverter.GetBytes(text.Length));
-            o.AddRange(EquationMark);
+            Hide(o, EquationMark, (equation.Display ? "1" : "0") + "\n" + equation.DrawnAs + "\n" + equation.Source);
+        }
+        else if (picture.Field is { } field)
+        {
+            Hide(o, FieldMark, field.DrawnAs + "\n" + field.Pack());
         }
 
         return o.ToArray();
     }
 
     private static readonly byte[] EquationMark = "MWP equation\0"u8.ToArray();
+    private static readonly byte[] FieldMark = "MWP form field\0"u8.ToArray();
+
+    // Text after the end of the picture, where programs do not look.
+    private static void Hide(List<byte> o, byte[] mark, string hidden)
+    {
+        var text = Encoding.UTF8.GetBytes(hidden);
+        o.AddRange(mark);
+        o.AddRange(text);
+        o.AddRange(BitConverter.GetBytes(text.Length));
+        o.AddRange(mark);
+    }
+
+    private static string? Hidden(byte[] image, byte[] text)
+    {
+        var mark = text.Length;
+        if (image.Length < 2 * mark + 4 || !image.AsSpan(image.Length - mark).SequenceEqual(text)) return null;
+        var end = image.Length - mark - 4;
+        var length = BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(end));
+        if (length <= 0 || length > end - mark || !image.AsSpan(end - length - mark, mark).SequenceEqual(text)) return null;
+        return Encoding.UTF8.GetString(image, end - length, length);
+    }
+
+    /// <summary>Gets the form field a picture written by <see cref="ToWpg"/> is a drawing of, or null.</summary>
+    public static FormFieldData? ReadField(byte[] image)
+        => Hidden(image, FieldMark)?.Split('\n', 2) is [var look, var packed] && FormFieldData.Unpack(packed) is { } field ? field with { DrawnAs = look } : null;
 
     /// <summary>Gets the equation a picture written by <see cref="ToWpg"/> is a drawing of, or null.</summary>
     public static EquationData? ReadEquation(byte[] image)
-    {
-        var mark = EquationMark.Length;
-        if (image.Length < 2 * mark + 4 || !image.AsSpan(image.Length - mark).SequenceEqual(EquationMark)) return null;
-        var end = image.Length - mark - 4;
-        var length = BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(end));
-        if (length <= 0 || length > end - mark || !image.AsSpan(end - length - mark, mark).SequenceEqual(EquationMark)) return null;
-        return Encoding.UTF8.GetString(image, end - length, length).Split('\n', 3) is [var display, var look, { Length: > 0 } source] ? new EquationData(source, display == "1") { DrawnAs = look } : null;
-    }
+        => Hidden(image, EquationMark)?.Split('\n', 3) is [var display, var look, { Length: > 0 } source] ? new EquationData(source, display == "1") { DrawnAs = look } : null;
 
     private static byte[] Header(byte majorVersion)
     {

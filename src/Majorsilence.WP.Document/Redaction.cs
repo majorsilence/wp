@@ -116,7 +116,7 @@ public static class Redaction
             var e = doc[i];
             switch (e.Kind)
             {
-                case CodeKind.Char or CodeKind.SoftReturn or CodeKind.Picture or CodeKind.Equation when hidden[i]:
+                case CodeKind.Char or CodeKind.SoftReturn or CodeKind.Picture or CodeKind.Equation or CodeKind.FormField when hidden[i]:
                     PutBlock();
                     continue;
                 // Formatting inside removed text stays, so that what follows looks the same; it does not split the block.
@@ -153,6 +153,10 @@ public static class Redaction
                 case CodeKind.Equation when e.Data is EquationData equation:
                     if (Holds(equation, terms, options.WholeWords)) PutBlock();
                     else items.Add(new Element(CodeKind.Equation, 0, new EquationData(equation.Source, equation.Display)));
+                    break;
+                case CodeKind.FormField when e.Data is FormFieldData field:
+                    if (Find(Flatten(string.Join('\n', field.Name, field.Value, field.Choices)), terms, options.WholeWords).Any()) PutBlock();
+                    else items.Add(new Element(CodeKind.FormField, 0, field with { Wp6 = null, DrawnAs = null }));
                     break;
                 case CodeKind.TableStart:
                     items.Add(new Element(CodeKind.TableStart, e.Value, e.TableDef with { Raw = null }));
@@ -194,7 +198,7 @@ public static class Redaction
     private static bool HoldsSomething(WpDocument doc, int start, int end)
     {
         for (var i = start; i < end; i++)
-            if (doc[i].Kind is CodeKind.Char or CodeKind.Picture or CodeKind.Equation or CodeKind.Footnote or CodeKind.TextBox) return true;
+            if (doc[i].Kind is CodeKind.Char or CodeKind.Picture or CodeKind.Equation or CodeKind.FormField or CodeKind.Footnote or CodeKind.TextBox) return true;
         return false;
     }
 

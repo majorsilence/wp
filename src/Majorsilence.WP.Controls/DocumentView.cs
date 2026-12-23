@@ -1062,12 +1062,21 @@ public class DocumentView : Control
     /// <summary>Inserts an equation at the caret, or in place of the selection.</summary>
     public void InsertEquation(EquationData equation) => TypeElements([new Element(CodeKind.Equation, 0, equation)]);
 
-    /// <summary>Selects the equation at a point of a page, if there is one there.</summary>
-    private bool SelectEquation(int page, double x, int index)
+    /// <summary>Raised when a form field is double-clicked; it is the selection then.</summary>
+    public event EventHandler? FormFieldActivated;
+
+    /// <summary>Gets the form field that is selected, when nothing else is.</summary>
+    public FormFieldData? SelectedFormField => Selection is var (s, e) && e == s + 1 ? document[s].Data as FormFieldData : null;
+
+    /// <summary>Inserts a form field at the caret, or in place of the selection.</summary>
+    public void InsertFormField(FormFieldData field) => TypeElements([new Element(CodeKind.FormField, 0, field)]);
+
+    /// <summary>Selects the equation or form field at a point of a page, if there is one there.</summary>
+    private bool SelectObject(CodeKind kind, int page, double x, int index)
     {
         for (var i = Math.Max(0, index - 1); i <= index && i < document.Count; i++)
         {
-            if (document[i].Kind != CodeKind.Equation) continue;
+            if (document[i].Kind != kind) continue;
             var left = layout.Locate(i);
             if (left.Page != page) continue;
             var line = layout.Pages[page].Lines.FirstOrDefault(l => i >= l.Start && i < l.End);
@@ -1216,6 +1225,7 @@ public class DocumentView : Control
             var color = a.State.Has(Attr.Redline) ? Color.FromArgb(0xC0, 0, 0) : a.State.Color != 0 ? Color.FromArgb(a.State.Color | unchecked((int)0xFF000000)) : Color.Black;
             color = colors.Show(color);
             if (a.Equation is { } equation) EquationPainter.Draw(g, equation, x, baseline, PxPerPoint, color);
+            if (a.Field is { } field) FormFieldPainter.Draw(g, field, x, baseline, PxPerPoint, color);
             using var brush = new SolidBrush(color);
             if (a.Kind == AtomKind.Word)
             {
@@ -1890,7 +1900,8 @@ public class DocumentView : Control
         var (page, x, y) = ToPage(e.X, e.Y);
         var index = layout.HitTest(page, x, y);
         if (e.Clicks >= 3) Select(document.ParagraphStart(index), Math.Min(document.Count, document.ParagraphEnd(index) + 1));
-        else if (e.Clicks == 2 && SelectEquation(page, x, index)) EquationActivated?.Invoke(this, EventArgs.Empty);
+        else if (e.Clicks == 2 && SelectObject(CodeKind.Equation, page, x, index)) EquationActivated?.Invoke(this, EventArgs.Empty);
+        else if (e.Clicks == 2 && SelectObject(CodeKind.FormField, page, x, index)) FormFieldActivated?.Invoke(this, EventArgs.Empty);
         else if (e.Clicks == 2) Select(WordLeftOrSelf(index), WordEnd(index));
         else
         {

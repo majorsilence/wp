@@ -52,6 +52,7 @@ public static class CodeSearch
         new("Footnote / Endnote", CodeKind.Footnote),
         new("Image", CodeKind.Picture),
         new("Equation", CodeKind.Equation),
+        new("Form Field", CodeKind.FormField),
         new("Horizontal Line", CodeKind.HorizontalLine),
         new("Outline Number", CodeKind.ParaNumber),
         new("Mark (contents, citation)", CodeKind.Mark),

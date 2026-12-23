@@ -115,7 +115,7 @@ internal static class FileOperations
     {
         var bytes = path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
             ? new UTF8Encoding(false).GetBytes(doc.GetText().Replace("\n", Environment.NewLine, StringComparison.Ordinal))
-            : Wp6Format.Write(doc, DrawingRenderer.ToRaster, EquationPainter.ToPicture);
+            : Wp6Format.Write(doc, DrawingRenderer.ToRaster, EquationPainter.ToPicture, FormFieldPainter.ToPicture);
 
         var temp = path + ".tmp";
         File.WriteAllBytes(temp, bytes);
@@ -163,12 +163,23 @@ internal static class FileOperations
             ".ODT" => OdtFormat.Write(copy, DrawingRenderer.ToPng, EquationPainter.ToPicture),
             ".EPUB" => EpubFormat.Write(copy, new EpubInfo("Redacted copy"), DrawingRenderer.ToPlainPng),
             ".TXT" => new UTF8Encoding(false).GetBytes(copy.GetText().Replace("\n", Environment.NewLine, StringComparison.Ordinal)),
-            ".WPD" => Wp6Format.Write(copy, DrawingRenderer.ToRaster, EquationPainter.ToPicture),
+            ".WPD" => Wp6Format.Write(copy, DrawingRenderer.ToRaster, EquationPainter.ToPicture, FormFieldPainter.ToPicture),
             var other => throw new IOException("A redacted copy cannot be saved as \"" + other + "\". Use .pdf, .wpd, .docx, .odt, .epub or .txt."),
         };
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
         file.Write(bytes);
         return places;
+    }
+
+    /// <summary>Makes a PDF of a laid-out document. Its form fields can be filled in there.</summary>
+    internal static byte[] ToPdf(WpDocument doc, Layout.DocumentLayout layout, string title, BatesStamp? bates = null)
+    {
+        var fields = FormFieldPainter.Place(doc, layout);
+        using var print = DocumentPrinter.Create(doc, layout, title, bates, fields.Count == 0);
+        using var stream = new MemoryStream();
+        print.PrintToPdf(stream);
+        return PdfForm.AddFields(stream.ToArray(), [.. fields.Select(f => new PdfFormField(f.Page, f.X, f.Y, f.Box.Width, f.Box.Ascent + f.Box.Descent, f.Box.Field, f.Box.FontSize, f.Color,
+            [.. f.Box.Lines.Select((text, n) => (text, f.Box.Baseline(n)))], f.Box.CheckMark))]);
     }
 
     private static byte[] RedactedPdf(WpDocument copy)
@@ -197,8 +208,8 @@ internal static class FileOperations
         if (WouldLoseHeaderFooter(doc)) lost.Add("Changes to headers and footers: this file has no room for them.");
         for (var i = 0; i < doc.Count; i++)
         {
-            if (doc[i].Kind is not (CodeKind.Picture or CodeKind.Equation or CodeKind.HorizontalLine or CodeKind.TextBox) || Wp6Format.Keeps(doc, doc[i])) continue;
-            lost.Add("New pictures, equations, lines or text boxes: this file has no room for them.");
+            if (doc[i].Kind is not (CodeKind.Picture or CodeKind.Equation or CodeKind.FormField or CodeKind.HorizontalLine or CodeKind.TextBox) || Wp6Format.Keeps(doc, doc[i])) continue;
+            lost.Add("New pictures, equations, form fields, lines or text boxes: this file has no room for them.");
             break;
         }
 
@@ -221,7 +232,7 @@ internal static class FileOperations
         Directory.CreateDirectory(AutosaveDirectory);
         var path = Path.Combine(AutosaveDirectory, id + ".wpd");
         var temp = path + ".tmp";
-        File.WriteAllBytes(temp, Wp6Format.Write(doc, DrawingRenderer.ToRaster, EquationPainter.ToPicture));
+        File.WriteAllBytes(temp, Wp6Format.Write(doc, DrawingRenderer.ToRaster, EquationPainter.ToPicture, FormFieldPainter.ToPicture));
         File.Move(temp, path, true);
     }
 

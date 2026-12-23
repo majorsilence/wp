@@ -14,7 +14,7 @@ and `.txt`; export PDF and EPUB; open the text of a PDF; print and print preview
 Pages and Draft views, zoom, guidelines; attributes, fonts, sizes, colours, justification, line spacing, margins and tabs (ruler
 and dialogs, including custom tab stops); headers and footers (A and B), page numbers; footnotes and endnotes; newspaper
 columns; tables; bullets, numbering and outlines; pictures and horizontal lines; named styles and QuickFormat; spell check
-(as you go and a dialog), thesaurus, grammar check (with a LanguageTool server you run), redaction, pleading paper, tables of contents and authorities, Bates numbering, equations, QuickCorrect, Make It Fit; find and replace of text and of codes; templates; Word-like and classic blue-screen workspaces; shadow cursor;
+(as you go and a dialog), thesaurus, grammar check (with a LanguageTool server you run), redaction, pleading paper, tables of contents and authorities, Bates numbering, equations, form fields (fillable in PDF), QuickCorrect, Make It Fit; find and replace of text and of codes; templates; Word-like and classic blue-screen workspaces; shadow cursor;
 settings; autosave and recovery; undo and redo; multiple documents.
 
 Partial: WordPerfect 1, 3 (Mac), 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression
@@ -24,7 +24,7 @@ headers and footers are shown. WordPerfect Graphics (WPG) pictures in WordPerfec
 drawing calls as libwpg for the 34 pictures in the regression documents and 6,000 randomly generated ones. Copy puts plain text, Rich Text Format and HTML on the clipboard and Paste reads HTML or RTF from other programs with their formatting (the system clipboard needs Majorsilence.Forms with pull request 833).
 See `docs/feature-matrix.md` for each feature and what it leaves out.
 
-Not done: floating text boxes and page-anchored pictures (they sit in the line of text; pictures anchored to a paragraph do float), styles in `.wpd`, and the backlog in the matrix (macros, PDF forms, and so on).
+Not done: floating text boxes and page-anchored pictures (they sit in the line of text; pictures anchored to a paragraph do float), styles in `.wpd`, and the backlog in the matrix (macros and WP6 encryption).
 
 **libwpd port.** `WpdDocument.Parse` in `Majorsilence.Wpd` is a C# port of libwpd: it reads WP1, WP3, WP 4.2, WP5 and WP6
 and matches libwpd's `.raw` output for all 128 regression documents (`tools/fetch-testset.sh` downloads them, and

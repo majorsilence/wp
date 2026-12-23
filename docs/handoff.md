@@ -4,7 +4,7 @@
 
 Paste this into the new session:
 
-> Read `docs/handoff.md` and `docs/backlog-plan.md`, then build the rest of item 8 (fillable PDF forms) from the backlog plan. Build in
+> Read `docs/handoff.md` and `docs/backlog-plan.md`, then build item 9 (macros) from the backlog plan. Build in
 > Release and run all tests before committing. Commit and push `wp`; ask me before pushing or opening anything in
 > Majorsilence.Forms.
 
@@ -24,7 +24,7 @@ The core scope is built. What is left is in `backlog-plan.md`.
 |---|---|
 | `Majorsilence.Wpd` | C# port of libwpd and libwpg (`Wpg/`). No UI. |
 | `Majorsilence.WP.Document` | The document: a flat list of characters and codes (`Element`), undo, styles, `Formats/` (WP6 read and write, legacy import, DOCX, ODT, clipboard). |
-| `Majorsilence.WP.Pdf` | Rebuilds a document from the text of a PDF file (`PdfImport`), with PdfPig. |
+| `Majorsilence.WP.Pdf` | Rebuilds a document from the text of a PDF file (`PdfImport`), with PdfPig; adds form fields to a PDF (`PdfForm`). |
 | `Majorsilence.WP.Layout` | Lines and pages (`DocumentLayout`), independent of the screen. |
 | `Majorsilence.WP.Controls` | `DocumentView`, `RevealCodesView`, `RulerControl`, `DocumentPrinter`. |
 | `Majorsilence.WP` | The app: `MainForm*.cs` and one file per dialog. |

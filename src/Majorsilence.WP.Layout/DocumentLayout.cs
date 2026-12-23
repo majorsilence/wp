@@ -112,7 +112,7 @@ public sealed class DocumentLayout
         {
             var e = doc[j];
             if (e.Kind == CodeKind.Columns) (columns, own) = (Math.Clamp(e.Value, 1, 6), e.Data as ColumnSettings);
-            else if (leading && (e.IsChar || e.EndsParagraph || e.Kind is CodeKind.HardPage or CodeKind.TableStart or CodeKind.Picture or CodeKind.Equation or CodeKind.TextBox)) break;
+            else if (leading && (e.IsChar || e.EndsParagraph || e.Kind is CodeKind.HardPage or CodeKind.TableStart or CodeKind.Picture or CodeKind.Equation or CodeKind.FormField or CodeKind.TextBox)) break;
         }
 
         return (columns, own);
@@ -574,6 +574,17 @@ public sealed class DocumentLayout
                     i++;
                     continue;
                 }
+                case CodeKind.FormField when e.Data is FormFieldData data:
+                {
+                    EndWord(i);
+                    if (spaceStart >= 0) EndSpace(i);
+                    var font = FontOf(state);
+                    var box = FormFieldBox.Create(data, font.Size, avail - indent - rightIndent, measurer);
+                    pending.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.FormField, Font = font, State = state.Clone(), Width = box.Width, PictureHeight = box.Ascent + 1, Field = box });
+                    pendingWidth += box.Width;
+                    i++;
+                    continue;
+                }
                 case CodeKind.Footnote:
                 {
                     // The reference is a superscript number, a word of its own. Pagination renumbers it.
@@ -771,7 +782,7 @@ public sealed class DocumentLayout
             // A picture stands on the baseline: the line grows to hold it and the text's descent below.
             line.Baseline = Math.Max(line.Baseline, tallest + 1);
             line.Height = Math.Max(line.Height, line.Baseline + desc * spacing);
-            line.Height = Math.Max(line.Height, line.Baseline + line.Atoms.Max(a => a.Equation is { } q ? q.Descent + Math.Max(0, a.PictureHeight - q.Ascent) : 0) + 1);
+            line.Height = Math.Max(line.Height, line.Baseline + line.Atoms.Max(a => a.Equation is { } q ? q.Descent + Math.Max(0, a.PictureHeight - q.Ascent) : a.Field?.Descent ?? 0) + 1);
         }
 
         // Trailing spaces hang: they do not count when aligning.
