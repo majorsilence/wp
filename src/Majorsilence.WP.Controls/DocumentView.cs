@@ -21,6 +21,33 @@ public enum ViewMode
     TwoPages,
 }
 
+/// <summary>The colours a document is shown in. They are only for the screen: printing and PDF are always on white.</summary>
+/// <param name="Page">The page.</param>
+/// <param name="Ink">Text that has no colour of its own.</param>
+/// <param name="Selection">Behind selected text.</param>
+/// <param name="Desk">Around the pages.</param>
+public sealed record ViewColors(Color Page, Color Ink, Color Selection, Color Desk)
+{
+    /// <summary>Black on white.</summary>
+    public static ViewColors Paper { get; } = new(Color.White, Color.Black, Color.FromArgb(0xB4, 0xD5, 0xFF), Color.FromArgb(0x8A, 0x8F, 0x99));
+
+    /// <summary>White on blue.</summary>
+    public static ViewColors BlueScreen { get; } = new(Color.FromArgb(0, 0, 0xA8), Color.White, Color.FromArgb(0, 0x80, 0x90), Color.FromArgb(0, 0, 0xA8));
+
+    internal bool Dark => Brightness(Page) < 0.5;
+
+    /// <summary>Gets a colour as shown on the page: on a dark page, the darker it is the nearer it goes to the ink.</summary>
+    internal Color Show(Color c)
+    {
+        if (!Dark) return c;
+        var b = Brightness(c);
+        int Mix(int from, int to) => (int)Math.Round(from * b + to * (1 - b));
+        return Color.FromArgb(Mix(c.R, Ink.R), Mix(c.G, Ink.G), Mix(c.B, Ink.B));
+    }
+
+    private static double Brightness(Color c) => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255;
+}
+
 /// <summary>
 /// Shows and edits a <see cref="WpDocument"/>: pages, the text on them, a caret and a selection. The caret is an index into
 /// the document's element list, so it can sit between codes as well as between characters.
@@ -48,6 +75,25 @@ public class DocumentView : Control
     private int scrollY;
     private ViewMode mode = ViewMode.Page;
     private string? lastFindText;
+    private ViewColors colors = ViewColors.Paper;
+
+    /// <summary>Gets or sets the colours on screen.</summary>
+    public ViewColors Colors
+    {
+        get => colors;
+        set
+        {
+            colors = value;
+            BackColor = value.Desk;
+            Invalidate();
+        }
+    }
+
+    /// <summary>Gets or sets whether moving the caret selects, without holding Shift, until the text changes or a click.</summary>
+    public bool Block { get; set; }
+
+    /// <summary>Gets or sets whether the view handles Ctrl+C, Ctrl+B and the like itself. Turn it off when the window has its own table of keys.</summary>
+    public bool EditingShortcuts { get; set; } = true;
 
     /// <summary>Raised when the caret or selection moved, or the text under it changed.</summary>
     public event EventHandler? SelectionChanged;
@@ -62,7 +108,7 @@ public class DocumentView : Control
     public DocumentView(WpDocument doc)
     {
         Cursor = Cursors.IBeam;
-        BackColor = Color.FromArgb(0x8A, 0x8F, 0x99);
+        BackColor = colors.Desk;
         TabStop = true;
         Controls.Add(vscroll);
         vscroll.ValueChanged += (_, _) =>
@@ -416,9 +462,9 @@ public class DocumentView : Control
         var pages = layout.Pages;
         var viewH = ClientSize.Height;
         var sel = Selection;
-        using var white = new SolidBrush(Color.White);
+        using var white = new SolidBrush(colors.Page);
         using var shadow = new SolidBrush(Color.FromArgb(70, 0, 0, 0));
-        using var selBrush = new SolidBrush(Color.FromArgb(0xB4, 0xD5, 0xFF));
+        using var selBrush = new SolidBrush(colors.Selection);
         using var edge = new Pen(Color.FromArgb(0x55, 0x55, 0x55));
         using var marginPen = new Pen(Color.FromArgb(0xD8, 0xD8, 0xD8));
 
@@ -478,7 +524,7 @@ public class DocumentView : Control
     {
         if (page.EndnoteLines.Count == 0) return;
         var font = GetFont("Times New Roman", DocumentLayout.NoteFont.Size * PxPerPoint, FontStyle.Regular);
-        using var brush = new SolidBrush(Color.Black);
+        using var brush = new SolidBrush(colors.Ink);
         var x = pageLeft + document.Page.Left * 72 * PxPerPoint;
         foreach (var l in page.EndnoteLines)
             g.DrawRun(l.Text, font, brush, (float)x, (float)(pageTop + (document.Page.Top * 72 + l.Top + 9) * PxPerPoint));
@@ -488,8 +534,8 @@ public class DocumentView : Control
     {
         if (page.FootnoteLines.Count == 0) return;
         var font = GetFont("Times New Roman", DocumentLayout.NoteFont.Size * PxPerPoint, FontStyle.Regular);
-        using var brush = new SolidBrush(Color.Black);
-        using var pen = new Pen(Color.Black, 1);
+        using var brush = new SolidBrush(colors.Ink);
+        using var pen = new Pen(colors.Ink, 1);
         var (rule, baselines) = FootnotePlacement.Place(page, document.Page);
         var x = pageLeft + document.Page.Left * 72 * PxPerPoint;
         g.DrawLine(pen, (float)x, (float)(pageTop + rule * PxPerPoint), (float)(x + 144 * PxPerPoint), (float)(pageTop + rule * PxPerPoint));
@@ -934,13 +980,13 @@ public class DocumentView : Control
         return true;
     }
 
-    private static void PaintTableRows(Graphics g, PageLayout page, double tl, double tt, double scale)
+    private void PaintTableRows(Graphics g, PageLayout page, double tl, double tt, double scale)
     {
         if (page.TableRows.Count == 0) return;
-        using var pen = new Pen(Color.FromArgb(0x40, 0x40, 0x40), 1);
+        using var pen = new Pen(colors.Show(Color.FromArgb(0x40, 0x40, 0x40)), 1);
         foreach (var r in page.TableRows)
         {
-            if (r.Fill is { } fills)
+            if (!colors.Dark && r.Fill is { } fills)   // a fill is made for dark text
                 for (var c = 0; c < r.Cols; c++)
                     if (fills[c] >= 0)
                     {
@@ -1027,7 +1073,7 @@ public class DocumentView : Control
     private void PaintHeaderFooters(Graphics g, double pageLeft, double pageTop, int pageNumber)
     {
         var font = GetFont("Times New Roman", HeaderFooterPlacement.FontSize * PxPerPoint, FontStyle.Regular);
-        using var brush = new SolidBrush(Color.FromArgb(0x30, 0x30, 0x30));
+        using var brush = new SolidBrush(colors.Show(Color.FromArgb(0x30, 0x30, 0x30)));
         double Width(string t) => g.MeasureRunWidth(t, font) / PxPerPoint;
         foreach (var (hf, isHeader) in new[] { (document.Page.HeaderFor(pageNumber), true), (document.Page.FooterFor(pageNumber), false) })
         {
@@ -1072,6 +1118,9 @@ public class DocumentView : Control
 
     private void PaintPicture(Graphics g, PictureData picture, RectangleF at)
     {
+        // A picture may have no background of its own, being made for paper.
+        if (colors.Dark)
+            using (var paper = new SolidBrush(Color.White)) g.FillRectangle(paper, at.X, at.Y, at.Width, at.Height);
         if (picture.Drawing is { } shapes) DrawingRenderer.Draw(g, shapes, at);
         else if (PictureImage(picture) is { } img) g.DrawImage(img, at);
         else
@@ -1088,10 +1137,10 @@ public class DocumentView : Control
             var x = tl + (line.Left + a.X) * PxPerPoint;
             var baseline = ly + (line.Baseline + a.BaselineShift) * PxPerPoint;
             if (a.State.Has(Attr.Redact))
-                using (var marked = new SolidBrush(Color.FromArgb(0xFF, 0xC0, 0xC0))) g.FillRectangle(marked, (float)x, (float)ly, (float)(a.Width * PxPerPoint), (float)(line.Height * PxPerPoint));
+                using (var marked = new SolidBrush(colors.Dark ? Color.FromArgb(0xA0, 0x20, 0x20) : Color.FromArgb(0xFF, 0xC0, 0xC0))) g.FillRectangle(marked, (float)x, (float)ly, (float)(a.Width * PxPerPoint), (float)(line.Height * PxPerPoint));
             if (a.Kind == AtomKind.Rule)
             {
-                using var rulePen = new Pen(Color.Black, 1);
+                using var rulePen = new Pen(colors.Ink, 1);
                 var ry = (float)(baseline - a.PictureHeight / 2 * PxPerPoint);
                 g.DrawLine(rulePen, (float)x, ry, (float)(x + a.Width * PxPerPoint), ry);
                 continue;
@@ -1102,8 +1151,8 @@ public class DocumentView : Control
                 var bx = (float)(x + a.BoxOffset * PxPerPoint);
                 var bh = (float)(a.PictureHeight * PxPerPoint);
                 var by = (float)(baseline - bh);
-                using (var boxPen = new Pen(Color.Black, 1)) g.DrawRectangle(boxPen, bx, by, (float)(a.BoxWidth * PxPerPoint), bh);
-                using var boxBrush = new SolidBrush(Color.Black);
+                using (var boxPen = new Pen(colors.Ink, 1)) g.DrawRectangle(boxPen, bx, by, (float)(a.BoxWidth * PxPerPoint), bh);
+                using var boxBrush = new SolidBrush(colors.Ink);
                 var lh = a.Font.Size * 1.2;
                 for (var k = 0; k < a.BoxLines!.Count; k++)
                     ExactText.Draw(g, a.BoxLines[k], a.Font.Name, FontStyle.Regular, a.Font.Size * PxPerPoint, boxBrush, bx + Atom.BoxPad * PxPerPoint, by + (Atom.BoxPad + k * lh + a.Font.Size) * PxPerPoint);
@@ -1118,6 +1167,7 @@ public class DocumentView : Control
 
             var style = (a.Font.Bold ? FontStyle.Bold : FontStyle.Regular) | (a.Font.Italic ? FontStyle.Italic : FontStyle.Regular);
             var color = a.State.Has(Attr.Redline) ? Color.FromArgb(0xC0, 0, 0) : a.State.Color != 0 ? Color.FromArgb(a.State.Color | unchecked((int)0xFF000000)) : Color.Black;
+            color = colors.Show(color);
             using var brush = new SolidBrush(color);
             if (a.Kind == AtomKind.Word)
             {
@@ -1160,9 +1210,9 @@ public class DocumentView : Control
         return false;
     }
 
-    private static void PaintSquiggle(Graphics g, float x, float width, float y)
+    private void PaintSquiggle(Graphics g, float x, float width, float y)
     {
-        using var pen = new Pen(Color.FromArgb(0xD0, 0, 0), 1);
+        using var pen = new Pen(colors.Dark ? Color.FromArgb(0xFF, 0x90, 0x90) : Color.FromArgb(0xD0, 0, 0), 1);
         const float step = 2;
         var up = false;
         var px = x;
@@ -1194,7 +1244,7 @@ public class DocumentView : Control
     {
         var (x, y, h) = CaretPoint();
         if (y + h < 0 || y > ClientSize.Height) return;
-        using var pen = new Pen(Typeover ? Color.FromArgb(0xC0, 0, 0) : Color.Black, Typeover ? 3 : 1);
+        using var pen = new Pen(Typeover && !colors.Dark ? Color.FromArgb(0xC0, 0, 0) : colors.Ink, Typeover ? 3 : 1);
         g.DrawLine(pen, (float)x, (float)y, (float)x, (float)(y + h));
     }
 
@@ -1203,6 +1253,7 @@ public class DocumentView : Control
     private void OnDocumentChanged(DocumentChange c)
     {
         spellDirty = true;
+        Block = false;
         // Keep the caret on the same text when something changes before it.
         var end = c.Index + c.Removed;
         int Fix(int p) => p >= end ? p + c.Inserted - c.Removed : p > c.Index ? c.Index + Math.Min(c.Inserted, p - c.Index) : p;
@@ -1661,6 +1712,8 @@ public class DocumentView : Control
     public bool HandleKey(Keys key, bool ctrl, bool shift, bool alt)
     {
         if (alt) return false;
+        if (key is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.PageUp or Keys.PageDown or Keys.Home or Keys.End) shift |= Block;
+        else if (ctrl && !EditingShortcuts && key is >= Keys.A and <= Keys.Z) return false;
         switch (key)
         {
             case Keys.Left: MoveCaret(ctrl ? WordLeft(caret) : caret - 1, shift); return true;
@@ -1792,6 +1845,7 @@ public class DocumentView : Control
         else if (e.Clicks == 2) Select(WordLeftOrSelf(index), WordEnd(index));
         else
         {
+            Block = false;
             MoveCaret(index, (ModifierKeys & Keys.Shift) != 0);
             dragging = true;
             if (ShadowCursor && (ModifierKeys & Keys.Shift) == 0 && (index >= document.Count || document[index].Kind == CodeKind.HardReturn) && layout.CellAt(index) is null

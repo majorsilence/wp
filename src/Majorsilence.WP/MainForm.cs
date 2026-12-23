@@ -45,7 +45,10 @@ public sealed partial class MainForm : Form
         ruler = new RulerControl(view) { Dock = DockStyle.Top };
         view.Dock = DockStyle.Fill;
 
+        view.EditingShortcuts = false;   // the workspace has them
+
         BuildMenus();
+        AddKeyCommands();
         BuildToolbar();
         BuildPropertyBar();
         BuildAppBar();
@@ -81,7 +84,8 @@ public sealed partial class MainForm : Form
         autosaveTimer.Interval = settings.AutosaveSeconds * 1000;
         view.SpellCheckAsYouGo = settings.SpellAsYouGo;
         view.QuickCorrectEnabled = settings.QuickCorrect;
-        view.Mode = settings.View;
+        view.Mode = settings.Workspace == Workspace.Classic ? ViewMode.Draft : settings.View;
+        ApplyWorkspace(settings.Workspace);
     }
 
     private readonly Majorsilence.Forms.Timer autosaveTimer = new() { Interval = 120_000 };

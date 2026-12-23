@@ -1,0 +1,103 @@
+using Majorsilence.Forms;
+using Majorsilence.WP.Controls;
+
+namespace Majorsilence.WP;
+
+public sealed partial class MainForm
+{
+    // Everything the program can be told to do, by name. Keys refer to these names, and macros will.
+    private sealed record Command(string Label, Action Run, ToolStripMenuItem? Item);
+
+    private readonly Dictionary<string, Command> commands = new(StringComparer.Ordinal);
+    private readonly Dictionary<Keys, string> keys = [];
+    private readonly List<(ToolStripButton Button, string Tip, string Command)> hints = [];
+    private bool rulerWanted = true;
+    private bool barsHidden;
+
+    /// <summary>Gets the names of the commands.</summary>
+    internal IReadOnlyCollection<string> CommandNames => commands.Keys;
+
+    /// <summary>Gets what a key does in the current workspace, or null.</summary>
+    internal string? CommandFor(Keys key) => keys.GetValueOrDefault(key);
+
+    /// <summary>Runs a command by name. Returns whether there is one.</summary>
+    internal bool RunCommand(string name)
+    {
+        if (!commands.TryGetValue(name, out var command)) return false;
+        command.Run();
+        return true;
+    }
+
+    /// <summary>Handles the workspace's keys before the menus and the control with the focus see them.</summary>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        => (keys.TryGetValue(keyData, out var name) && RunCommand(name)) || base.ProcessCmdKey(ref msg, keyData);
+
+    // Commands that have keys but no place in the menus.
+    private void AddKeyCommands()
+    {
+        commands.Add("Edit.Block", new("Block on or off", () => { view.Block = !view.Block; UpdateBars(); }, null));
+        commands.Add("Edit.Cancel", new("Cancel the block", () => { view.Block = false; view.Select(view.CaretIndex, view.CaretIndex); }, null));
+        commands.Add("Edit.Replace", new("Replace", ShowFind, null));
+        commands.Add("Window.Next", new("Next document", () => ShowDocument(documents[(documents.IndexOf(current) + 1) % documents.Count]), null));
+        commands.Add("View.MenuBar", new("Show or hide the menus", () => { if (settings.Workspace == Workspace.Classic) menu.Visible = !menu.Visible; }, null));
+    }
+
+    private void SetWorkspace(Workspace workspace)
+    {
+        KeepViewSettings();
+        settings.Workspace = workspace;
+        ApplySettings(settings);
+        UpdateBars();
+        SaveSettings();
+    }
+
+    // What the View and Tools menus changed belongs in the settings. The view of the classic workspace is part of it, not a choice.
+    private void KeepViewSettings()
+    {
+        settings.SpellAsYouGo = view.SpellCheckAsYouGo;
+        settings.QuickCorrect = view.QuickCorrectEnabled;
+        if (settings.Workspace != Workspace.Classic) settings.View = view.Mode;
+    }
+
+    private void SaveSettings()
+    {
+        if (!settings.Save())
+            MessageBox.Show(this, "The settings are in effect but could not be saved.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    private void ApplyWorkspace(Workspace workspace)
+    {
+        keys.Clear();
+        var shown = new HashSet<string>();
+        foreach (var command in commands.Values) command.Item?.ShortcutKeyDisplayString = "";
+        foreach (var (key, name) in KeyMap.For(workspace))
+        {
+            keys.Add(key, name);
+            if (shown.Add(name) && commands[name].Item is { } item) item.ShortcutKeyDisplayString = KeyMap.Describe(key);
+        }
+
+        foreach (var (button, tip, name) in hints)
+            button.ToolTipText = keys.FirstOrDefault(k => k.Value == name) is { Value: not null } k ? tip + " (" + KeyMap.Describe(k.Key) + ")" : tip;
+
+        var classic = workspace == Workspace.Classic;
+        if (classic != barsHidden)
+        {
+            // Without bars the ruler goes too, and comes back only if it was there.
+            if (classic) rulerWanted = ruler.Visible;
+            menu.Visible = toolbar.Visible = propertyBar.Visible = !classic;
+            ruler.Visible = !classic && rulerWanted;
+            barsHidden = classic;
+        }
+
+        view.Colors = classic ? ViewColors.BlueScreen : ViewColors.Paper;
+        if (!classic) view.Block = false;
+    }
+
+    private void ShowKeys()
+    {
+        using var dialog = new KeysDialog(KeyLines());
+        dialog.ShowDialog(this);
+    }
+
+    internal IEnumerable<string> KeyLines() => keys.Select(k => KeyMap.Describe(k.Key) + "   " + commands[k.Value].Label);
+}

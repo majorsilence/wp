@@ -1,7 +1,7 @@
 # Plan: the work outside the core scope
 
 The original plan left these on a backlog. This file says how to build each one, in the order recommended. Items 1
-to 4 are built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
+to 5 are built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
 
 | # | Item | Size | Depends on | Main risk |
 |---|---|---|---|---|
@@ -9,7 +9,7 @@ to 4 are built; nothing else is started. Effort is a relative size (S, M, L, XL)
 | 2 | Redaction | done | | |
 | 3 | eBook (EPUB) export | done | | |
 | 4 | Grammar check | done | | external program |
-| 5 | Workspace modes (Classic, Word) | M | | |
+| 5 | Workspace modes (Classic, Word) | done | | |
 | 6 | Legal tools | L | | page numbers must be right |
 | 7 | Equation editor | L | | layout and font support |
 | 8 | PDF import and fillable forms | XL | | import fidelity |
@@ -47,14 +47,11 @@ Built: see the grammar row in `feature-matrix.md`. The tests use a fake server. 
     java -cp languagetool-server.jar org.languagetool.server.HTTPServer --port 8081
     WP_LANGUAGETOOL=http://localhost:8081 dotnet test tests/Majorsilence.WP.Tests -c Release --filter "FullyQualifiedName~Grammar"
 
-## 5. Workspace modes
+## 5. Workspace modes (done)
 
-- A `Workspace` setting: WordPerfect (current), Word-like, Classic. A mode is a keyboard map, a menu and bar layout and
-  colours, not a second editor.
-- First move the shortcuts in `MainForm.Menus.cs` and `DocumentView.HandleKey` into a table of command names and keys.
-  Macros (item 9) need the same command names, so do this well.
-- Classic: white on blue, no bars, a status line, the DOS 5.1 function-key layout (check it against a published
-  keyboard template). Word-like: Ctrl+F find, Ctrl+H replace, F7 spelling, and similar.
+Built: see the workspaces row in `feature-matrix.md`. Every menu item is now a named command (`Item("File.New", ...)` in
+`MainForm.Menus.cs`; the rest in `AddKeyCommands`), `MainForm.RunCommand` runs one by name, and `KeyMap.cs` holds the keys of
+each workspace. Macros (item 9) can use the same names.
 
 ## 6. Legal tools
 

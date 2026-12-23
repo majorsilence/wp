@@ -14,4 +14,5 @@ Gaps found and **not** changed:
 - The font engine keeps whole pixel sizes (14pt and 14.5pt render alike at 96 DPI). Layout measures at a 200px reference size and scales.
 - The clipboard carries text and images only. RTF and HTML copy and paste are not available.
 - Some `ToolStrip` members (`CanOverflow`, `GripStyle`, `LayoutStyle`) are stubs; the app's bars are plain strips.
+- `StatusStripRenderer` draws label text in the theme colour and ignores `ForeColor` of the label and the strip, so the Classic workspace keeps the status line in its usual colours instead of white on blue.
 - `CapturePng` includes the window chrome and `ChromeOffset` reports 0; tests find the client origin by scanning for the background colour.

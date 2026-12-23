@@ -4,7 +4,7 @@
 
 Paste this into the new session:
 
-> Read `docs/handoff.md` and `docs/backlog-plan.md`, then build item 5 (workspace modes) from the backlog plan. Build in
+> Read `docs/handoff.md` and `docs/backlog-plan.md`, then build item 6 (legal tools) from the backlog plan. Build in
 > Release and run all tests before committing. Commit and push `wp`; ask me before pushing or opening anything in
 > Majorsilence.Forms.
 

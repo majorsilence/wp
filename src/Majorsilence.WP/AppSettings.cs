@@ -23,6 +23,9 @@ internal sealed class AppSettings
     /// <summary>Gets or sets the view new windows open in.</summary>
     public ViewMode View { get; set; } = ViewMode.Page;
 
+    /// <summary>Gets or sets the keys and look of the window.</summary>
+    public Workspace Workspace { get; set; } = Workspace.Standard;
+
     /// <summary>Gets or sets whether Tools > Grammar Check may be used. It needs a LanguageTool server.</summary>
     public bool GrammarCheck { get; set; }
 
@@ -40,6 +43,7 @@ internal sealed class AppSettings
     {
         AutosaveSeconds = Math.Clamp(AutosaveSeconds, 10, 3600);
         if (!Enum.IsDefined(View)) View = ViewMode.Page;
+        if (!Enum.IsDefined(Workspace)) Workspace = Workspace.Standard;
         if (string.IsNullOrWhiteSpace(GrammarAddress)) GrammarAddress = GrammarClient.DefaultAddress;
         if (string.IsNullOrWhiteSpace(GrammarLanguage)) GrammarLanguage = GrammarClient.AutoLanguage;
         return this;

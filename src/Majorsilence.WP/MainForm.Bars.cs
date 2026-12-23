@@ -20,28 +20,30 @@ public sealed partial class MainForm
     private ToolStripStatusLabel modeLabel = null!;
     private ToolStripStatusLabel positionLabel = null!;
 
-    private static ToolStripButton Button(string text, string tip, Action action, bool toggle = false)
+    // A button for a command; its tip says which key does the same in the current workspace.
+    private ToolStripButton Button(string text, string tip, string command, bool toggle = false)
     {
         var b = new ToolStripButton(text) { ToolTipText = tip, CheckOnClick = toggle };
-        b.Click += (_, _) => action();
+        b.Click += (_, _) => RunCommand(command);
+        hints.Add((b, tip, command));
         return b;
     }
 
     private void BuildToolbar()
     {
-        revealButton = Button("Reveal Codes", "Reveal Codes (Alt+F3)", () => SetRevealCodes(!revealVisible));
-        toolbar.Items.Add(Button("New", "New (Ctrl+N)", NewDocument));
-        toolbar.Items.Add(Button("Open", "Open (Ctrl+O)", OpenFile));
-        toolbar.Items.Add(Button("Save", "Save (Ctrl+S)", () => SaveCurrent(false)));
+        revealButton = Button("Reveal Codes", "Reveal Codes", "View.RevealCodes");
+        toolbar.Items.Add(Button("New", "New", "File.New"));
+        toolbar.Items.Add(Button("Open", "Open", "File.Open"));
+        toolbar.Items.Add(Button("Save", "Save", "File.Save"));
         toolbar.Items.Add(new ToolStripSeparator());
-        toolbar.Items.Add(Button("Cut", "Cut (Ctrl+X)", () => view.Cut()));
-        toolbar.Items.Add(Button("Copy", "Copy (Ctrl+C)", () => view.Copy()));
-        toolbar.Items.Add(Button("Paste", "Paste (Ctrl+V)", () => view.Paste()));
+        toolbar.Items.Add(Button("Cut", "Cut", "Edit.Cut"));
+        toolbar.Items.Add(Button("Copy", "Copy", "Edit.Copy"));
+        toolbar.Items.Add(Button("Paste", "Paste", "Edit.Paste"));
         toolbar.Items.Add(new ToolStripSeparator());
-        toolbar.Items.Add(Button("Undo", "Undo (Ctrl+Z)", () => view.Undo()));
-        toolbar.Items.Add(Button("Redo", "Redo (Ctrl+Shift+Z)", () => view.Redo()));
+        toolbar.Items.Add(Button("Undo", "Undo", "Edit.Undo"));
+        toolbar.Items.Add(Button("Redo", "Redo", "Edit.Redo"));
         toolbar.Items.Add(new ToolStripSeparator());
-        toolbar.Items.Add(Button("Find", "Find and Replace (Ctrl+F)", ShowFind));
+        toolbar.Items.Add(Button("Find", "Find and Replace", "Edit.Find"));
         toolbar.Items.Add(revealButton);
         toolbar.Items.Add(new ToolStripSeparator());
 
@@ -86,9 +88,9 @@ public sealed partial class MainForm
             view.Focus();
         };
 
-        boldButton = Button("B", "Bold (Ctrl+B)", () => view.ToggleAttribute(Attr.Bold), true);
-        italicButton = Button("I", "Italic (Ctrl+I)", () => view.ToggleAttribute(Attr.Italic), true);
-        underlineButton = Button("U", "Underline (Ctrl+U)", () => view.ToggleAttribute(Attr.Underline), true);
+        boldButton = Button("B", "Bold", "Font.Bold", true);
+        italicButton = Button("I", "Italic", "Font.Italic", true);
+        underlineButton = Button("U", "Underline", "Font.Underline", true);
 
         propertyBar.Items.Add(fontBox);
         propertyBar.Items.Add(sizeBox);
@@ -97,13 +99,13 @@ public sealed partial class MainForm
         propertyBar.Items.Add(italicButton);
         propertyBar.Items.Add(underlineButton);
         propertyBar.Items.Add(new ToolStripSeparator());
-        foreach (var (text, tip, j) in new[]
+        foreach (var (text, tip, command) in new[]
                  {
-                     ("Left", "Left justification (Ctrl+L)", Justification.Left), ("Center", "Center (Ctrl+E)", Justification.Center),
-                     ("Right", "Right (Ctrl+R)", Justification.Right), ("Full", "Full (Ctrl+J)", Justification.Full),
+                     ("Left", "Left justification", "Justify.Left"), ("Center", "Center", "Justify.Center"),
+                     ("Right", "Right", "Justify.Right"), ("Full", "Full", "Justify.Full"),
                  })
         {
-            var b = Button(text, tip, () => view.SetJustification(j));
+            var b = Button(text, tip, command);
             justifyButtons.Add(b);
             propertyBar.Items.Add(b);
         }
@@ -179,8 +181,9 @@ public sealed partial class MainForm
             var lineInches = page.Top + (c.Top + (c.Line?.Baseline ?? 0) - 0) / 72.0;
             var posInches = page.Left + c.X / 72.0;
             positionLabel.Text = $"Pg {c.Page + 1} Ln {lineInches:0.00}\" Pos {posInches:0.00}\"";
-            modeLabel.Text = view.Typeover ? "Typeover" : "Insert";
-            documentLabel.Text = string.Join("   ", documents.Select(d => (d == current ? "[" + d.Title + "]" : d.Title)));
+            modeLabel.Text = view.Block ? "Block on" : view.Typeover ? "Typeover" : "Insert";
+            for (var i = 0; i < workspaceItems.Count; i++) workspaceItems[i].Checked = (int)settings.Workspace == i;
+            documentLabel.Text = settings.Workspace == Workspace.Classic ? $"Doc {documents.IndexOf(current) + 1}  {current.Title}     F3 Keys   Alt+= Menu" : string.Join("   ", documents.Select(d => (d == current ? "[" + d.Title + "]" : d.Title)));
         }
         finally { updatingBars = false; }
     }

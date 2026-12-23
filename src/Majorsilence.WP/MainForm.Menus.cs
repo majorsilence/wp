@@ -24,21 +24,19 @@ public sealed partial class MainForm
     private ToolStripMenuItem? undoItem;
     private ToolStripMenuItem? redoItem;
     private readonly List<ToolStripMenuItem> revealPositionItems = [];
+    private readonly List<ToolStripMenuItem> workspaceItems = [];
 
-    // A menu item. A null handler means the feature is not built yet: the item is shown disabled so the menu matches
-    // WordPerfect's but nothing pretends to work.
-    private static ToolStripMenuItem Item(string text, Action? handler, Keys shortcut = Keys.None, string? shortcutText = null)
+    // A menu item for a command. The keys come from the workspace (KeyMap).
+    private ToolStripMenuItem Item(string command, string text, Action handler)
     {
         var item = new ToolStripMenuItem(text);
-        if (handler is null) item.Enabled = false;
-        else item.Click += (_, _) => handler();
-        if (shortcut != Keys.None)
-        {
-            item.ShortcutKeys = shortcut;
-        }
-        else if (shortcutText is not null) item.ShortcutKeyDisplayString = shortcutText;
+        item.Click += (_, _) => handler();
+        commands.Add(command, new(text.Replace("&", "", StringComparison.Ordinal).TrimEnd('.'), handler, item));
         return item;
     }
+
+    // A feature that is not built yet: the item is shown disabled so the menu is complete but nothing pretends to work.
+    private static ToolStripMenuItem Unbuilt(string text) => new(text) { Enabled = false };
 
     private static ToolStripMenuItem SubMenu(string text, params ToolStripItem[] items)
     {
@@ -51,66 +49,71 @@ public sealed partial class MainForm
 
     private void BuildMenus()
     {
-        undoItem = Item("&Undo", () => view.Undo(), Keys.Control | Keys.Z);
-        redoItem = Item("&Redo", () => view.Redo(), Keys.Control | Keys.Shift | Keys.Z);
+        undoItem = Item("Edit.Undo", "&Undo", () => view.Undo());
+        redoItem = Item("Edit.Redo", "&Redo", () => view.Redo());
 
-        boldItem = Item("&Bold", () => view.ToggleAttribute(Attr.Bold), Keys.Control | Keys.B);
-        italicItem = Item("&Italic", () => view.ToggleAttribute(Attr.Italic), Keys.Control | Keys.I);
-        underlineItem = Item("&Underline", () => view.ToggleAttribute(Attr.Underline), Keys.Control | Keys.U);
+        boldItem = Item("Font.Bold", "&Bold", () => view.ToggleAttribute(Attr.Bold));
+        italicItem = Item("Font.Italic", "&Italic", () => view.ToggleAttribute(Attr.Italic));
+        underlineItem = Item("Font.Underline", "&Underline", () => view.ToggleAttribute(Attr.Underline));
 
         menu.Items.Add(SubMenu("&File",
-            Item("&New", NewDocument, Keys.Control | Keys.N),
-            Item("New from &Template...", NewFromTemplate),
-            Item("Save as T&emplate...", SaveAsTemplate),
-            Item("&Open...", OpenFile, Keys.Control | Keys.O),
-            Item("&Close", CloseCurrent, Keys.Control | Keys.F4),
+            Item("File.New", "&New", NewDocument),
+            Item("File.NewFromTemplate", "New from &Template...", NewFromTemplate),
+            Item("File.SaveAsTemplate", "Save as T&emplate...", SaveAsTemplate),
+            Item("File.Open", "&Open...", OpenFile),
+            Item("File.Close", "&Close", CloseCurrent),
             Sep(),
-            Item("&Save", () => SaveCurrent(false), Keys.Control | Keys.S),
-            Item("Save &As...", () => SaveCurrent(true), Keys.F3),
-            Item("Save as &PDF...", SaveAsPdf),
-            Item("&Export to DOCX / ODT...", ExportCopy),
-            Item("Publish to e&Book...", PublishToEbook),
+            Item("File.Save", "&Save", () => SaveCurrent(false)),
+            Item("File.SaveAs", "Save &As...", () => SaveCurrent(true)),
+            Item("File.SaveAsPdf", "Save as &PDF...", SaveAsPdf),
+            Item("File.Export", "&Export to DOCX / ODT...", ExportCopy),
+            Item("File.PublishToEbook", "Publish to e&Book...", PublishToEbook),
             Sep(),
-            Item("&Print...", PrintDocument, Keys.Control | Keys.P),
-            Item("Print Pre&view", PrintPreview),
+            Item("File.Print", "&Print...", PrintDocument),
+            Item("File.PrintPreview", "Print Pre&view", PrintPreview),
             Sep(),
-            Item("Document &Properties...", null),
+            Unbuilt("Document &Properties..."),
             Sep(),
-            Item("E&xit", Close, Keys.Alt | Keys.F4)));
+            Item("File.Exit", "E&xit", Close)));
 
         menu.Items.Add(SubMenu("&Edit",
             undoItem,
             redoItem,
             Sep(),
-            Item("Cu&t", () => view.Cut(), Keys.Control | Keys.X),
-            Item("&Copy", () => view.Copy(), Keys.Control | Keys.C),
-            Item("&Paste", () => view.Paste(), Keys.Control | Keys.V),
-            Item("Paste &Special...", null),
+            Item("Edit.Cut", "Cu&t", () => view.Cut()),
+            Item("Edit.Copy", "&Copy", () => view.Copy()),
+            Item("Edit.Paste", "&Paste", () => view.Paste()),
+            Unbuilt("Paste &Special..."),
             Sep(),
-            Item("Select &All", () => view.SelectAll(), Keys.Control | Keys.A),
+            Item("Edit.SelectAll", "Select &All", () => view.SelectAll()),
             Sep(),
-            Item("&Find and Replace...", ShowFind, Keys.Control | Keys.F),
-            Item("Find &Code...", ShowFindCode),
-            Item("Find &Next", () => view.FindNext(), Keys.Shift | Keys.F2),
-            Item("Find Pre&vious", () => view.FindNext(true), Keys.Alt | Keys.F2),
-            Item("&Go To...", GoToPage, Keys.Control | Keys.G)));
+            Item("Edit.Find", "&Find and Replace...", ShowFind),
+            Item("Edit.FindCode", "Find &Code...", ShowFindCode),
+            Item("Edit.FindNext", "Find &Next", () => view.FindNext()),
+            Item("Edit.FindPrevious", "Find Pre&vious", () => view.FindNext(true)),
+            Item("Edit.GoTo", "&Go To...", GoToPage)));
 
-        draftItem = Item("&Draft", () => SetViewMode(ViewMode.Draft), Keys.Control | Keys.F5);
-        pageItem = Item("&Page", () => SetViewMode(ViewMode.Page), Keys.Alt | Keys.F5);
-        quickCorrectItem = Item("&QuickCorrect", () => view.QuickCorrectEnabled = !view.QuickCorrectEnabled);
+        draftItem = Item("View.Draft", "&Draft", () => SetViewMode(ViewMode.Draft));
+        pageItem = Item("View.Page", "&Page", () => SetViewMode(ViewMode.Page));
+        quickCorrectItem = Item("Tools.QuickCorrect", "&QuickCorrect", () => view.QuickCorrectEnabled = !view.QuickCorrectEnabled);
         quickCorrectItem.Checked = true;
-        spellItem = Item("Spell &as You Go", () => view.SpellCheckAsYouGo = !view.SpellCheckAsYouGo);
+        spellItem = Item("Tools.SpellAsYouGo", "Spell &as You Go", () => view.SpellCheckAsYouGo = !view.SpellCheckAsYouGo);
         spellItem.Checked = true;
-        twoPagesItem = Item("&Two Pages", () => SetViewMode(ViewMode.TwoPages));
-        revealItem = Item("Reveal &Codes", () => SetRevealCodes(!revealVisible), Keys.Alt | Keys.F3);
-        shadowItem = Item("&Shadow Cursor", () => view.ShadowCursor = !view.ShadowCursor);
-        guidelinesItem = Item("&Guidelines", () => view.ShowGuidelines = !view.ShowGuidelines);
-        rulerItem = Item("&Ruler", () => ruler.Visible = !ruler.Visible, Keys.Alt | Keys.Shift | Keys.F3);
+        twoPagesItem = Item("View.TwoPages", "&Two Pages", () => SetViewMode(ViewMode.TwoPages));
+        revealItem = Item("View.RevealCodes", "Reveal &Codes", () => SetRevealCodes(!revealVisible));
+        shadowItem = Item("View.ShadowCursor", "&Shadow Cursor", () => view.ShadowCursor = !view.ShadowCursor);
+        guidelinesItem = Item("View.Guidelines", "&Guidelines", () => view.ShowGuidelines = !view.ShowGuidelines);
+        rulerItem = Item("View.Ruler", "&Ruler", () => ruler.Visible = !ruler.Visible);
         foreach (var (text, pos) in new[] { ("&Bottom", RevealCodesPosition.Bottom), ("&Left", RevealCodesPosition.Left), ("&Right", RevealCodesPosition.Right) })
         {
-            var item = Item(text, () => SetRevealPosition(pos));
+            var item = Item("RevealCodes." + pos, text, () => SetRevealPosition(pos));
             revealPositionItems.Add(item);
         }
+
+        workspaceItems.Clear();
+        workspaceItems.Add(Item("Workspace.Standard", "&Standard", () => SetWorkspace(Workspace.Standard)));
+        workspaceItems.Add(Item("Workspace.WordLike", "&Word-like Keys", () => SetWorkspace(Workspace.WordLike)));
+        workspaceItems.Add(Item("Workspace.Classic", "&Classic (blue screen)", () => SetWorkspace(Workspace.Classic)));
 
         menu.Items.Add(SubMenu("&View",
             draftItem,
@@ -118,127 +121,127 @@ public sealed partial class MainForm
             twoPagesItem,
             Sep(),
             SubMenu("&Zoom",
-                Item("&50%", () => view.Zoom = 0.5),
-                Item("&75%", () => view.Zoom = 0.75),
-                Item("&100%", () => view.Zoom = 1.0),
-                Item("1&50%", () => view.Zoom = 1.5),
-                Item("&200%", () => view.Zoom = 2.0),
-                Item("Page &Width", ZoomPageWidth),
-                Item("&Full Page", ZoomFullPage)),
+                Item("Zoom.50", "&50%", () => view.Zoom = 0.5),
+                Item("Zoom.75", "&75%", () => view.Zoom = 0.75),
+                Item("Zoom.100", "&100%", () => view.Zoom = 1.0),
+                Item("Zoom.150", "1&50%", () => view.Zoom = 1.5),
+                Item("Zoom.200", "&200%", () => view.Zoom = 2.0),
+                Item("Zoom.PageWidth", "Page &Width", ZoomPageWidth),
+                Item("Zoom.FullPage", "&Full Page", ZoomFullPage)),
             Sep(),
             revealItem,
             SubMenu("Reveal Codes &Position", [.. revealPositionItems]),
+            SubMenu("&Workspace", [.. workspaceItems]),
             rulerItem,
             guidelinesItem,
             shadowItem,
-            Item("&Toolbars...", null),
-            Item("&Guidelines", null),
-            Item("&Shadow Cursor", null),
-            Item("Show &Symbols", null)));
+            Unbuilt("&Toolbars..."),
+            Unbuilt("Show &Symbols")));
 
         menu.Items.Add(SubMenu("&Insert",
-            Item("&Date/Time", InsertDate, Keys.Control | Keys.D),
-            Item("&Symbol...", ShowSymbols, Keys.Control | Keys.W),
-            Item("&Page Break", () => InsertCode(Element.HPg), Keys.Control | Keys.Shift | Keys.Enter),
-            Item("Column Brea&k", () => InsertCode(new Element(CodeKind.ColumnBreak))),
+            Item("Insert.Date", "&Date/Time", InsertDate),
+            Item("Insert.Symbol", "&Symbol...", ShowSymbols),
+            Item("Insert.PageBreak", "&Page Break", () => InsertCode(Element.HPg)),
+            Item("Insert.ColumnBreak", "Column Brea&k", () => InsertCode(new Element(CodeKind.ColumnBreak))),
             Sep(),
-            Item("Header &A...", () => EditHeaderFooter(true)),
-            Item("&Footer A...", () => EditHeaderFooter(false)),
-            Item("Header &B (even pages)...", () => EditHeaderFooter(true, true)),
-            Item("Footer B (even pages)...", () => EditHeaderFooter(false, true)),
-            Item("&Footnote...", () => InsertFootnote(false)),
-            Item("&Endnote...", () => InsertFootnote(true)),
-            Item("&Bullets", () => view.ToggleList(false)),
-            Item("&Numbering", () => view.ToggleList(true)),
+            Item("Insert.HeaderA", "Header &A...", () => EditHeaderFooter(true)),
+            Item("Insert.FooterA", "&Footer A...", () => EditHeaderFooter(false)),
+            Item("Insert.HeaderB", "Header &B (even pages)...", () => EditHeaderFooter(true, true)),
+            Item("Insert.FooterB", "Footer B (even pages)...", () => EditHeaderFooter(false, true)),
+            Item("Insert.Footnote", "&Footnote...", () => InsertFootnote(false)),
+            Item("Insert.Endnote", "&Endnote...", () => InsertFootnote(true)),
+            Item("Insert.Bullets", "&Bullets", () => view.ToggleList(false)),
+            Item("Insert.Numbering", "&Numbering", () => view.ToggleList(true)),
             SubMenu("&Outline",
-                Item("&Outline Numbers", () => view.ToggleOutline()),
-                Item("&Demote (next level)", () => view.ChangeOutlineLevel(1)),
-                Item("&Promote (previous level)", () => view.ChangeOutlineLevel(-1))),
-            Item("Page &Number...", InsertPageNumber),
-            Item("&Table...", CreateTable),
-            Item("&Image...", InsertPicture),
-            Item("&Horizontal Line", () => view.InsertHorizontalLine()),
-            Item("Text &Box...", InsertTextBox)));
+                Item("Outline.Numbers", "&Outline Numbers", () => view.ToggleOutline()),
+                Item("Outline.Demote", "&Demote (next level)", () => view.ChangeOutlineLevel(1)),
+                Item("Outline.Promote", "&Promote (previous level)", () => view.ChangeOutlineLevel(-1))),
+            Item("Insert.PageNumber", "Page &Number...", InsertPageNumber),
+            Item("Insert.Table", "&Table...", CreateTable),
+            Item("Insert.Image", "&Image...", InsertPicture),
+            Item("Insert.HorizontalLine", "&Horizontal Line", () => view.InsertHorizontalLine()),
+            Item("Insert.TextBox", "Text &Box...", InsertTextBox)));
 
         justifyItems.Clear();
-        foreach (var (text, j, key) in new[]
+        foreach (var (text, j, name) in new[]
                  {
-                     ("&Left", Justification.Left, Keys.Control | Keys.L), ("&Center", Justification.Center, Keys.Control | Keys.E),
-                     ("&Right", Justification.Right, Keys.Control | Keys.R), ("&Full", Justification.Full, Keys.Control | Keys.J),
-                     ("&All", Justification.FullAllLines, Keys.None),
+                     ("&Left", Justification.Left, "Justify.Left"), ("&Center", Justification.Center, "Justify.Center"),
+                     ("&Right", Justification.Right, "Justify.Right"), ("&Full", Justification.Full, "Justify.Full"),
+                     ("&All", Justification.FullAllLines, "Justify.All"),
                  })
         {
-            justifyItems.Add(Item(text, () => view.SetJustification(j), key));
+            justifyItems.Add(Item(name, text, () => view.SetJustification(j)));
         }
 
         menu.Items.Add(SubMenu("F&ormat",
-            Item("&Font...", ShowFontDialog, Keys.F9),
+            Item("Format.Font", "&Font...", ShowFontDialog),
             SubMenu("&Text",
                 boldItem,
                 italicItem,
                 underlineItem,
-                Item("&Double Underline", () => view.ToggleAttribute(Attr.DoubleUnderline)),
-                Item("&Strikeout", () => view.ToggleAttribute(Attr.Strikeout)),
-                Item("Su&perscript", () => view.ToggleAttribute(Attr.Superscript)),
-                Item("Su&bscript", () => view.ToggleAttribute(Attr.Subscript)),
-                Item("S&mall Caps", () => view.ToggleAttribute(Attr.SmallCaps)),
-                Item("&Redline", () => view.ToggleAttribute(Attr.Redline))),
-            Item("&QuickFormat: Copy Format", view.CopyFormat),
-            Item("QuickFormat: &Apply Format", view.ApplyFormat),
+                Item("Font.DoubleUnderline", "&Double Underline", () => view.ToggleAttribute(Attr.DoubleUnderline)),
+                Item("Font.Strikeout", "&Strikeout", () => view.ToggleAttribute(Attr.Strikeout)),
+                Item("Font.Superscript", "Su&perscript", () => view.ToggleAttribute(Attr.Superscript)),
+                Item("Font.Subscript", "Su&bscript", () => view.ToggleAttribute(Attr.Subscript)),
+                Item("Font.SmallCaps", "S&mall Caps", () => view.ToggleAttribute(Attr.SmallCaps)),
+                Item("Font.Redline", "&Redline", () => view.ToggleAttribute(Attr.Redline))),
+            Item("Format.CopyFormat", "&QuickFormat: Copy Format", view.CopyFormat),
+            Item("Format.ApplyFormat", "QuickFormat: &Apply Format", view.ApplyFormat),
             SubMenu("&Justification", [.. justifyItems]),
             SubMenu("Line &Spacing",
-                Item("&Single", () => SetSpacing(1)),
-                Item("&1.5 lines", () => SetSpacing(1.5)),
-                Item("&Double", () => SetSpacing(2))),
+                Item("Spacing.Single", "&Single", () => SetSpacing(1)),
+                Item("Spacing.OneAndHalf", "&1.5 lines", () => SetSpacing(1.5)),
+                Item("Spacing.Double", "&Double", () => SetSpacing(2))),
             Sep(),
-            Item("&Margins / Page Setup...", ShowPageSetup, Keys.Control | Keys.F8),
-            Item("Make It &Fit...", ShowMakeItFit),
-            Item("&Styles...", ShowStyles, Keys.Alt | Keys.F8),
-            Item("&Tab Set...", ShowTabSet),
-            Item("&Columns...", ShowColumns),
-            Item("&Indent", () => InsertCode(new Element(CodeKind.Indent)), Keys.F7),
-            Item("&Hanging Indent", () => { InsertCode(new Element(CodeKind.Indent)); InsertCode(new Element(CodeKind.BackTab)); }, Keys.Control | Keys.F7),
-            Item("Ce&nter Line", () => InsertCode(new Element(CodeKind.Center)), Keys.Shift | Keys.F7),
-            Item("Flus&h Right", () => InsertCode(new Element(CodeKind.FlushRight)), Keys.Alt | Keys.F7),
-            Item("&QuickFormat", null)));
+            Item("Format.Page", "&Margins / Page Setup...", ShowPageSetup),
+            Item("Format.MakeItFit", "Make It &Fit...", ShowMakeItFit),
+            Item("Format.Styles", "&Styles...", ShowStyles),
+            Item("Format.TabSet", "&Tab Set...", ShowTabSet),
+            Item("Format.Columns", "&Columns...", ShowColumns),
+            Item("Format.Indent", "&Indent", () => InsertCode(new Element(CodeKind.Indent))),
+            Item("Format.DoubleIndent", "Dou&ble Indent", () => InsertCode(new Element(CodeKind.IndentBoth))),
+            Item("Format.HangingIndent", "&Hanging Indent", () => { InsertCode(new Element(CodeKind.Indent)); InsertCode(new Element(CodeKind.BackTab)); }),
+            Item("Format.CenterLine", "Ce&nter Line", () => InsertCode(new Element(CodeKind.Center))),
+            Item("Format.FlushRight", "Flus&h Right", () => InsertCode(new Element(CodeKind.FlushRight)))));
 
         menu.Items.Add(SubMenu("T&able",
-            Item("&Create...", CreateTable, Keys.F12),
-            Item("Insert &Row", () => view.InsertTableRow()),
-            Item("&Next Cell", () => view.MoveToCell(1), Keys.None),
-            Item("&Format...", ShowTableFormat, shortcutText: "Ctrl+F12"),
-            Item("&Borders / Fill...", ShowTableFormat, shortcutText: "Shift+F12"),
-            Item("&Join Cell Right", () => view.JoinCellRight()),
-            Item("&Split Cell", () => view.SplitCell()),
-            Item("&Delete Table", () => view.DeleteTable()),
-            Item("&Formula...", ShowFormula)));
+            Item("Table.Create", "&Create...", CreateTable),
+            Item("Table.InsertRow", "Insert &Row", () => view.InsertTableRow()),
+            Item("Table.NextCell", "&Next Cell", () => view.MoveToCell(1)),
+            Item("Table.Format", "&Format...", ShowTableFormat),
+            Item("Table.Borders", "&Borders / Fill...", ShowTableFormat),
+            Item("Table.JoinCell", "&Join Cell Right", () => view.JoinCellRight()),
+            Item("Table.SplitCell", "&Split Cell", () => view.SplitCell()),
+            Item("Table.Delete", "&Delete Table", () => view.DeleteTable()),
+            Item("Table.Formula", "&Formula...", ShowFormula)));
 
         menu.Items.Add(SubMenu("&Tools",
-            Item("&Spell Check...", ShowSpellCheck, Keys.Control | Keys.F1),
+            Item("Tools.SpellCheck", "&Spell Check...", ShowSpellCheck),
             spellItem,
-            Item("&Thesaurus...", ShowThesaurus, Keys.Alt | Keys.F1),
-            Item("&Grammar Check...", ShowGrammarCheck, Keys.Alt | Keys.Shift | Keys.F1),
+            Item("Tools.Thesaurus", "&Thesaurus...", ShowThesaurus),
+            Item("Tools.GrammarCheck", "&Grammar Check...", ShowGrammarCheck),
             quickCorrectItem,
             Sep(),
-            Item("&Word Count", ShowWordCount),
-            Item("&Sort...", ShowSort, Keys.Alt | Keys.F9),
-            Item("&Merge...", ShowMerge, Keys.Shift | Keys.F9),
+            Item("Tools.WordCount", "&Word Count", ShowWordCount),
+            Item("Tools.Sort", "&Sort...", ShowSort),
+            Item("Tools.Merge", "&Merge...", ShowMerge),
             SubMenu("&Redact",
-                Item("&Mark / Unmark Text", MarkForRedaction),
-                Item("&Save Redacted Copy...", ShowRedaction)),
-            Item("Ma&cro", null),
+                Item("Tools.MarkForRedaction", "&Mark / Unmark Text", MarkForRedaction),
+                Item("Tools.SaveRedacted", "&Save Redacted Copy...", ShowRedaction)),
+            Unbuilt("Ma&cro"),
             Sep(),
-            Item("Se&ttings...", ShowSettings, Keys.Alt | Keys.F12)));
+            Item("Tools.Settings", "Se&ttings...", ShowSettings)));
 
         windowMenu = SubMenu("&Window",
-            Item("&Cascade", null),
-            Item("Tile &Horizontally", null),
-            Item("Tile &Vertically", null),
+            Unbuilt("&Cascade"),
+            Unbuilt("Tile &Horizontally"),
+            Unbuilt("Tile &Vertically"),
             Sep());
         menu.Items.Add(windowMenu);
 
         menu.Items.Add(SubMenu("&Help",
-            Item("&About Majorsilence.WP", ShowAbout)));
+            Item("Help.Keys", "&Keys...", ShowKeys),
+            Item("Help.About", "&About Majorsilence.WP", ShowAbout)));
     }
 
     private void RebuildWindowMenu()
@@ -367,9 +370,7 @@ public sealed partial class MainForm
 
     private void ShowSettings()
     {
-        settings.SpellAsYouGo = view.SpellCheckAsYouGo;
-        settings.QuickCorrect = view.QuickCorrectEnabled;
-        settings.View = view.Mode;
+        KeepViewSettings();
         using var dialog = new SettingsDialog(settings);
         while (true)
         {
@@ -378,10 +379,9 @@ public sealed partial class MainForm
             MessageBox.Show(this, problem, "Settings", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
-        var result = dialog.Result.Normalised();
-        ApplySettings(result);
-        if (!result.Save())
-            MessageBox.Show(this, "The settings are in effect but could not be saved.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        ApplySettings(dialog.Result.Normalised());
+        UpdateBars();
+        SaveSettings();
     }
 
     private void InsertFootnote(bool endnote)
