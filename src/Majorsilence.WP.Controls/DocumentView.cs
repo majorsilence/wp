@@ -484,6 +484,7 @@ public class DocumentView : Control
         var pages = layout.Pages;
         var viewH = ClientSize.Height;
         var sel = Selection;
+        selectedPicture = sel.End == sel.Start + 1 ? document[sel.Start].Data as PictureData : null;
         using var white = new SolidBrush(colors.Page);
         using var shadow = new SolidBrush(Color.FromArgb(70, 0, 0, 0));
         using var selBrush = new SolidBrush(colors.Selection);
@@ -533,8 +534,8 @@ public class DocumentView : Control
             foreach (var line in pages[pi].Lines)
             {
                 var ly = tt + line.Top * PxPerPoint;
-                if (ly > viewH) break;
-                if (ly + line.Floats.Select(f => f.Height).Append(line.Height).Max() * PxPerPoint < 0) continue;
+                if (ly + line.Floats.Select(f => f.Drop).Append(0).Min() * PxPerPoint > viewH) continue;
+                if (ly + line.Floats.Select(f => f.Drop + f.Height).Append(line.Height).Max() * PxPerPoint < 0) continue;
                 if (sel.End > sel.Start && sel.End > line.Start && sel.Start < line.End) PaintSelection(g, selBrush, line, sel, tl, ly);
                 PaintLine(g, line, tl, ly);
             }
@@ -1180,6 +1181,9 @@ public class DocumentView : Control
         return line.Left + last.X + last.Width;
     }
 
+    // The picture that is selected by itself, which gets a frame.
+    private PictureData? selectedPicture;
+
     private void PaintPicture(Graphics g, PictureData picture, RectangleF at)
     {
         // A picture may have no background of its own, being made for paper.
@@ -1189,12 +1193,15 @@ public class DocumentView : Control
         else if (PictureImage(picture) is { } img) g.DrawImage(img, at);
         else
             using (var missing = new Pen(Color.Gray, 1)) g.DrawRectangle(missing, at.X, at.Y, at.Width, at.Height);
+        if (!ReferenceEquals(selectedPicture, picture)) return;
+        using var frame = new Pen(Color.FromArgb(0x00, 0x78, 0xD4), 2);
+        g.DrawRectangle(frame, at.X, at.Y, at.Width, at.Height);
     }
 
     private void PaintLine(Graphics g, Line line, double tl, double ly)
     {
         foreach (var f in line.Floats)
-            PaintPicture(g, f.Picture, new RectangleF((float)(tl + (line.BlockX + f.X) * PxPerPoint), (float)ly, (float)(f.Width * PxPerPoint), (float)(f.Height * PxPerPoint)));
+            PaintPicture(g, f.Picture, new RectangleF((float)(tl + (line.BlockX + f.X) * PxPerPoint), (float)(ly + f.Drop * PxPerPoint), (float)(f.Width * PxPerPoint), (float)(f.Height * PxPerPoint)));
         foreach (var a in line.Atoms)
         {
             if (a.Kind == AtomKind.Gap) continue;
@@ -1952,6 +1959,13 @@ public class DocumentView : Control
         Focus();
         if (e.Button != MouseButtons.Left || KeyboardOnly) return;
         var (page, x, y) = ToPage(e.X, e.Y);
+        if ((ModifierKeys & Keys.Shift) == 0 && layout.PictureAt(page, x, y) is >= 0 and var picture)
+        {
+            Block = false;
+            Select(picture, picture + 1);
+            return;
+        }
+
         var index = layout.HitTest(page, x, y);
         if (e.Clicks >= 3) Select(document.ParagraphStart(index), Math.Min(document.Count, document.ParagraphEnd(index) + 1));
         else if (e.Clicks == 2 && SelectObject(CodeKind.Equation, page, x, index)) EquationActivated?.Invoke(this, EventArgs.Empty);

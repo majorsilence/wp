@@ -144,13 +144,16 @@ public sealed class Line
 /// <param name="X">The left edge from the left of the column, in points.</param>
 /// <param name="Width">The width in points.</param>
 /// <param name="Height">The height in points.</param>
-public sealed record FloatingPicture(PictureData Picture, double X, double Width, double Height);
+/// <param name="Drop">How far below the top of its line it starts, in points; negative above it.</param>
+/// <param name="TakesRoom">Whether the line goes to the next page when the picture does not fit on this one.</param>
+public sealed record FloatingPicture(PictureData Picture, double X, double Width, double Height, double Drop = 0, bool TakesRoom = true);
 
 /// <summary>Where lines beside a floating picture may go.</summary>
 /// <param name="Left">Beside a picture at the left, where text may start, from the left of the column, in points; otherwise 0.</param>
 /// <param name="Width">Beside a picture at the right, where text must end.</param>
-/// <param name="Remaining">How much of the picture's height is still to pass.</param>
-public sealed record FloatArea(double Left, double Width, double Remaining);
+/// <param name="Remaining">How far below the top of the next line the picture ends.</param>
+/// <param name="Skip">How far below the top of the next line it starts; lines above it have the full width.</param>
+public sealed record FloatArea(double Left, double Width, double Remaining, double Skip = 0);
 
 /// <summary>The lines of one paragraph, from its first element up to and including its ending code.</summary>
 public sealed class ParagraphLayout

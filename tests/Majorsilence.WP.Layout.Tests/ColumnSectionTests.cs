@@ -95,6 +95,67 @@ public class FloatingPictureTests
         Assert.True(lines[beside.Count].Atoms.Count(a => a.Text == "word") > beside[0].Atoms.Count(a => a.Text == "word"));
     }
 
+    private static WpDocument With(PictureData picture, int before, int side = 1)
+    {
+        var doc = WpDocument.FromText(string.Concat(Enumerable.Repeat("\n", before)) + string.Join(' ', Enumerable.Repeat("word", 1200)));
+        doc.Insert(before, [new Element(CodeKind.Picture, side, picture)]);
+        return doc;
+    }
+
+    private static bool Narrow(Line l) => l.Left + l.Atoms.First(a => a.Kind == AtomKind.Word).X > 100;
+
+    [Fact]
+    public void A_picture_down_in_its_paragraph_leaves_the_lines_above_it_alone()
+    {
+        var layout = new DocumentLayout(With(new PictureData([1], 100, 40) { FloatDrop = 30 }, 0), new FixedWidthMeasurer());
+        var lines = layout.Pages[0].Lines;
+
+        Assert.Equal(30, Assert.Single(lines[0].Floats).Drop);
+        Assert.All(lines.Take(20), l => Assert.Equal(l.Top + l.Height > 30.5 && l.Top < 69.5, Narrow(l)));
+        Assert.True(lines[2].Top < 30 && Narrow(lines[2]));
+    }
+
+    [Theory]
+    [InlineData(200)]   // below its paragraph
+    [InlineData(20)]    // above it, where the lines are empty
+    public void A_picture_placed_on_the_page_goes_there(double top)
+    {
+        var picture = new PictureData([1], 100, 40) { PageTop = top };
+        var doc = With(picture, 5);
+        var layout = new DocumentLayout(doc, new FixedWidthMeasurer());
+
+        var line = layout.Pages[0].Lines.Single(l => l.Floats.Count > 0);
+        Assert.Equal(top, line.Top + line.Floats[0].Drop, 3);
+        Assert.All(layout.Pages[0].Lines.Where(l => l.Atoms.Any(a => a.Kind == AtomKind.Word)), l => Assert.Equal(l.Top + l.Height > top + 0.5 && l.Top < top + 39.5, Narrow(l)));
+        Assert.Equal(5, layout.PictureAt(0, 50, top + 20));
+        Assert.Equal(-1, layout.PictureAt(0, 50, top + 45));
+
+        // It stays there when lines are added above.
+        doc.Insert(0, WpDocument.ToElements("a\n\n"));
+        line = layout.Pages[0].Lines.Single(l => l.Floats.Count > 0);
+        Assert.Equal(8, layout.PictureAt(0, 50, line.Top + line.Floats[0].Drop + 20));
+        Assert.Equal(top, line.Top + line.Floats[0].Drop, 3);
+    }
+
+    [Fact]
+    public void A_picture_placed_over_text_stays_beside_its_own_paragraph()
+    {
+        var doc = WpDocument.FromText(string.Concat(Enumerable.Repeat("text\n", 40)) + "end");
+        doc.Insert(doc.Count - 3, [new Element(CodeKind.Picture, 1, new PictureData([1], 100, 300) { PageTop = 10 })]);
+        var layout = new DocumentLayout(doc, new FixedWidthMeasurer());
+
+        var line = layout.Pages.SelectMany(p => p.Lines).Single(l => l.Floats.Count > 0);
+        Assert.Equal((1, 0.0, 0.0), (line.Page, line.Top, line.Floats[0].Drop));   // no room for it below the text
+    }
+
+    [Fact]
+    public void A_picture_at_the_foot_of_the_page_does_not_run_off_it()
+    {
+        var layout = new DocumentLayout(With(new PictureData([1], 100, 400) { PageTop = 600 }, 0), new FixedWidthMeasurer());
+
+        Assert.Equal(648 - 400, layout.Pages[0].Lines[0].Floats[0].Drop, 3);
+    }
+
     [Fact]
     public void An_indent_that_already_clears_a_picture_at_the_left_is_not_added_to_it()
     {

@@ -37,7 +37,10 @@ public sealed class DocumentLayout
     {
         get
         {
-            if (dirtyPages) Paginate();
+            if (!dirtyPages) return pages;
+            // Where a line lands decides how far from it a picture placed on the page is, which may move other lines.
+            Paginate();
+            for (var n = 0; n < 4 && PlaceOnPages(); n++) Paginate();
             return pages;
         }
     }
@@ -69,11 +72,63 @@ public sealed class DocumentLayout
             var before = x - gap;
             var after = width - (x + picture.Width) - gap;
             if (picture.Width > width || Math.Max(before, after) < narrowest) return null;
-            floats.Add(new FloatingPicture(picture, x, picture.Width, picture.Height));
-            return before >= after ? new FloatArea(0, before, picture.Height) : new FloatArea(width - after, width, picture.Height);
+            var (drop, takesRoom) = picture.PageTop is null ? (Math.Max(0, picture.FloatDrop), true) : placed.TryGetValue(picture, out var known) ? known : (0, false);
+            floats.Add(new FloatingPicture(picture, x, picture.Width, picture.Height, drop, takesRoom));
+            if (picture.Height + drop <= 0.5) return null;   // wholly above
+            return before >= after ? new FloatArea(0, before, picture.Height + drop, Math.Max(0, drop)) : new FloatArea(width - after, width, picture.Height + drop, Math.Max(0, drop));
         }
 
         return null;
+    }
+
+    // How far from their lines pictures placed on the page are, and whether they need room below the line.
+    private readonly Dictionary<PictureData, (double Drop, bool TakesRoom)> placed = new(ReferenceEqualityComparer.Instance);
+
+    // Moves the pictures that have a place on the page to it. Returns whether any moved.
+    private bool PlaceOnPages()
+    {
+        var moved = new List<int>();
+        var room = doc.Page.TextHeight * 72;
+        foreach (var page in pages)
+            foreach (var line in page.Lines)
+                foreach (var f in line.Floats)
+                {
+                    if (f.Picture.PageTop is not { } top || (placed.TryGetValue(f.Picture, out var known) && known.TakesRoom)) continue;
+                    top = Math.Max(0, Math.Min(top, room - f.Height));
+                    var drop = top - line.Top;
+                    // Text above has been set at full width: the picture may only reach up over empty lines.
+                    var covers = drop < 0 && page.Lines.Any(l => l.BlockX == line.BlockX && l.Top < line.Top && l.Top + l.Height > top + 1 && (l.Floats.Count > 0 || l.Atoms.Any(a => a.Kind is not (AtomKind.Gap or AtomKind.Space))));
+                    if (covers) drop = 0;
+                    if (Math.Abs(drop - f.Drop) < 0.5 && !covers) continue;
+                    placed[f.Picture] = (drop, covers);
+                    moved.Add(ParagraphAt(0, line.Start));
+                }
+
+        foreach (var at in moved)
+            for (var k = at; k < paragraphs.Count; k++)
+            {
+                paragraphs[k] = LayoutParagraph(paragraphs[k].Start, paragraphs[k].StartState, k > 0 ? paragraphs[k - 1] : null);
+                if (k + 1 < paragraphs.Count && paragraphs[k + 1].StartFloat == paragraphs[k].EndFloat) break;
+            }
+
+        return moved.Count > 0;
+    }
+
+    /// <summary>Gets the index of the picture at a point of a page's text area (in points), or -1.</summary>
+    public int PictureAt(int page, double x, double y)
+    {
+        if (page < 0 || page >= Pages.Count) return -1;
+        foreach (var line in Pages[page].Lines)
+        {
+            foreach (var f in line.Floats)
+                if (x >= line.BlockX + f.X && x <= line.BlockX + f.X + f.Width && y >= line.Top + f.Drop && y <= line.Top + f.Drop + f.Height)
+                    for (var i = line.Start; i < doc.Count; i++)
+                        if (ReferenceEquals(doc[i].Data, f.Picture)) return i;
+            foreach (var a in line.Atoms)
+                if (a.Kind == AtomKind.Picture && x >= line.Left + a.X && x <= line.Left + a.X + a.Width && y <= line.Top + line.Baseline && y >= line.Top + line.Baseline - a.PictureHeight) return a.Start;
+        }
+
+        return -1;
     }
 
     private static bool IsFloating(Element e, List<FloatingPicture> floats, ParagraphLayout p)
@@ -122,6 +177,7 @@ public sealed class DocumentLayout
     public void Rebuild()
     {
         paragraphs.Clear();
+        placed.Clear();
         var state = new TextState(doc.InitialFontName, doc.InitialFontSize);
         var at = 0;
         ParagraphLayout? prev = null;
@@ -318,7 +374,17 @@ public sealed class DocumentLayout
         // A picture at the left stays beside the text when the columns change; room measured at the right does not.
         var area = p.TableStart < 0 && previous is not null && !previous.PageBreakAfter && (previous.Columns == p.Columns || p.StartFloat is { Left: > 0 }) ? p.StartFloat : null;
         if (p.TableStart < 0 && area is null) area = FloatFor(start, fullWidth, floats);
-        if (area is { Left: <= 0 }) avail = area.Width;
+        // A line keeps clear of the picture as soon as it would reach down to it.
+        bool Beside()
+        {
+            if (area is not { } next) return false;
+            if (next.Skip <= 0) return true;
+            var (ascent, descent) = measurer.Metrics(FontOf(state));
+            return next.Skip < (ascent + descent) * state.LineSpacing - 0.5;
+        }
+
+        var beside = Beside();
+        if (beside && area is { Left: <= 0 }) avail = area.Width;
         var cleared = 0.0;   // how far the line's text was moved right to clear a picture at the left
         p.StartTabs = previous?.EndTabs;
         var tabSet = p.StartTabs;
@@ -346,10 +412,10 @@ public sealed class DocumentLayout
             p.Lines.Add(line);
             if (area is null) return;
             cleared = 0;
-            area = area with { Remaining = area.Remaining - line.Height };
-            if (area.Remaining > 0.5) return;
-            area = null;
-            avail = fullWidth;
+            area = area with { Remaining = area.Remaining - line.Height, Skip = Math.Max(0, area.Skip - line.Height) };
+            if (area.Remaining <= 0.5) area = null;
+            beside = Beside();
+            avail = beside && area is { Left: <= 0 } ? area.Width : fullWidth;
         }
 
         void StartNext(int at)
@@ -365,7 +431,7 @@ public sealed class DocumentLayout
         // far as it must to clear the picture.
         void ClearPicture()
         {
-            if (area is { Left: > 0 } && x < area.Left && pending.Any(a => a.Kind != AtomKind.Gap) && line.Atoms.All(a => a.Kind is AtomKind.Gap or AtomKind.Space))
+            if (beside && area is { Left: > 0 } && x < area.Left && pending.Any(a => a.Kind != AtomKind.Gap) && line.Atoms.All(a => a.Kind is AtomKind.Gap or AtomKind.Space))
             {
                 cleared = area.Left - x;
                 x = area.Left;
@@ -1022,7 +1088,7 @@ public sealed class DocumentLayout
                 NumberParagraphs(line, outline);
                 var notes = NotesOn(line, noteNumber);
                 var noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && notes.Count > 0 ? NoteSeparator : 0);
-                var needed = line.Floats.Count == 0 ? line.Height : Math.Max(line.Height, line.Floats.Max(f => f.Height));
+                var needed = line.Floats.Where(f => f.TakesRoom).Select(f => f.Drop + f.Height).Append(line.Height).Max();
                 if (top + needed + page.FootnoteHeight + noteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
                 {
                     if (column + 1 < columns && (top > 0 || page.Lines.Count > 0))

@@ -16,11 +16,17 @@ public sealed record PictureData(byte[] Bytes, double Width, double Height)
     public VectorDrawing? Drawing
         => Drawings.GetValue(Bytes, static b => Tuple.Create(PixelSize(b) is null ? VectorDrawing.FromWpg(b) : null)).Item1;
 
-    // The box code a picture was read from in a WordPerfect 6 file, and that file's header and packets, which the code
-    // refers to by number: saving the same document writes the code back.
     /// <summary>Gets how far, in points, a floating picture sits right of where its alignment would put it.</summary>
     public double FloatOffset { get; init; }
 
+    /// <summary>Gets how far, in points, a floating picture sits below the top of its paragraph.</summary>
+    public double FloatDrop { get; init; }
+
+    /// <summary>Gets where a floating picture placed on the page sits, in points below the top margin, or null when it goes with its paragraph.</summary>
+    public double? PageTop { get; init; }
+
+    // The box code a picture was read from in a WordPerfect 6 file, and that file's header and packets, which the code
+    // refers to by number: saving the same document writes the code back.
     internal Wp6Source? Wp6 { get; init; }
 
     // The equation this is a drawing of, which a WordPerfect 6 file keeps beside it.

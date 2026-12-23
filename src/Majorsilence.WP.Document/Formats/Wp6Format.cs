@@ -783,6 +783,10 @@ public static class Wp6Format
             Width = w * fit,
             Height = h * fit,
             Wp6 = source,
+            FloatDrop = box.DownFrom == Wp6BoxTop.Paragraph ? Math.Max(0, box.Down * 72) : 0,
+            PageTop = box.DownFrom == Wp6BoxTop.Paragraph ? null
+                : box.DownFrom == Wp6BoxTop.Paper ? (box.Down - doc.Page.Top) * 72
+                : box.Down * 72 + (box.DownAlign == 0 ? 0 : (doc.Page.TextHeight * 72 - h * fit) / box.DownAlign),
             // Centring takes no offset; one counted from the paper's edge has the margin in it.
             FloatOffset = box.Alignment == 1 || (box.FromPage && box.Offset == 0) ? 0 : (box.Offset - (box.FromPage ? doc.Page.Left : 0)) * 72,
         });

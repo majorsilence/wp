@@ -11,7 +11,23 @@ namespace Majorsilence.Wpd;
 /// text box), where it sits across the line (0 left, 1 centre, 2 right) and whether it is anchored to its paragraph. The
 /// offset, in inches, moves it from there; it is counted from the paper's left edge when <c>FromPage</c> is set.
 /// </summary>
-public sealed record Wp6Box(double Width, double Height, byte[] Image, int Alignment, bool ParagraphAnchored = false, double Offset = 0, bool FromPage = false);
+/// <remarks>
+/// <c>Down</c> is how far down it sits, in inches: from its paragraph, or from the paper's top edge or the top margin,
+/// as <c>DownFrom</c> says; <c>DownAlign</c> 1 is the bottom of the page and 2 its middle.
+/// </remarks>
+public sealed record Wp6Box(double Width, double Height, byte[] Image, int Alignment, bool ParagraphAnchored = false, double Offset = 0, bool FromPage = false,
+    double Down = 0, Wp6BoxTop DownFrom = Wp6BoxTop.Paragraph, int DownAlign = 0);
+
+/// <summary>What a box's distance down is measured from.</summary>
+public enum Wp6BoxTop
+{
+    /// <summary>Its paragraph.</summary>
+    Paragraph,
+    /// <summary>The top edge of the paper.</summary>
+    Paper,
+    /// <summary>The top margin.</summary>
+    Margin,
+}
 
 /// <summary>Reads the picture and text boxes of a WordPerfect 6 file, whose images, texts and box styles are kept in the file's prefix packets.</summary>
 public sealed class Wp6Pictures
@@ -61,12 +77,18 @@ public sealed class Wp6Pictures
         private int alignment;
         private bool anchored, fromPage;
         private double offset;
+        private double down;
+        private Wp6BoxTop downFrom;
+        private int downAlign;
 
         public void boxOn(byte anchoringType, byte generalPositioningFlags, byte horizontalPositioningFlags, short horizontalOffset, byte leftColumn, byte rightColumn, byte verticalPositioningFlags, short verticalOffset, byte widthFlags, ushort boxWidth, byte heightFlags, ushort boxHeight, byte boxContentType, ushort nativeWidth, ushort nativeHeight, string linkTarget)
         {
             if (boxContentType is not (0x01 or 0x03)) return;
             anchored = anchoringType == 0x01;
             offset = horizontalOffset / 1200.0;
+            down = verticalOffset / 1200.0;
+            downFrom = (generalPositioningFlags & 0x03) != 0 ? Wp6BoxTop.Paragraph : (verticalPositioningFlags & 0x03) == 0 ? Wp6BoxTop.Paper : Wp6BoxTop.Margin;
+            downAlign = downFrom == Wp6BoxTop.Margin ? ((verticalPositioningFlags >> 2) & 0x07) switch { 1 => 1, 2 => 2, _ => 0 } : 0;
             fromPage = (horizontalPositioningFlags & 0x03) == 0;
             alignment = (horizontalPositioningFlags & 0x03) == 0 ? 0 : ((horizontalPositioningFlags >> 2) & 0x07) switch { 2 => 1, 1 => 2, _ => 0 };
             // As libwpd sizes it: a side marked "scale" follows the other one in the image's own proportions.
@@ -88,7 +110,7 @@ public sealed class Wp6Pictures
         public void insertGraphicsData(ushort packetId)
         {
             if (Box is null && prefixData.getPrefixDataPacket(packetId) is WP6GraphicsCachedFileDataPacket data && data.getBinaryObject() is { } image)
-                Box = new Wp6Box(width, height, Convert.FromBase64String(image.GetBase64Data()), alignment, anchored, offset, fromPage);
+                Box = new Wp6Box(width, height, Convert.FromBase64String(image.GetBase64Data()), alignment, anchored, offset, fromPage, down, downFrom, downAlign);
         }
 
         public void setPrefixData(WP6PrefixData data) { }

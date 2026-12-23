@@ -22,6 +22,26 @@ public class DocumentViewTests
         return (form, view);
     }
 
+    [Theory]
+    [InlineData(1)]   // beside the text, lower than its line
+    [InlineData(0)]   // in the line
+    public void Clicking_a_picture_selects_it_so_that_it_can_be_deleted(int side)
+    {
+        var (form, view) = Open("some words here");
+        view.Document.Insert(5, [new Element(CodeKind.Picture, side, new PictureData([1], 90, 60) { FloatDrop = 40 })]);
+        view.CaretIndex = 0;
+        var (x, y, h) = view.CaretPoint();
+        var left = side == 1 ? x + 40 : x + 40 + 50;   // "some " is about 40 pixels wide
+        var down = side == 1 ? y + (40 + 30) * 96 / 72.0 * view.Zoom : y + h / 2;
+        HeadlessRenderer.Click(form, (int)left + HeadlessRenderer.ChromeOffset.Width, (int)down + HeadlessRenderer.ChromeOffset.Height);
+
+        Assert.Equal((5, 6), view.Selection);
+        HeadlessRenderer.CapturePng(form, form.Width, form.Height);
+        HeadlessRenderer.KeyDown(form, Keys.Delete);
+        Assert.DoesNotContain(view.Document.Slice(0, view.Document.Count), e => e.Kind == CodeKind.Picture);
+        Assert.Equal("some words here", view.Document.GetText());
+    }
+
     [Fact]
     public void Typing_inserts_text_and_moves_the_caret()
     {
@@ -39,7 +59,7 @@ public class DocumentViewTests
     {
         var (form, view) = Open();
         Assert.IsAssignableFrom<ITextInputControl>(view);
-        var before = view.CaretBounds;
+        var before = view.CaretPoint();
 
         HeadlessRenderer.TextInput(form, "\u65e5\u672c");
 

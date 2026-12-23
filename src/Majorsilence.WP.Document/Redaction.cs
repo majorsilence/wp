@@ -148,7 +148,7 @@ public static class Redaction
                     if (options.RemovePictures || e.Data is not PictureData picture) break;
                     if (Holds(picture, terms, options.WholeWords)) { PutBlock(); break; }
                     if (options.Flatten?.Invoke(picture) is { } bitmap)
-                        items.Add(new Element(CodeKind.Picture, e.Value, new PictureData(bitmap, picture.Width, picture.Height) { FloatOffset = picture.FloatOffset }));
+                        items.Add(new Element(CodeKind.Picture, e.Value, new PictureData(bitmap, picture.Width, picture.Height) { FloatOffset = picture.FloatOffset, FloatDrop = picture.FloatDrop, PageTop = picture.PageTop }));
                     break;
                 case CodeKind.Equation when e.Data is EquationData equation:
                     if (Holds(equation, terms, options.WholeWords)) PutBlock();
