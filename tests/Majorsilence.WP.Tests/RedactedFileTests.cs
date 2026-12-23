@@ -12,7 +12,7 @@ namespace Majorsilence.WP.Tests;
 [Collection("process-wide UI state")]
 public class RedactedFileTests
 {
-    private static readonly string[] Endings = [".wpd", ".docx", ".odt", ".pdf", ".txt"];
+    private static readonly string[] Endings = [".wpd", ".docx", ".odt", ".pdf", ".epub", ".txt"];
 
     // Every form a word could be left in: the file's bytes, zip entries and compressed PDF streams, as 8-bit or 16-bit
     // characters (a WordPerfect character word is the 16-bit form for set 0).
@@ -41,7 +41,7 @@ public class RedactedFileTests
                 yield return Encoding.Latin1.GetBytes(entry.FullName);
                 yield return content.ToArray();
                 // The text without its tags, for a word split over several runs.
-                if (entry.FullName.EndsWith(".xml", StringComparison.Ordinal))
+                if (entry.FullName.EndsWith("ml", StringComparison.Ordinal))   // .xml and .xhtml
                     yield return Encoding.Latin1.GetBytes(System.Text.RegularExpressions.Regex.Replace(Encoding.UTF8.GetString(content.ToArray()).Replace("tab/>", "tab/> ", StringComparison.Ordinal), "<[^>]*>", ""));
             }
         }
@@ -93,7 +93,7 @@ public class RedactedFileTests
             var bytes = File.ReadAllBytes(path);
             Assert.False(Leaks(bytes, word), $"\"{word}\" is left in the {ending} copy of {name}");
             if (ending == ".pdf") Assert.DoesNotContain(word, PdfText(path), StringComparison.OrdinalIgnoreCase);
-            else Assert.True(FileOperations.Load(path).Count > 0);
+            else if (ending != ".epub") Assert.True(FileOperations.Load(path).Count > 0);
             File.Delete(path);
         }
     }

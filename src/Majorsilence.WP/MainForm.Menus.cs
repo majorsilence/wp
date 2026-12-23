@@ -69,6 +69,7 @@ public sealed partial class MainForm
             Item("Save &As...", () => SaveCurrent(true), Keys.F3),
             Item("Save as &PDF...", SaveAsPdf),
             Item("&Export to DOCX / ODT...", ExportCopy),
+            Item("Publish to e&Book...", PublishToEbook),
             Sep(),
             Item("&Print...", PrintDocument, Keys.Control | Keys.P),
             Item("Print Pre&view", PrintPreview),

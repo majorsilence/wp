@@ -2,6 +2,7 @@ using System.Drawing;
 using Majorsilence.Forms;
 using Majorsilence.WP.Controls;
 using Majorsilence.WP.Document;
+using Majorsilence.WP.Document.Formats;
 
 namespace Majorsilence.WP;
 
@@ -302,6 +303,29 @@ public sealed partial class MainForm : Form
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             MessageBox.Show(this, ex.Message, "Save as PDF", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void PublishToEbook()
+    {
+        if (!ConfirmMarks("Publish to eBook")) return;
+        using var dialog = new EpubDialog(Path.GetFileNameWithoutExtension(current.Title));
+        EpubInfo? info;
+        while (true)
+        {
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            info = dialog.Read(out var problem);
+            if (info is not null) break;
+            MessageBox.Show(this, problem, "Publish to eBook", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        using var save = new SaveFileDialog { Filter = "eBook (*.epub)|*.epub", Title = "Publish to eBook", FileName = Path.GetFileNameWithoutExtension(current.Title), DefaultExt = "epub" };
+        if (save.ShowDialog(this) != DialogResult.OK) return;
+        var path = Path.HasExtension(save.FileName) ? save.FileName : save.FileName + ".epub";
+        try { FileOperations.WriteEpub(current.Document, info, path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, ex.Message, "Publish to eBook", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 

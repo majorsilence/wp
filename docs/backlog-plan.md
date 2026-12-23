@@ -1,13 +1,13 @@
 # Plan: the work outside the core scope
 
 The original plan left these on a backlog. This file says how to build each one, in the order recommended. Items 1
-and 2 are built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
+to 3 are built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
 
 | # | Item | Size | Depends on | Main risk |
 |---|---|---|---|---|
 | 1 | Thesaurus | done | | |
 | 2 | Redaction | done | | |
-| 3 | eBook (EPUB) export | M | | |
+| 3 | eBook (EPUB) export | done | | |
 | 4 | Grammar check | M | 1's side-panel work, if shared | external program |
 | 5 | Workspace modes (Classic, Word) | M | | |
 | 6 | Legal tools | L | | page numbers must be right |
@@ -34,13 +34,10 @@ Built: see the Redaction row in `feature-matrix.md`. A new kind of code must be 
 in redacted copies; until then it is left out. `RedactedFileTests` looks for leftovers in the bytes of every format, so a new
 export format (such as item 3) should be added to it.
 
-## 3. eBook (EPUB) export
+## 3. eBook (EPUB) export (done)
 
-- `EpubFormat` next to `OfficeFormats.cs`, fed by `ExportModel.cs`: a zip with `mimetype` stored first, package file,
-  navigation from Heading styles, one XHTML file per chapter, a stylesheet from the named styles, footnotes as linked
-  endnotes, pictures as PNG.
-- File > Publish to eBook: title, author, language, optional cover.
-- Done when the output passes `epubcheck` (a Java tool; install it to verify) and opens in a reader.
+Built: see the eBook row in `feature-matrix.md`. After changing `EpubFormat`, make books with `WP_EPUB_DIR` set and run
+`tools/check-epub.sh` on them (it needs epubcheck and Java; about a minute).
 
 ## 4. Grammar check
 

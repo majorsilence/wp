@@ -10,7 +10,7 @@ internal static class FileOperations
 {
     public const string OpenFilter = "All documents|*.wpd;*.docx;*.odt;*.txt|WordPerfect 6 documents (*.wpd)|*.wpd|Word documents (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|Text files (*.txt)|*.txt|All files (*.*)|*.*";
     public const string ExportFilter = "Word document (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|PDF (*.pdf)|*.pdf";
-    public const string RedactedFilter = "PDF (*.pdf)|*.pdf|WordPerfect 6 document (*.wpd)|*.wpd|Word document (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|Text file (*.txt)|*.txt";
+    public const string RedactedFilter = "PDF (*.pdf)|*.pdf|WordPerfect 6 document (*.wpd)|*.wpd|Word document (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|eBook (*.epub)|*.epub|Text file (*.txt)|*.txt";
     public const string SaveFilter = "WordPerfect 6 document (*.wpd)|*.wpd|Text file (*.txt)|*.txt";
 
     /// <summary>
@@ -130,6 +130,14 @@ internal static class FileOperations
         File.Move(temp, path, true);
     }
 
+    /// <summary>Writes the document as an eBook.</summary>
+    public static void WriteEpub(WpDocument doc, EpubInfo info, string path)
+    {
+        var temp = path + ".tmp";
+        File.WriteAllBytes(temp, EpubFormat.Write(doc, info, DrawingRenderer.ToPlainPng));
+        File.Move(temp, path, true);
+    }
+
     /// <summary>
     /// Writes a copy without the marked text and the words in <paramref name="options"/>, in the format the file name's ending
     /// asks for. The file must not exist yet, so the original cannot be overwritten. Returns how many places had something removed.
@@ -143,9 +151,10 @@ internal static class FileOperations
             ".PDF" => RedactedPdf(copy),
             ".DOCX" => DocxFormat.Write(copy, DrawingRenderer.ToPng),
             ".ODT" => OdtFormat.Write(copy, DrawingRenderer.ToPng),
+            ".EPUB" => EpubFormat.Write(copy, new EpubInfo("Redacted copy"), DrawingRenderer.ToPlainPng),
             ".TXT" => new UTF8Encoding(false).GetBytes(copy.GetText().Replace("\n", Environment.NewLine, StringComparison.Ordinal)),
             ".WPD" => Wp6Format.Write(copy, DrawingRenderer.ToRaster),
-            var other => throw new IOException("A redacted copy cannot be saved as \"" + other + "\". Use .pdf, .wpd, .docx, .odt or .txt."),
+            var other => throw new IOException("A redacted copy cannot be saved as \"" + other + "\". Use .pdf, .wpd, .docx, .odt, .epub or .txt."),
         };
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
         file.Write(bytes);

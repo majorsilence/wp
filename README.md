@@ -10,7 +10,7 @@ reading code that started from libwpd.
 ![The same document with Reveal Codes](docs/screenshots/showcase-reveal-codes.png)
 
 Working: open and edit WordPerfect 6 (`.wpd`), `.docx`, `.odt` and text files; save `.wpd` (experimental), `.docx`, `.odt`
-and `.txt`; export PDF; print and print preview; Reveal Codes (three dock positions, drag a code out to delete it); Page, Two
+and `.txt`; export PDF and EPUB; print and print preview; Reveal Codes (three dock positions, drag a code out to delete it); Page, Two
 Pages and Draft views, zoom, guidelines; attributes, fonts, sizes, colours, justification, line spacing, margins and tabs (ruler
 and dialogs, including custom tab stops); headers and footers (A and B), page numbers; footnotes and endnotes; newspaper
 columns; tables; bullets, numbering and outlines; pictures and horizontal lines; named styles and QuickFormat; spell check
