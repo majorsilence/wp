@@ -53,5 +53,5 @@ unless noted. Status: **todo**, **partial**, **done**. A command that is not bui
 | Tools | Sort | 6 | partial | Tools > Sort (Alt+F9): the selected paragraphs (all of them when nothing is selected) in ascending or descending order, by text or by the number each starts with; each keeps its codes. Not for tables, and no sorting by line, field or word, no key lists |
 | Insert | Symbols | 6 | partial | Insert > Symbol (Ctrl+W): seven sets (typographic, currency, math, arrows, Greek, Latin, shapes) written for this program; click then Insert, or double-click, to put the character at the caret as Unicode. WordPerfect's numbered character sets are not reproduced |
 
-Backlog (not planned): macros, PDF forms/import, eBook, legal tools, redaction, Grammatik, thesaurus,
-Classic 5.1 and Word workspace modes, equation editor, WP6 encryption.
+Backlog (not built; see `backlog-plan.md`): macros, PDF forms/import, eBook, legal tools, redaction, grammar check,
+thesaurus, Classic 5.1 and Word workspace modes, equation editor, WP6 encryption.
