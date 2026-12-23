@@ -116,13 +116,16 @@ public static class Attr
     /// <summary>Blink.</summary>
     public const int Blink = 16;
 
-    /// <summary>The number of attributes.</summary>
+    /// <summary>The number of attributes WordPerfect has; file formats hold only these.</summary>
     public const int Count = 17;
+
+    /// <summary>Marked for redaction (see <see cref="Redaction"/>). This program's own: no file format saves it.</summary>
+    public const int Redact = 17;
 
     private static readonly string[] Names =
     [
         "Ext Large", "Very Large", "Large", "Small", "Fine", "Suprscpt", "Subscpt", "Outln", "Italc", "Shadw", "Redln",
-        "Dbl Und", "Bold", "StkOut", "Und", "Sm Cap", "Blink",
+        "Dbl Und", "Bold", "StkOut", "Und", "Sm Cap", "Blink", "Redact",
     ];
 
     /// <summary>Gets the name Reveal Codes shows for an attribute, e.g. <c>Bold</c>, <c>Und</c>.</summary>
@@ -178,14 +181,14 @@ public sealed record NoteData(string Text, byte[] Raw);
 /// <summary>Columns of unequal widths, as a [Columns] code defines them.</summary>
 /// <param name="Widths">The width of each column, in inches.</param>
 /// <param name="Gaps">The space after each column but the last, in inches.</param>
-/// <param name="Raw">The code as it is in the file.</param>
-public sealed record ColumnSettings(IReadOnlyList<double> Widths, IReadOnlyList<double> Gaps, byte[] Raw);
+/// <param name="Raw">The code as it is in the file, or null to have it written afresh.</param>
+public sealed record ColumnSettings(IReadOnlyList<double> Widths, IReadOnlyList<double> Gaps, byte[]? Raw);
 
 /// <summary>Tab stops set partway through a document.</summary>
 /// <param name="Interval">The spacing, in inches, of the stops past the last one.</param>
 /// <param name="Stops">The stops set one by one, in inches from the left margin, in order.</param>
-/// <param name="Raw">The file's own bytes for the code.</param>
-public sealed record TabSettings(double Interval, IReadOnlyList<double> Stops, byte[] Raw);
+/// <param name="Raw">The file's own bytes for the code, or null to have it written afresh.</param>
+public sealed record TabSettings(double Interval, IReadOnlyList<double> Stops, byte[]? Raw);
 
 /// <summary>The text of a text box and its width in inches.</summary>
 public sealed record TextBoxData(string Text, double Width)

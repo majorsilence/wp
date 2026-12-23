@@ -63,6 +63,9 @@ public static class Wp6Charsets
     /// <summary>Set number of the multinational set.</summary>
     public const int MultinationalSet = 1;
 
+    /// <summary>Set number of the box drawing set.</summary>
+    public const int BoxDrawingSet = 3;
+
     /// <summary>Set number of the typographic symbols set.</summary>
     public const int TypographicSet = 4;
 
@@ -71,7 +74,7 @@ public static class Wp6Charsets
     {
         if (set == 0)
             return character is >= 0x20 and < 0x7F ? character : 0x20;   // set 0 is plain ASCII; anything else is a space, as upstream
-        var table = set switch { MultinationalSet => Multinational, TypographicSet => Typographic, _ => default };
+        var table = set switch { MultinationalSet => Multinational, BoxDrawingSet => WpdCharMaps.BoxdrawingWP6, TypographicSet => Typographic, _ => default };
         return character < table.Length && table[character] != 0 ? (int)table[character] : null;
     }
 
@@ -84,6 +87,9 @@ public static class Wp6Charsets
         var t = Typographic;
         for (var i = 0; i < t.Length; i++)
             if (t[i] == codePoint) return ((byte)i, TypographicSet);
+        var b = WpdCharMaps.BoxdrawingWP6;
+        for (var i = 0; i < b.Length; i++)
+            if (b[i] == codePoint) return ((byte)i, BoxDrawingSet);
         return null;
     }
 }

@@ -222,6 +222,9 @@ public sealed partial class MainForm
             Item("&Word Count", ShowWordCount),
             Item("&Sort...", ShowSort, Keys.Alt | Keys.F9),
             Item("&Merge...", ShowMerge, Keys.Shift | Keys.F9),
+            SubMenu("&Redact",
+                Item("&Mark / Unmark Text", MarkForRedaction),
+                Item("&Save Redacted Copy...", ShowRedaction)),
             Item("Ma&cro", null),
             Sep(),
             Item("Se&ttings...", ShowSettings, Keys.Alt | Keys.F12)));
@@ -525,6 +528,44 @@ public sealed partial class MainForm
     {
         using var dialog = new SpellCheckDialog(view);
         dialog.ShowDialog(this);
+    }
+
+    private void MarkForRedaction()
+    {
+        if (!view.MarkForRedaction())
+            MessageBox.Show(this, "Select the text to mark first.", "Redact", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void ShowRedaction()
+    {
+        using var dialog = new RedactionDialog(view);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var options = dialog.Options;
+        if (Redaction.Marks(view.Document).Count == 0 && Redaction.Terms(view.Document, options).Count == 0)
+        {
+            MessageBox.Show(this, "Mark some text or type the words to remove first.", "Redaction", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var save = new SaveFileDialog { Filter = FileOperations.RedactedFilter, Title = "Save Redacted Copy", FileName = "Redacted copy", DefaultExt = "pdf" };
+        if (save.ShowDialog(this) != DialogResult.OK) return;
+        var path = Path.HasExtension(save.FileName) ? save.FileName : save.FileName + ".pdf";
+        if (File.Exists(path))
+        {
+            MessageBox.Show(this, "That file exists already. Give the redacted copy a new name.", "Redaction", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        try
+        {
+            var places = FileOperations.SaveRedacted(view.Document, options, path);
+            MessageBox.Show(this, places + (places == 1 ? " place was" : " places were") + " blacked out in " + Path.GetFileName(path) + ". Read the copy through before you send it: words inside pictures were not looked for.",
+                "Redaction", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "The redacted copy could not be saved: " + e.Message, "Redaction", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void ShowThesaurus()

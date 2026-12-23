@@ -83,7 +83,7 @@ internal static partial class WpdCharMaps
         0x2A8,
     ];
 
-    private static readonly uint[] BoxdrawingWP6 =
+    internal static readonly uint[] BoxdrawingWP6 =
     [
         0x2591, 0x2592, 0x2593, 0x2588, 0x258C, 0x2580, 0x2590, 0x2584,
         0x2500, 0x2502, 0x250C, 0x2510, 0x2518, 0x2514, 0x251C, 0x252C,

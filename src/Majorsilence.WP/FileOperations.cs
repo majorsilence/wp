@@ -10,6 +10,7 @@ internal static class FileOperations
 {
     public const string OpenFilter = "All documents|*.wpd;*.docx;*.odt;*.txt|WordPerfect 6 documents (*.wpd)|*.wpd|Word documents (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|Text files (*.txt)|*.txt|All files (*.*)|*.*";
     public const string ExportFilter = "Word document (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|PDF (*.pdf)|*.pdf";
+    public const string RedactedFilter = "PDF (*.pdf)|*.pdf|WordPerfect 6 document (*.wpd)|*.wpd|Word document (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|Text file (*.txt)|*.txt";
     public const string SaveFilter = "WordPerfect 6 document (*.wpd)|*.wpd|Text file (*.txt)|*.txt";
 
     /// <summary>
@@ -130,6 +131,38 @@ internal static class FileOperations
     }
 
     /// <summary>
+    /// Writes a copy without the marked text and the words in <paramref name="options"/>, in the format the file name's ending
+    /// asks for. The file must not exist yet, so the original cannot be overwritten. Returns how many places had something removed.
+    /// </summary>
+    public static int SaveRedacted(WpDocument doc, RedactionOptions options, string path)
+    {
+        options.Flatten = DrawingRenderer.ToPlainPng;
+        var (copy, places) = Redaction.Apply(doc, options);
+        var bytes = Path.GetExtension(path).ToUpperInvariant() switch
+        {
+            ".PDF" => RedactedPdf(copy),
+            ".DOCX" => DocxFormat.Write(copy, DrawingRenderer.ToPng),
+            ".ODT" => OdtFormat.Write(copy, DrawingRenderer.ToPng),
+            ".TXT" => new UTF8Encoding(false).GetBytes(copy.GetText().Replace("\n", Environment.NewLine, StringComparison.Ordinal)),
+            ".WPD" => Wp6Format.Write(copy, DrawingRenderer.ToRaster),
+            var other => throw new IOException("A redacted copy cannot be saved as \"" + other + "\". Use .pdf, .wpd, .docx, .odt or .txt."),
+        };
+        using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+        file.Write(bytes);
+        return places;
+    }
+
+    private static byte[] RedactedPdf(WpDocument copy)
+    {
+        using var measurer = new FormsTextMeasurer();
+        // The PDF gets a title of its own: the original's name may be one of the words.
+        using var print = DocumentPrinter.Create(copy, new Layout.DocumentLayout(copy, measurer), "Redacted copy");
+        using var stream = new MemoryStream();
+        print.PrintToPdf(stream);
+        return stream.ToArray();
+    }
+
+    /// <summary>
     /// Returns whether saving as WordPerfect 6 would lose the headers and footers: the writer adds them as prefix packets, which
     /// it cannot do when the file's index is spread over several blocks.
     /// </summary>
@@ -150,6 +183,7 @@ internal static class FileOperations
             break;
         }
 
+        if (Redaction.Marks(doc).Count > 0) lost.Add("Redaction marks. The marked text itself stays in the file: use Tools > Redact > Save Redacted Copy to remove it.");
         if (!Wp6Format.CanWriteText(doc)) lost.Add("Characters WordPerfect has no code for (they become question marks).");
         return lost.Count == 0 ? null : string.Join("\n", lost);
     }

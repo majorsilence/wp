@@ -1,12 +1,12 @@
 # Plan: the work outside the core scope
 
-The original plan left these on a backlog. This file says how to build each one, in the order recommended. Item 1 is
-built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
+The original plan left these on a backlog. This file says how to build each one, in the order recommended. Items 1
+and 2 are built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
 
 | # | Item | Size | Depends on | Main risk |
 |---|---|---|---|---|
 | 1 | Thesaurus | done | | |
-| 2 | Redaction | M | | text surviving somewhere in the saved file |
+| 2 | Redaction | done | | |
 | 3 | eBook (EPUB) export | M | | |
 | 4 | Grammar check | M | 1's side-panel work, if shared | external program |
 | 5 | Workspace modes (Classic, Word) | M | | |
@@ -28,19 +28,11 @@ Majorsilence.Forms and logged in `forms-gaps.md`.
 Built: see the Thesaurus row in `feature-matrix.md`, and `NOTICE` for the data. The licence text shipped with the data is
 WordNet 2.1's.
 
-## 2. Redaction
+## 2. Redaction (done)
 
-- Mark text for redaction (a new paired code, shown as a highlight), list the marks, then "Save redacted copy", which
-  writes a **new file** and leaves the original alone.
-- The danger is leftover text. A `.wpd` save reuses `WpDocument.Preserved`, the original header and prefix packets, which
-  can hold note, header and box text, the document summary and pictures. Unknown codes keep their raw bytes, and
-  WordPerfect's undo ("invalid") text is kept as hidden codes. A redacted copy must be built from visible content only:
-  no `Preserved`, no unknown or raw codes, no undo text, no document properties.
-- Also cover headers, footers, footnotes, endnotes, text boxes, table cells, PDF output (draw a black box and never emit
-  the glyphs), DOCX and ODT.
-- Done when a test redacts a word present in body, header, note, cell and undo text of a real file, saves to every
-  format, and finds it in none of the bytes (check UTF-8, UTF-16 and WordPerfect character codes, inside zip entries and
-  compressed PDF streams too). Pictures are not searched; say so in the dialog.
+Built: see the Redaction row in `feature-matrix.md`. A new kind of code must be added to `Redaction.Apply` before it appears
+in redacted copies; until then it is left out. `RedactedFileTests` looks for leftovers in the bytes of every format, so a new
+export format (such as item 3) should be added to it.
 
 ## 3. eBook (EPUB) export
 

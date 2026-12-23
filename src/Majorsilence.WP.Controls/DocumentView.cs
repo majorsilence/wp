@@ -299,6 +299,22 @@ public class DocumentView : Control
         CaretIndex = word.Start + replacement.Length;
     }
 
+    /// <summary>Marks the selection for redaction, or with nothing selected the word at the caret; a selection already marked is unmarked.</summary>
+    /// <returns>Whether there was something to mark.</returns>
+    public bool MarkForRedaction()
+    {
+        var (s, e) = Selection;
+        if (e == s)
+        {
+            if (WordFinder.At(document, caret) is not { } word) return false;
+            (s, e) = (word.Start, word.End);
+        }
+
+        var r = Formatting.ToggleAttribute(document, s, e, Attr.Redact);
+        Select(r.Start, r.End);
+        return true;
+    }
+
     /// <summary>Gets the selected word or phrase, or with nothing selected the word at the caret; null when there is none.</summary>
     public WordSpan? CurrentWord()
     {
@@ -1048,6 +1064,8 @@ public class DocumentView : Control
             if (a.Kind == AtomKind.Gap) continue;
             var x = tl + (line.Left + a.X) * PxPerPoint;
             var baseline = ly + (line.Baseline + a.BaselineShift) * PxPerPoint;
+            if (a.State.Has(Attr.Redact))
+                using (var marked = new SolidBrush(Color.FromArgb(0xFF, 0xC0, 0xC0))) g.FillRectangle(marked, (float)x, (float)ly, (float)(a.Width * PxPerPoint), (float)(line.Height * PxPerPoint));
             if (a.Kind == AtomKind.Rule)
             {
                 using var rulePen = new Pen(Color.Black, 1);

@@ -249,6 +249,8 @@ public sealed partial class MainForm : Form
                 "Save", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return false;
 
+        if (path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && !ConfirmMarks("Save")) return false;
+
         try
         {
             FileOperations.Save(current.Document, path);
@@ -265,8 +267,15 @@ public sealed partial class MainForm : Form
         }
     }
 
+    // Text marked for redaction is still in an ordinary copy, which is easy to miss.
+    private bool ConfirmMarks(string title)
+        => Redaction.Marks(current.Document).Count == 0
+           || MessageBox.Show(this, "Text is marked for redaction, but this copy will still contain it. Use Tools > Redact > Save Redacted Copy to remove it.\n\nGo on anyway?",
+               title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+
     private void ExportCopy()
     {
+        if (!ConfirmMarks("Export")) return;
         using var dialog = new SaveFileDialog { Filter = FileOperations.ExportFilter, Title = "Export", FileName = Path.GetFileNameWithoutExtension(current.Title) };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var path = dialog.FileName;
@@ -284,6 +293,7 @@ public sealed partial class MainForm : Form
 
     private void SaveAsPdf()
     {
+        if (!ConfirmMarks("Save as PDF")) return;
         using var dialog = new SaveFileDialog { Filter = "PDF (*.pdf)|*.pdf", Title = "Save as PDF", FileName = Path.GetFileNameWithoutExtension(current.Title), DefaultExt = "pdf" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var path = dialog.FileName;
@@ -304,6 +314,7 @@ public sealed partial class MainForm : Form
 
     private void PrintDocument()
     {
+        if (!ConfirmMarks("Print")) return;
         using var printDoc = DocumentPrinter.Create(current.Document, view.TextLayout, current.Title);
         printDoc.Print();
     }

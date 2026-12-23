@@ -1135,13 +1135,22 @@ public static class Wp6Format
         switch (e.Kind)
         {
             case CodeKind.Char: WriteChar(o, e.Value); break;
-            case CodeKind.AttrOn: o.Write([0xF2, (byte)e.Value, 0xF2]); break;
-            case CodeKind.AttrOff: o.Write([0xF3, (byte)e.Value, 0xF3]); break;
+            case CodeKind.AttrOn when e.Value < Attr.Count: o.Write([0xF2, (byte)e.Value, 0xF2]); break;
+            case CodeKind.AttrOff when e.Value < Attr.Count: o.Write([0xF3, (byte)e.Value, 0xF3]); break;
             case CodeKind.HardReturn: o.WriteByte(0xCC); break;
             case CodeKind.SoftReturn: o.WriteByte(0xCF); break;
             case CodeKind.HardPage: o.WriteByte(0xC7); break;
             case CodeKind.ColumnBreak: Group(o, EolGroupId, 0x07, 0, [], []); break;
             case CodeKind.Columns: WriteColumns(o, font.Page!, e.Value); break;
+            case CodeKind.TabSet when e.Data is TabSettings tabs:
+            {
+                var page = font.Page!.Clone();
+                page.TabInterval = tabs.Interval;
+                page.TabStops.Clear();
+                page.TabStops.AddRange(tabs.Stops);
+                WriteTabSet(o, page);
+                break;
+            }
             case CodeKind.Tab: WriteTab(o, LeftTab); break;
             case CodeKind.Indent: WriteTab(o, LeftIndent); break;
             case CodeKind.IndentBoth: WriteTab(o, BothIndent); break;

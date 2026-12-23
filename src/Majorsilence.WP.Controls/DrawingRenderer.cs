@@ -69,6 +69,23 @@ public static class DrawingRenderer
         return stream.ToArray();
     }
 
+    /// <summary>
+    /// Draws any picture afresh as a PNG file, which holds its pixels and nothing else of the original file (no comments,
+    /// thumbnail or drawing text). Returns null when it cannot be decoded.
+    /// </summary>
+    public static byte[]? ToPlainPng(PictureData picture)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        if (picture.Drawing is not null) return ToPng(picture);
+        using var source = Load(picture.Bytes);
+        if (source is null) return null;
+        using var bitmap = new Bitmap(source.Width, source.Height);
+        using (var g = Graphics.FromImage(bitmap)) g.DrawImage(source, new RectangleF(0, 0, source.Width, source.Height));
+        using var stream = new MemoryStream();
+        bitmap.Save(stream, Majorsilence.Forms.Drawing.Imaging.ImageFormat.Png);
+        return stream.ToArray();
+    }
+
     // Larger pictures are scaled down: the .wpd writer stores pixels uncompressed.
     private const int LargestRaster = 1600;
 
