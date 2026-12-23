@@ -68,7 +68,14 @@ public static class DocxFormat
 
                 if (run.Picture is { } shown)
                 {
-                    if (shown.ForExport(rasterize) is { } picture) { images.Add(picture); para.Add(DrawingRun(picture, images.Count)); }
+                    if (shown.ForExport(rasterize) is { } picture) 
+                    {
+                        images.Add(picture);
+                        var drawing = DrawingRun(picture, images.Count);
+                        if (run.Side > 0) FloatXml.Anchor(drawing, picture, run.Side, p, doc.Page);
+                        para.Add(drawing);
+                    }
+
                     continue;
                 }
                 if (run.Mark is { } mark) { AddMark(para, mark, ref bookmarks); continue; }
@@ -646,7 +653,7 @@ public static class DocxFormat
                         if (pic is not null)
                         {
                             if (Pt("cx") > 0 && Pt("cy") > 0) pic = pic with { Width = Pt("cx"), Height = Pt("cy") };
-                            items.Add(new Element(CodeKind.Picture, 0, pic));
+                            items.Add(inCell ? new Element(CodeKind.Picture, 0, pic) : FloatXml.FromWord(r, pic, doc.Page));
                         }
                     }
 
@@ -924,7 +931,15 @@ public static class OdtFormat
                 {
                     if (shown.ForExport(rasterize) is not { } picture) continue;
                     images.Add(picture);
-                    body.Append(CultureInfo.InvariantCulture, $"<draw:frame draw:name=\"Image{images.Count}\" text:anchor-type=\"as-char\" svg:width=\"{(picture.Width / 72).ToString("0.####", inv)}in\" svg:height=\"{(picture.Height / 72).ToString("0.####", inv)}in\"><draw:image xlink:href=\"Pictures/img{images.Count}.{DocxFormat.ImageExtension(picture.Bytes)}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>");
+                    var (placing, anchoring) = ("", "text:anchor-type=\"as-char\"");
+                    if (run.Side > 0)
+                    {
+                        (var properties, anchoring) = FloatXml.ToOpenDocument(picture, run.Side, p, doc.Page);
+                        placing = $"draw:style-name=\"Fl{images.Count}\" ";
+                        styles.Add($"<style:style style:name=\"Fl{images.Count}\" style:family=\"graphic\">{properties}</style:style>");
+                    }
+
+                    body.Append(CultureInfo.InvariantCulture, $"<draw:frame {placing}draw:name=\"Image{images.Count}\" {anchoring} svg:width=\"{(picture.Width / 72).ToString("0.####", inv)}in\" svg:height=\"{(picture.Height / 72).ToString("0.####", inv)}in\"><draw:image xlink:href=\"Pictures/img{images.Count}.{DocxFormat.ImageExtension(picture.Bytes)}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>");
                     continue;
                 }
 
@@ -1321,6 +1336,21 @@ public static class OdtFormat
 
             var toMargin = p.Attribute(textNs + "style-name")?.Value is { } styled && paraStops.TryGetValue(styled, out var only) && only.ToMargin;
 
+            // A property of a frame's style, or of the styles that one is based on.
+            string? GraphicProperty(XElement frame, XName property)
+            {
+                var name = frame.Attributes().FirstOrDefault(x => x.Name.LocalName == "style-name")?.Value;
+                for (var depth = 0; name is not null && depth < 10; depth++)
+                {
+                    bool Named(XElement x) => x.Attribute(styleNs + "name")?.Value == name && x.Attribute(styleNs + "family")?.Value == "graphic";
+                    var style = content.Descendants(styleNs + "style").FirstOrDefault(Named) ?? stylesDoc?.Descendants(styleNs + "style").FirstOrDefault(Named);
+                    if (style?.Element(styleNs + "graphic-properties")?.Attribute(property)?.Value is { } value) return value;
+                    name = style?.Attribute(styleNs + "parent-style-name")?.Value;
+                }
+
+                return null;
+            }
+
             // A formula object, in the frame itself or as a file of its own.
             EquationData? ReadObject(XElement frame)
             {
@@ -1374,7 +1404,7 @@ public static class OdtFormat
                             if (pic is not null)
                             {
                                 if (Pt("width") > 0 && Pt("height") > 0) pic = pic with { Width = Pt("width"), Height = Pt("height") };
-                                items.Add(new Element(CodeKind.Picture, 0, pic));
+                                items.Add(inCell ? new Element(CodeKind.Picture, 0, pic) : FloatXml.FromOpenDocument(e, pic, doc.Page, property => GraphicProperty(e, property), Pt));
                             }
                         }
 

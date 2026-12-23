@@ -9,9 +9,10 @@ namespace Majorsilence.WP.Document.Formats;
 /// <param name="Picture">For an inline picture, the picture (and <paramref name="Text"/> is empty); otherwise null.</param>
 /// <param name="Equation">For an equation, its data; otherwise null.</param>
 /// <param name="Field">For a form field, its data; otherwise null.</param>
+/// <param name="Side">For a picture with text beside it, 1, 2 or 3 for the left, centre or right; otherwise 0.</param>
 /// <param name="Mark">For a mark, which shows nothing, its data; otherwise null.</param>
 /// <param name="Note">For a footnote reference, the note's text (and <paramref name="Text"/> is empty); otherwise null.</param>
-public sealed record ExportRun(string Text, TextState State, string? Note = null, PictureData? Picture = null, bool Endnote = false, MarkData? Mark = null, EquationData? Equation = null, FormFieldData? Field = null);
+public sealed record ExportRun(string Text, TextState State, string? Note = null, PictureData? Picture = null, bool Endnote = false, MarkData? Mark = null, EquationData? Equation = null, FormFieldData? Field = null, int Side = 0);
 
 /// <summary>A paragraph as the office formats see it.</summary>
 public sealed class ExportParagraph
@@ -110,9 +111,11 @@ public static class ExportModel
         var tabInterval = doc.Page.TabInterval;
         IReadOnlyList<double> tabStops = doc.Page.TabStops;
         IReadOnlyList<double>? ownStops = null;   // set by [Tab Set]
-        var pendingColumnBreak = false;
+        // The columns a pending column break is in: where they end anyway it is only the end of a paragraph, and the office
+        // programs would make it a page break.
+        (int Count, ColumnSettings? Own)? pendingColumnBreak = null;
         double NextStop(double at) => PageSetup.NextTabStop(at * 72, tabInterval, tabStops) / 72;
-        bool AtStart() => current.Runs.All(r => r.Mark is not null) && text.Length == 0;
+        bool AtStart() => current.Runs.All(r => r.Mark is not null || r.Side > 0) && text.Length == 0;
         var inContents = false;
 
         void Settings()
@@ -121,8 +124,8 @@ public static class ExportModel
             current.ColumnSettings = columnSettings;
             current.InContents = inContents;
             current.TabStops = ownStops;
-            current.ColumnBreakBefore = pendingColumnBreak;
-            pendingColumnBreak = false;
+            current.ColumnBreakBefore = pendingColumnBreak is { Count: > 1 } broken && broken.Count == columns && ReferenceEquals(broken.Own, columnSettings);
+            pendingColumnBreak = null;
         }
 
         void FlushRun()
@@ -205,7 +208,7 @@ public static class ExportModel
                     break;
                 case CodeKind.ColumnBreak:
                     EndParagraph();
-                    pendingColumnBreak = true;
+                    pendingColumnBreak = (columns, columnSettings);
                     break;
                 case CodeKind.HardPage:
                     EndParagraph();
@@ -253,7 +256,7 @@ public static class ExportModel
                     break;
                 case CodeKind.Picture:
                     FlushRun();
-                    if (e.Data is PictureData picture) current.Runs.Add(new ExportRun("", state.Clone(), null, picture));
+                    if (e.Data is PictureData picture) current.Runs.Add(new ExportRun("", state.Clone(), null, picture, Side: inTable ? 0 : Math.Clamp(e.Value, 0, 3)));
                     break;
                 case CodeKind.Equation:
                     FlushRun();

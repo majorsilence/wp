@@ -50,6 +50,14 @@ public class ImportLayoutTests
         => Both(Make("a\n", Columns(2), "b\nc", Break, "d\n", Columns(3), "e\n", Columns(1), "f"), "1/0.5/0.5/|a¶[2]b¶c<ColumnBreak>d¶[3]e¶[1]f");
 
     [Fact]
+    public void A_column_break_where_the_columns_end_is_no_page_break()
+    {
+        var doc = Make(Columns(2), "a", Break, "b", Break, Columns(1), "c", Break, "d");
+        Assert.Equal([false, true, false, false], ExportModel.Build(doc).Select(p => p.ColumnBreakBefore));
+        Both(doc, "2/0.5/0.5/|a<ColumnBreak>b¶[1]c¶d");
+    }
+
+    [Fact]
     public void Columns_for_the_whole_document_stay_a_setting()
     {
         var doc = Make("a", Break, "b\n", Columns(1), "c");
