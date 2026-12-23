@@ -9,6 +9,10 @@
     <InternalsVisibleTo Include="Majorsilence.WP.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- WordNet's licence must accompany its data: keep the two files together. -->
+    <Content Include="Thesaurus\th_en_US_v2.dat.gz;Thesaurus\WordNet_license.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Majorsilence.WP.Document\Majorsilence.WP.Document.csproj" />
     <ProjectReference Include="..\Majorsilence.WP.Controls\Majorsilence.WP.Controls.csproj" />
   </ItemGroup>

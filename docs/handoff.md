@@ -4,7 +4,7 @@
 
 Paste this into the new session:
 
-> Read `docs/handoff.md` and `docs/backlog-plan.md`, then build item 1 (thesaurus) from the backlog plan. Build in
+> Read `docs/handoff.md` and `docs/backlog-plan.md`, then build item 2 (redaction) from the backlog plan. Build in
 > Release and run all tests before committing. Commit and push `wp`; ask me before pushing or opening anything in
 > Majorsilence.Forms.
 
@@ -40,7 +40,7 @@ Things that are easy to break:
 
 ```bash
 tools/fetch-testset.sh                 # once; about 66 MB into ./testset
-export WPD_TESTSET=$PWD/testset
+export WPD_TESTSET=$PWD/testset/testset
 dotnet build -c Release                # must be 0 warnings
 dotnet test -c Release --no-build --blame-hang-timeout 90s
 ```

@@ -14,7 +14,7 @@ and `.txt`; export PDF; print and print preview; Reveal Codes (three dock positi
 Pages and Draft views, zoom, guidelines; attributes, fonts, sizes, colours, justification, line spacing, margins and tabs (ruler
 and dialogs, including custom tab stops); headers and footers (A and B), page numbers; footnotes and endnotes; newspaper
 columns; tables; bullets, numbering and outlines; pictures and horizontal lines; named styles and QuickFormat; spell check
-(as you go and a dialog), QuickCorrect, Make It Fit; find and replace of text and of codes; templates; shadow cursor;
+(as you go and a dialog), thesaurus, QuickCorrect, Make It Fit; find and replace of text and of codes; templates; shadow cursor;
 settings; autosave and recovery; undo and redo; multiple documents.
 
 Partial: WordPerfect 1, 3 (Mac), 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression
@@ -55,7 +55,7 @@ so the local checkout must be at or after that commit, and `-p:UseLocalForms=fal
 
 ```bash
 tools/fetch-testset.sh        # about 66 MB into ./testset (git-ignored)
-export WPD_TESTSET=$PWD/testset
+export WPD_TESTSET=$PWD/testset/testset
 ```
 
 Tests that need them are skipped when the variable is not set.

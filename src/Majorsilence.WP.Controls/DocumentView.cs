@@ -299,6 +299,28 @@ public class DocumentView : Control
         CaretIndex = word.Start + replacement.Length;
     }
 
+    /// <summary>Gets the selected word or phrase, or with nothing selected the word at the caret; null when there is none.</summary>
+    public WordSpan? CurrentWord()
+    {
+        var (s, e) = Selection;
+        return e > s ? WordFinder.In(document, s, e) : WordFinder.At(document, caret);
+    }
+
+    /// <summary>
+    /// Replaces the letters of a word and keeps every code inside it. The new text takes the formatting of the word's first letter.
+    /// The new word is left selected.
+    /// </summary>
+    public WordSpan ReplaceKeepingCodes(WordSpan word, string replacement, string label)
+    {
+        // The span starts at a letter, so its codes all follow the first letter.
+        var letters = WpDocument.ToElements(replacement).ToArray();
+        var codes = document.Slice(word.Start, word.End - word.Start).Where(x => !x.IsChar);
+        document.Replace(word.Start, word.End - word.Start, [.. letters, .. codes], label);
+        var result = new WordSpan(word.Start, word.Start + letters.Length, replacement);
+        Select(result.Start, result.End);
+        return result;
+    }
+
     /// <summary>Redraws the pages after a header or footer changed.</summary>
     public void ApplyHeaderFooter()
     {

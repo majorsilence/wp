@@ -1,11 +1,11 @@
 # Plan: the work outside the core scope
 
-The original plan left these on a backlog. This file says how to build each one, in the order recommended. Nothing here
-is started. Effort is a relative size (S, M, L, XL), not a time estimate.
+The original plan left these on a backlog. This file says how to build each one, in the order recommended. Item 1 is
+built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
 
 | # | Item | Size | Depends on | Main risk |
 |---|---|---|---|---|
-| 1 | Thesaurus | S | | data licence |
+| 1 | Thesaurus | done | | |
 | 2 | Redaction | M | | text surviving somewhere in the saved file |
 | 3 | eBook (EPUB) export | M | | |
 | 4 | Grammar check | M | 1's side-panel work, if shared | external program |
@@ -23,13 +23,10 @@ name); LGPL-2.1-or-later, and every added library or data file goes in `NOTICE` 
 item adds or updates a row in `feature-matrix.md` and says what it leaves out; framework gaps are fixed in
 Majorsilence.Forms and logged in `forms-gaps.md`.
 
-## 1. Thesaurus
+## 1. Thesaurus (done)
 
-- Data: the en_US MyThes thesaurus that LibreOffice ships is derived from WordNet 2.0 and comes with
-  `WordNet_license.txt`. Read that text before adding it; ship it beside the data.
-- New `Thesaurus` class in `Majorsilence.WP.Document` (read the `.dat` file, look up a word, try simple base forms);
-  `ThesaurusDialog` in the app (meanings, synonyms, Look Up, Replace); Tools menu item and Alt+F1.
-- Done when a selected word can be replaced by a synonym with its formatting kept, with tests on a tiny fixture file.
+Built: see the Thesaurus row in `feature-matrix.md`, and `NOTICE` for the data. The licence text shipped with the data is
+WordNet 2.1's.
 
 ## 2. Redaction
 

@@ -215,7 +215,7 @@ public sealed partial class MainForm
         menu.Items.Add(SubMenu("&Tools",
             Item("&Spell Check...", ShowSpellCheck, Keys.Control | Keys.F1),
             spellItem,
-            Item("&Thesaurus...", null, shortcutText: "Alt+F1"),
+            Item("&Thesaurus...", ShowThesaurus, Keys.Alt | Keys.F1),
             Item("&Grammatik", null),
             quickCorrectItem,
             Sep(),
@@ -525,6 +525,19 @@ public sealed partial class MainForm
     {
         using var dialog = new SpellCheckDialog(view);
         dialog.ShowDialog(this);
+    }
+
+    private void ShowThesaurus()
+    {
+        try
+        {
+            using var dialog = new ThesaurusDialog(view, ThesaurusDialog.LoadData());
+            dialog.ShowDialog(this);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            MessageBox.Show(this, "The thesaurus could not be read: " + e.Message, "Thesaurus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void InsertPageNumber()
