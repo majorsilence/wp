@@ -42,7 +42,7 @@ internal static class PageExtras
     public static void DrawBates(Graphics g, PageSetup page, BatesStamp stamp, int index, double scale)
     {
         const double size = 10, fromBottom = 14;
-        using var font = new Font("Arial", (float)(size * scale), FontStyle.Regular, GraphicsUnit.Pixel);
+        using var font = ExactText.FontFor(g, "Arial", size * scale);
         using var brush = new SolidBrush(Color.Black);
         var text = stamp.For(index);
         var width = g.MeasureRunWidth(text, font);

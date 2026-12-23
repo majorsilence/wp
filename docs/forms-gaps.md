@@ -12,6 +12,7 @@ Changes made in `../Majorsilence.Forms` (the Forms repo's own rules apply):
 Gaps found and **not** changed:
 
 - The font engine keeps whole pixel sizes (14pt and 14.5pt render alike at 96 DPI). Layout measures at a 200px reference size and scales.
+- A font sized in pixels comes out 100/96 larger on a printed page (`Graphics.FontScale`: a page has 100 units to the inch), while lines, pictures and positions are at their true size. The app measures the difference and divides it out (`ExactText.Ratio`).
 - The clipboard carries text and images only. RTF and HTML copy and paste are not available.
 - Some `ToolStrip` members (`CanOverflow`, `GripStyle`, `LayoutStyle`) are stubs; the app's bars are plain strips.
 - `StatusStripRenderer` draws label text in the theme colour and ignores `ForeColor` of the label and the strip, so the Classic workspace keeps the status line in its usual colours instead of white on blue.

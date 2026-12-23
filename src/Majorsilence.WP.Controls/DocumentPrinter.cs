@@ -50,7 +50,7 @@ public static class DocumentPrinter
         {
             var nkey = ("Times New Roman", (int)(DocumentLayout.NoteFont.Size * 4), FontStyle.Regular);
             if (!fonts.TryGetValue(nkey, out var nfont))
-                fonts[nkey] = nfont = new Font("Times New Roman", (float)(DocumentLayout.NoteFont.Size * Hundredths), FontStyle.Regular, GraphicsUnit.Pixel);
+                fonts[nkey] = nfont = ExactText.FontFor(g, "Times New Roman", DocumentLayout.NoteFont.Size * Hundredths);
             using var nbrush = new SolidBrush(Color.Black);
             foreach (var l in page.EndnoteLines)
                 g.DrawRun(l.Text, nfont, nbrush, (float)(doc.Page.Left * 72 * Hundredths), (float)((doc.Page.Top * 72 + l.Top + 9) * Hundredths));
@@ -166,7 +166,7 @@ public static class DocumentPrinter
         if (page.FootnoteLines.Count == 0) return;
         var key = ("Times New Roman", (int)(DocumentLayout.NoteFont.Size * 4), FontStyle.Regular);
         if (!fonts.TryGetValue(key, out var font))
-            fonts[key] = font = new Font("Times New Roman", (float)(DocumentLayout.NoteFont.Size * Hundredths), FontStyle.Regular, GraphicsUnit.Pixel);
+            fonts[key] = font = ExactText.FontFor(g, "Times New Roman", DocumentLayout.NoteFont.Size * Hundredths);
         using var brush = new SolidBrush(Color.Black);
         using var pen = new Pen(Color.Black, 1);
         var (rule, baselines) = FootnotePlacement.Place(page, doc.Page);
@@ -179,7 +179,7 @@ public static class DocumentPrinter
     {
         var key = ("Times New Roman", (int)(HeaderFooterPlacement.FontSize * 4), FontStyle.Regular);
         if (!fonts.TryGetValue(key, out var font))
-            fonts[key] = font = new Font("Times New Roman", (float)(HeaderFooterPlacement.FontSize * Hundredths), FontStyle.Regular, GraphicsUnit.Pixel);
+            fonts[key] = font = ExactText.FontFor(g, "Times New Roman", HeaderFooterPlacement.FontSize * Hundredths);
         using var brush = new SolidBrush(Color.Black);
         double Width(string t) => g.MeasureRunWidth(t, font) / Hundredths;
         foreach (var (hf, isHeader) in new[] { (doc.Page.HeaderFor(pageNumber), true), (doc.Page.FooterFor(pageNumber), false) })

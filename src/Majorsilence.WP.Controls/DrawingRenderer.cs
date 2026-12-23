@@ -38,7 +38,7 @@ public static class DrawingRenderer
                         break;
                     case VectorText text:
                         var size = Math.Max(1f, (float)(text.Size / 72) * sy);
-                        using (var font = new Font("Arial", size, FontStyle.Regular, GraphicsUnit.Pixel))
+                        using (var font = ExactText.FontFor(g, "Arial", size))
                         using (var brush = new SolidBrush(Color.FromArgb(text.Color)))
                         {
                             var origin = Map(new VectorPoint(text.X, text.Y));
