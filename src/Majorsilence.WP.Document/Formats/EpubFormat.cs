@@ -24,9 +24,6 @@ public static class EpubFormat
     private static readonly XNamespace Opf = "http://www.idpf.org/2007/opf";
     private static readonly XNamespace Dc = "http://purl.org/dc/elements/1.1/";
 
-    // The attributes a heading must share with its style; a redaction mark is not formatting.
-    private const uint Formatting = ~(1u << Attr.Redact);
-
     /// <summary>Gets whether a language tag has the usual form (a 2 or 3 letter language, then optional parts).</summary>
     public static bool IsLanguage(string tag) => System.Text.RegularExpressions.Regex.IsMatch(tag, "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$");
 
@@ -46,7 +43,7 @@ public static class EpubFormat
 
     private sealed class Writer(WpDocument doc, EpubInfo info, Func<PictureData, byte[]?>? toPng)
     {
-        private readonly List<ExportParagraph> all = ExportModel.Build(doc);
+        private readonly List<ExportParagraph> all = [.. ExportModel.Build(doc).Where(p => !p.InContents)];   // an eBook has its own contents
         private readonly Dictionary<string, string> classes = [];
         private readonly List<(string File, XElement Body)> chapters = [];
         private readonly List<Heading> headings = [];
@@ -108,13 +105,10 @@ public static class EpubFormat
         {
             if (p.TableId >= 0 || p.Box is not null || PlainText(p).Length == 0) return 0;
             for (var level = 1; level <= 6; level++)
-                if (doc.Styles.TryGetValue("Heading " + Number(level), out var style) && p.Runs.Where(r => r.Text.Trim().Length > 0).All(r => SameLook(r.State, style)))
+                if (doc.Styles.TryGetValue("Heading " + Number(level), out var style) && p.Runs.Where(r => r.Text.Trim().Length > 0).All(r => Marks.SameLook(r.State, style)))
                     return level;
             return 0;
         }
-
-        private static bool SameLook(TextState a, TextState b)
-            => a.FontName == b.FontName && Math.Abs(a.FontSize - b.FontSize) < 0.01 && (a.Attributes & Formatting) == (b.Attributes & Formatting) && a.Color == b.Color;
 
         private static string PlainText(ExportParagraph p) => string.Join(' ', string.Concat(p.Runs.Select(r => r.Text)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 

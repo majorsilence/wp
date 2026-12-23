@@ -228,6 +228,7 @@ public sealed partial class MainForm
             SubMenu("&Redact",
                 Item("Tools.MarkForRedaction", "&Mark / Unmark Text", MarkForRedaction),
                 Item("Tools.SaveRedacted", "&Save Redacted Copy...", ShowRedaction)),
+            ReferencesMenu(),
             Unbuilt("Ma&cro"),
             Sep(),
             Item("Tools.Settings", "Se&ttings...", ShowSettings)));
@@ -634,6 +635,7 @@ public sealed partial class MainForm
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         if (!dialog.Apply()) { MessageBox.Show(this, "The margins leave no room for text.", "Page Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
         view.ApplyPageSetup();
+        if (dialog.MatchLines) Formatting.SetLineSpacing(view.Document, 0, view.Document.Count, Math.Round(view.TextLayout.PleadingSpacing, 2));
     }
 
     private void ShowWordCount()

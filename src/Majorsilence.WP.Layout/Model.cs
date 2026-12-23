@@ -306,3 +306,10 @@ public readonly record struct TableCell(int Start, int Cols, int Rows, int Cell)
 /// <param name="Text">The line.</param>
 /// <param name="Top">The top of the line, in points from the top of the text area.</param>
 public readonly record struct EndnoteLine(string Text, double Top);
+
+/// <summary>Where the numbers and rules of pleading paper go, in points from the page's top-left corner.</summary>
+/// <param name="Numbers">Each number, its left edge and its baseline.</param>
+/// <param name="Rules">The vertical rules, which run the height of the page.</param>
+/// <param name="Height">The height of the page.</param>
+/// <param name="Font">The font of the numbers.</param>
+public sealed record PleadingPaper(IReadOnlyList<(string Text, double X, double Baseline)> Numbers, IReadOnlyList<double> Rules, double Height, FontSpec Font);

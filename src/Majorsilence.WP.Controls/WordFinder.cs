@@ -51,5 +51,5 @@ public static class WordFinder
     private static bool IsWordPart(Element e) => IsLetterOrDigit(e) || e is { IsChar: true, Value: '\'' or 0x2019 or '-' };
 
     private static bool IsFormatting(Element e)
-        => e.Kind is CodeKind.AttrOn or CodeKind.AttrOff or CodeKind.Font or CodeKind.FontSize or CodeKind.Color or CodeKind.Unknown;
+        => e.Kind is CodeKind.AttrOn or CodeKind.AttrOff or CodeKind.Font or CodeKind.FontSize or CodeKind.Color or CodeKind.Unknown or CodeKind.Mark;
 }

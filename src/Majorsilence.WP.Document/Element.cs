@@ -61,6 +61,8 @@ public enum CodeKind : byte
     ColumnBreak,
     /// <summary>[Tab Set] changes the tab stops from here on; Data is a <see cref="TabSettings"/>.</summary>
     TabSet,
+    /// <summary>[Mark] marks text for a generated table, or where such a table starts or ends; Data is a <see cref="MarkData"/>. It has no width.</summary>
+    Mark,
 }
 
 /// <summary>Paragraph justification, numbered as WordPerfect numbers it.</summary>
@@ -295,6 +297,7 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
         CodeKind.HorizontalLine => "HLine",
         CodeKind.ParaNumber => "Para Num:" + Value,
         CodeKind.TextBox => "TextBox",
+        CodeKind.Mark => (Data as MarkData)?.Label ?? "Mark",
         _ => (Data as RawCode)?.Label ?? (Data is byte[] b ? $"Code:{b.Length}b" : "Code"),
     };
 }

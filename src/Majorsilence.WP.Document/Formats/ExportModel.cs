@@ -7,8 +7,9 @@ namespace Majorsilence.WP.Document.Formats;
 /// <param name="State">The formatting it is in.</param>
 /// <param name="Endnote">For a note, whether it is an endnote rather than a footnote.</param>
 /// <param name="Picture">For an inline picture, the picture (and <paramref name="Text"/> is empty); otherwise null.</param>
+/// <param name="Mark">For a mark, which shows nothing, its data; otherwise null.</param>
 /// <param name="Note">For a footnote reference, the note's text (and <paramref name="Text"/> is empty); otherwise null.</param>
-public sealed record ExportRun(string Text, TextState State, string? Note = null, PictureData? Picture = null, bool Endnote = false);
+public sealed record ExportRun(string Text, TextState State, string? Note = null, PictureData? Picture = null, bool Endnote = false, MarkData? Mark = null);
 
 /// <summary>A paragraph as the office formats see it.</summary>
 public sealed class ExportParagraph
@@ -42,6 +43,12 @@ public sealed class ExportParagraph
 
     /// <summary>Gets or sets the number of newspaper columns the paragraph is set in.</summary>
     public int Columns { get; set; } = 1;
+
+    /// <summary>Gets or sets whether the paragraph's last tab goes to the right margin.</summary>
+    public bool RightTab { get; set; }
+
+    /// <summary>Gets or sets whether the paragraph is part of a generated table of contents.</summary>
+    public bool InContents { get; set; }
 
     /// <summary>Gets or sets whether a column break comes before the paragraph.</summary>
     public bool ColumnBreakBefore { get; set; }
@@ -99,11 +106,13 @@ public static class ExportModel
         IReadOnlyList<double>? ownStops = null;   // set by [Tab Set]
         var pendingColumnBreak = false;
         double NextStop(double at) => PageSetup.NextTabStop(at * 72, tabInterval, tabStops) / 72;
-        bool AtStart() => current.Runs.Count == 0 && text.Length == 0;
+        bool AtStart() => current.Runs.All(r => r.Mark is not null) && text.Length == 0;
+        var inContents = false;
 
         void Settings()
         {
             current.Columns = columns;
+            current.InContents = inContents;
             current.TabStops = ownStops;
             current.ColumnBreakBefore = pendingColumnBreak;
             pendingColumnBreak = false;
@@ -172,8 +181,13 @@ public static class ExportModel
                     break;
                 case CodeKind.Center or CodeKind.FlushRight:
                     // At the start of a paragraph this is its alignment; further along, the office formats get a tab.
-                    if (current.Runs.Count == 0 && text.Length == 0) lineAlignment = e.Kind == CodeKind.Center ? Justification.Center : Justification.Right;
-                    else text.Append('\t');
+                    if (AtStart()) lineAlignment = e.Kind == CodeKind.Center ? Justification.Center : Justification.Right;
+                    else
+                    {
+                        text.Append('\t');
+                        current.RightTab |= e.Kind == CodeKind.FlushRight;
+                    }
+
                     runState ??= text.Length > 0 ? state.Clone() : null;
                     break;
                 case CodeKind.BackTab:
@@ -203,7 +217,7 @@ public static class ExportModel
                     // Each line of the box is a paragraph with a border all round, indented so that the box has its width; Word and
                     // LibreOffice draw the neighbouring bordered paragraphs as one box.
                     FlushRun();
-                    if (current.Runs.Count > 0) EndParagraph();
+                    if (!AtStart()) EndParagraph();
                     var data = e.Data as TextBoxData ?? new TextBoxData("", 2);
                     var room = doc.Page.TextWidth;
                     var w = Math.Clamp(data.Width, 0.5, room);
@@ -218,10 +232,15 @@ public static class ExportModel
 
                     break;
                 }
+                case CodeKind.Mark when e.Data is MarkData mark:
+                    FlushRun();
+                    current.Runs.Add(new ExportRun("", state.Clone(), Mark: mark));
+                    if (mark is { Kind: MarkKind.TableStart or MarkKind.TableEnd, Category: 0 }) inContents = mark.Kind == MarkKind.TableStart;
+                    break;
                 case CodeKind.HorizontalLine:
                     // A horizontal line becomes a paragraph of its own with a border under it.
                     FlushRun();
-                    if (current.Runs.Count > 0) EndParagraph();
+                    if (!AtStart()) EndParagraph();
                     current.Rule = true;
                     break;
                 case CodeKind.Picture:

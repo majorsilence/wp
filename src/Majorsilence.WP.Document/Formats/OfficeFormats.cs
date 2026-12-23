@@ -20,6 +20,8 @@ public static class DocxFormat
         var notes = new List<string>();
         var endnotes = new List<string>();
         var images = new List<PictureData>();
+        var textWidthTwips = (int)Math.Round(doc.Page.TextWidth * 1440);
+        var bookmarks = 0;
         XElement MakePara(ExportParagraph p)
         {
             var pPr = new XElement(W + "pPr");
@@ -33,6 +35,8 @@ public static class DocxFormat
             if (p.Rule) pPr.Add(new XElement(W + "pBdr", new XElement(W + "bottom", new XAttribute(W + "val", "single"), new XAttribute(W + "sz", 6), new XAttribute(W + "space", 1), new XAttribute(W + "color", "000000"))));
             if ((p.TabStops ?? doc.Page.TabStops) is { Count: > 0 } stops)
                 pPr.Add(new XElement(W + "tabs", stops.Select(t => new XElement(W + "tab", new XAttribute(W + "val", "left"), new XAttribute(W + "pos", (int)Math.Round(t * 1440))))));
+            else if (p.RightTab)
+                pPr.Add(new XElement(W + "tabs", new XElement(W + "tab", new XAttribute(W + "val", "right"), new XAttribute(W + "pos", textWidthTwips))));
             if (Math.Abs(p.LineSpacing - 1) > 0.001)
                 pPr.Add(new XElement(W + "spacing", new XAttribute(W + "line", (int)Math.Round(p.LineSpacing * 240)), new XAttribute(W + "lineRule", "auto")));
             if (p.Box is not null || p.IndentLeft != 0 || p.IndentRight != 0 || p.FirstLine != 0)
@@ -55,6 +59,7 @@ public static class DocxFormat
                     if (shown.ForExport(rasterize) is { } picture) { images.Add(picture); para.Add(DrawingRun(picture, images.Count)); }
                     continue;
                 }
+                if (run.Mark is { } mark) { AddMark(para, mark, ref bookmarks); continue; }
                 if (run.Note is null) { AddRun(para, run); continue; }
                 var list = run.Endnote ? endnotes : notes;
                 list.Add(run.Note);
@@ -65,7 +70,6 @@ public static class DocxFormat
             return para;
         }
 
-        var textWidthTwips = (int)Math.Round(doc.Page.TextWidth * 1440);
         var all = ExportModel.Build(doc);
         var sectionEnds = new List<(XElement After, int Columns)>();   // where the number of columns changes
         var columns = all[0].Columns;
@@ -132,6 +136,14 @@ public static class DocxFormat
                 new XElement(W + "pgSz", new XAttribute(W + "w", tw(pg.Width)), new XAttribute(W + "h", tw(pg.Height))),
                 new XElement(W + "pgMar", new XAttribute(W + "top", tw(pg.Top)), new XAttribute(W + "right", tw(pg.Right)), new XAttribute(W + "bottom", tw(pg.Bottom)),
                     new XAttribute(W + "left", tw(pg.Left)), new XAttribute(W + "header", 720), new XAttribute(W + "footer", 720), new XAttribute(W + "gutter", 0)));
+            if (pg.PleadingLines > 0)
+            {
+                // Word numbers the lines there are, not fixed places on the paper.
+                XElement Border(string side, string style) => new(W + side, new XAttribute(W + "val", style), new XAttribute(W + "sz", 4), new XAttribute(W + "space", 4), new XAttribute(W + "color", "000000"));
+                sect.Add(new XElement(W + "pgBorders", new XAttribute(W + "offsetFrom", "text"), Border("left", "double"), Border("right", "single")),
+                    new XElement(W + "lnNumType", new XAttribute(W + "countBy", 1), new XAttribute(W + "restart", "newPage")));
+            }
+
             if (count > 1) sect.Add(new XElement(W + "cols", new XAttribute(W + "num", count), new XAttribute(W + "space", tw(pg.ColumnGap))));
             return sect;
         }
@@ -144,6 +156,7 @@ public static class DocxFormat
         }
 
         body.Add(Section(columns, sectionEnds.Count > 0));
+        if (pg.PleadingLines > 0) body.AddFirst(Bookmark(ref bookmarks, PleadingBookmark + pg.PleadingLines.ToString(CultureInfo.InvariantCulture)));
 
         var document = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), new XElement(W + "document", new XAttribute(XNamespace.Xmlns + "w", W), new XAttribute(XNamespace.Xmlns + "r", r), body));
         using var ms = new MemoryStream();
@@ -175,6 +188,61 @@ public static class DocxFormat
         }
 
         return ms.ToArray();
+    }
+
+    // What Word has no code for is kept as bookmarks, which it leaves alone.
+    private const string PleadingBookmark = "_WPpleading_";
+    private const string TableBookmark = "_WPtable_";
+
+    private static XElement[] Bookmark(ref int count, string name)
+    {
+        var id = new XAttribute(W + "id", 1000 + count++);
+        return [new XElement(W + "bookmarkStart", id, new XAttribute(W + "name", name)), new XElement(W + "bookmarkEnd", id)];
+    }
+
+    // Marked text is a TC or TA field, as Word marks it.
+    private static void AddMark(XElement para, MarkData mark, ref int bookmarks)
+    {
+        if (mark.Kind is MarkKind.TableStart or MarkKind.TableEnd)
+        {
+            // A bookmark name must be the only one of its kind in the document.
+            para.Add(Bookmark(ref bookmarks, TableBookmark + (mark.Kind == MarkKind.TableStart ? "start" : "end") + mark.Category.ToString(CultureInfo.InvariantCulture) + "_" + bookmarks.ToString(CultureInfo.InvariantCulture)));
+            return;
+        }
+
+        static string Quote(string s) => "\"" + Clean(s).Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+        var category = mark.Category.ToString(CultureInfo.InvariantCulture);
+        var code = mark.Kind == MarkKind.Contents ? " TC " + Quote(mark.Text) + " \\l " + category + " "
+            : " TA \\l " + Quote(mark.Text) + (mark.ShortForm.Length > 0 ? " \\s " + Quote(mark.ShortForm) : "") + " \\c " + category + " ";
+        XElement Part(string type) => new(W + "r", new XElement(W + "fldChar", new XAttribute(W + "fldCharType", type)));
+        para.Add(Part("begin"), new XElement(W + "r", new XElement(W + "instrText", new XAttribute(XNamespace.Xml + "space", "preserve"), code)), Part("end"));
+    }
+
+    // Reads the instruction of a TC or TA field.
+    private static MarkData? ReadMark(string code)
+    {
+        var words = new List<string>();
+        for (var i = 0; i < code.Length;)
+        {
+            if (char.IsWhiteSpace(code[i])) { i++; continue; }
+            var word = new StringBuilder();
+            if (code[i] == '"')
+            {
+                for (i++; i < code.Length && code[i] != '"'; i++) word.Append(code[i] == '\\' && i + 1 < code.Length ? code[++i] : code[i]);
+                i++;
+            }
+            else for (; i < code.Length && !char.IsWhiteSpace(code[i]); i++) word.Append(code[i]);
+            words.Add(word.ToString());
+        }
+
+        string Switch(string name) => words.IndexOf(name) is >= 0 and var at && at + 1 < words.Count ? words[at + 1] : "";
+        int Number(string name) => int.TryParse(Switch(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? Math.Clamp(n, 1, 16) : 1;
+        return words.FirstOrDefault()?.ToUpperInvariant() switch
+        {
+            "TC" when words.Count > 1 => new MarkData(MarkKind.Contents, words[1], Category: Number("\\l")),
+            "TA" when (Switch("\\l") is { Length: > 0 } l ? l : Switch("\\s")) is { Length: > 0 } text => new MarkData(MarkKind.Authority, text, Switch("\\s"), Number("\\c")),
+            _ => null,
+        };
     }
 
     internal static string ImageExtension(byte[] b)
@@ -383,6 +451,7 @@ public static class DocxFormat
                 if (rel.Attribute("Id")?.Value is { } rid && rel.Attribute("Target")?.Value is { } target) relTargets[rid] = target;
         }
 
+        var fields = new Stack<StringBuilder>();
         var endnoteTexts = new Dictionary<string, string>();
         if (zip.GetEntry("word/endnotes.xml") is { } enEntry)
         {
@@ -435,8 +504,16 @@ public static class DocxFormat
                 }
             }
 
-            foreach (var r in p.Descendants(W + "r"))
+            var toMargin = pPr?.Element(W + "tabs")?.Elements(W + "tab").Select(t => t.Attribute(W + "val")?.Value).ToList() is ["right"];
+            foreach (var r in p.Descendants().Where(x => x.Name == W + "r" || x.Name == W + "bookmarkStart"))
             {
+                if (r.Name == W + "bookmarkStart")
+                {
+                    if (r.Attribute(W + "name")?.Value is { } mark && mark.StartsWith(TableBookmark, StringComparison.Ordinal))
+                        items.Add(new Element(CodeKind.Mark, 0, new MarkData(mark.Contains("start", StringComparison.Ordinal) ? MarkKind.TableStart : MarkKind.TableEnd, Category: mark.Contains("1_", StringComparison.Ordinal) ? 1 : 0)));
+                    continue;
+                }
+
                 if (r.Element(W + "footnoteReference") is { } fref)
                 {
                     var key = fref.Attribute(W + "id")?.Value;
@@ -491,8 +568,15 @@ public static class DocxFormat
 
                 foreach (var part in r.Elements())
                 {
-                    if (part.Name == W + "t") items.AddRange(WpDocument.ToElements(part.Value.Replace("\n", " ", StringComparison.Ordinal)));
-                    else if (part.Name == W + "tab") items.Add(Element.Tab);
+                    if (part.Name == W + "fldChar")
+                    {
+                        var type = part.Attribute(W + "fldCharType")?.Value;
+                        if (type == "begin") fields.Push(new StringBuilder());
+                        else if (type == "end" && fields.TryPop(out var code) && ReadMark(code.ToString()) is { } marked) items.Add(new Element(CodeKind.Mark, 0, marked));
+                    }
+                    else if (part.Name == W + "instrText" && fields.TryPeek(out var open)) open.Append(part.Value);
+                    else if (part.Name == W + "t") items.AddRange(WpDocument.ToElements(part.Value.Replace("\n", " ", StringComparison.Ordinal)));
+                    else if (part.Name == W + "tab") items.Add(toMargin ? new Element(CodeKind.FlushRight) : Element.Tab);
                     else if (part.Name == W + "br" && part.Attribute(W + "type")?.Value == "page") items.Add(Element.HPg);
                 }
             }
@@ -553,6 +637,8 @@ public static class DocxFormat
         }
 
         SwitchAttributes(items, state, 0);
+        foreach (var name in body.Elements(W + "bookmarkStart").Select(b => b.Attribute(W + "name")?.Value ?? "").Where(n => n.StartsWith(PleadingBookmark, StringComparison.Ordinal)))
+            if (int.TryParse(name[PleadingBookmark.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var numbered)) doc.Page.PleadingLines = Math.Min(numbered, 60);
         if (body.Element(W + "sectPr") is { } sect)
         {
             double Inches(XElement? e, string a, double dflt) => e?.Attribute(W + a)?.Value is { } v && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t / 1440 : dflt;
@@ -698,7 +784,7 @@ public static class OdtFormat
 
             // OpenDocument counts tab stops from the paragraph's indent, not from the margin.
             var stops = (p.TabStops ?? doc.Page.TabStops).Select(t => t - left).Where(t => t > 0.001).ToList();
-            var tabStopsXml = stops.Count == 0 ? "" : "<style:tab-stops>" + string.Concat(stops.Select(t => $"<style:tab-stop style:position=\"{In(t)}\"/>")) + "</style:tab-stops>";
+            var tabStopsXml = stops.Count == 0 && p.RightTab ? $"<style:tab-stops><style:tab-stop style:position=\"{In(doc.Page.TextWidth - left)}\" style:type=\"right\"/></style:tab-stops>" : stops.Count == 0 ? "" : "<style:tab-stops>" + string.Concat(stops.Select(t => $"<style:tab-stop style:position=\"{In(t)}\"/>")) + "</style:tab-stops>";
             var key = attrs + tabStopsXml;
             if (!paraStyles.TryGetValue(key, out var name))
             {
@@ -725,6 +811,7 @@ public static class OdtFormat
                     continue;
                 }
 
+                if (run.Mark is not null) continue;
                 if (run.Note is not null)
                 {
                     noteNumber++;

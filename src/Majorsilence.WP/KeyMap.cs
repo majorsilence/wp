@@ -58,7 +58,7 @@ internal static class KeyMap
         (Ctrl | Keys.H, "Edit.Replace"), (Keys.F5, "Edit.GoTo"), (Shift | Keys.F4, "Edit.FindNext"),
         (Ctrl | Alt | Keys.N, "View.Draft"), (Ctrl | Alt | Keys.P, "View.Page"), (Shift | Keys.F1, "View.RevealCodes"), (Ctrl | Keys.F6, "Window.Next"),
         (Alt | Shift | Keys.D, "Insert.Date"), (Ctrl | Keys.Enter, "Insert.PageBreak"), (Ctrl | Shift | Keys.Enter, "Insert.ColumnBreak"),
-        (Ctrl | Alt | Keys.F, "Insert.Footnote"), (Ctrl | Alt | Keys.D, "Insert.Endnote"), (Ctrl | Shift | Keys.L, "Insert.Bullets"),
+        (Ctrl | Alt | Keys.F, "Insert.Footnote"), (Ctrl | Alt | Keys.D, "Insert.Endnote"), (Ctrl | Shift | Keys.L, "Insert.Bullets"), (Alt | Shift | Keys.O, "Mark.Contents1"), (Alt | Shift | Keys.I, "Mark.Citation"),
         (Ctrl | Keys.D, "Format.Font"), (Ctrl | Shift | Keys.S, "Format.Styles"), (Ctrl | Shift | Keys.C, "Format.CopyFormat"), (Ctrl | Shift | Keys.V, "Format.ApplyFormat"),
         (Ctrl | Keys.M, "Format.Indent"), (Ctrl | Keys.T, "Format.HangingIndent"),
         (Ctrl | Keys.D1, "Spacing.Single"), (Ctrl | Keys.D5, "Spacing.OneAndHalf"), (Ctrl | Keys.D2, "Spacing.Double"),
@@ -67,7 +67,7 @@ internal static class KeyMap
     ];
 
     // The function keys as WordPerfect Corporation's own key files name them (the Kermit file wp30.ini, 1990, and the 5.1 manuals).
-    // Keys that opened a menu go to the nearest dialog here. Left out for want of anything to do: Shell, Screen, Move, Mark Text,
+    // Keys that opened a menu go to the nearest dialog here. Left out for want of anything to do: Shell, Screen, Move,
     // Tab Align, Merge Codes, End Field, Macro and Macro Define.
     private static readonly (Keys Key, string Command)[] ClassicKeys =
     [
@@ -75,7 +75,7 @@ internal static class KeyMap
         (Keys.F6, "Font.Bold"), (Keys.F7, "File.Close"), (Keys.F8, "Font.Underline"), (Keys.F10, "File.Save"), (Keys.F11, "View.RevealCodes"), (Keys.F12, "Edit.Block"),
         (Shift | Keys.F1, "Tools.Settings"), (Shift | Keys.F2, "Edit.FindPrevious"), (Shift | Keys.F3, "Window.Next"), (Shift | Keys.F4, "Format.DoubleIndent"), (Shift | Keys.F5, "Insert.Date"),
         (Shift | Keys.F6, "Format.CenterLine"), (Shift | Keys.F7, "File.Print"), (Shift | Keys.F8, "Format.Page"), (Shift | Keys.F10, "File.Open"),
-        (Alt | Keys.F1, "Tools.Thesaurus"), (Alt | Keys.F2, "Edit.Replace"), (Alt | Keys.F3, "View.RevealCodes"), (Alt | Keys.F4, "Edit.Block"),
+        (Alt | Keys.F1, "Tools.Thesaurus"), (Alt | Keys.F2, "Edit.Replace"), (Alt | Keys.F3, "View.RevealCodes"), (Alt | Keys.F4, "Edit.Block"), (Alt | Keys.F5, "Mark.Citation"),
         (Alt | Keys.F6, "Format.FlushRight"), (Alt | Keys.F7, "Format.Columns"), (Alt | Keys.F8, "Format.Styles"), (Alt | Keys.F9, "Insert.Image"),
         (Ctrl | Keys.F2, "Tools.SpellCheck"), (Ctrl | Keys.F5, "File.Export"), (Ctrl | Keys.F7, "Insert.Footnote"), (Ctrl | Keys.F8, "Format.Font"), (Ctrl | Keys.F9, "Tools.Merge"),
         (Ctrl | Keys.Enter, "Insert.PageBreak"), (Alt | Keys.Oemplus, "View.MenuBar"),

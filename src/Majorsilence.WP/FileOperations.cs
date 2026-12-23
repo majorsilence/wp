@@ -192,6 +192,8 @@ internal static class FileOperations
             break;
         }
 
+        if (doc.Page.PleadingLines > 0) lost.Add("Pleading paper (line numbers and rules).");
+        if (Enumerable.Range(0, doc.Count).Any(i => doc[i].Kind == CodeKind.Mark)) lost.Add("Marks for tables of contents and authorities. The tables stay as text but can no longer be updated.");
         if (Redaction.Marks(doc).Count > 0) lost.Add("Redaction marks. The marked text itself stays in the file: use Tools > Redact > Save Redacted Copy to remove it.");
         if (!Wp6Format.CanWriteText(doc)) lost.Add("Characters WordPerfect has no code for (they become question marks).");
         return lost.Count == 0 ? null : string.Join("\n", lost);

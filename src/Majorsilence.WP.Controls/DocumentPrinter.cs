@@ -16,7 +16,7 @@ public static class DocumentPrinter
     private const double Hundredths = 100.0 / 72.0;   // print units per point
 
     /// <summary>Makes a print document for a laid-out document.</summary>
-    public static PrintDocument Create(WpDocument document, DocumentLayout layout, string name)
+    public static PrintDocument Create(WpDocument document, DocumentLayout layout, string name, BatesStamp? bates = null)
     {
         var printDoc = new PrintDocument { DocumentName = name };
         var page = document.Page;
@@ -29,6 +29,8 @@ public static class DocumentPrinter
         {
             var pages = layout.Pages;
             DrawPage(e.Graphics!, document, pages[Math.Min(index, pages.Count - 1)], fonts, index + 1);
+            PageExtras.DrawPleading(e.Graphics!, layout, 0, 0, Hundredths, Color.Black);
+            if (bates is not null) PageExtras.DrawBates(e.Graphics!, page, bates, index, Hundredths);
             index++;
             e.HasMorePages = index < pages.Count;
         };

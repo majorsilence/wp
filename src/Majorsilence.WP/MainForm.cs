@@ -337,9 +337,11 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>Writes the current document's pages, as laid out for the screen, to a PDF.</summary>
-    public void WritePdf(string path)
+    public void WritePdf(string path) => WritePdf(path, null);
+
+    internal void WritePdf(string path, BatesStamp? bates)
     {
-        using var printDoc = DocumentPrinter.Create(current.Document, view.TextLayout, current.Title);
+        using var printDoc = DocumentPrinter.Create(current.Document, view.TextLayout, current.Title, bates);
         printDoc.PrintToPdf(path);
     }
 

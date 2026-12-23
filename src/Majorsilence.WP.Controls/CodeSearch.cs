@@ -53,6 +53,7 @@ public static class CodeSearch
         new("Image", CodeKind.Picture),
         new("Horizontal Line", CodeKind.HorizontalLine),
         new("Outline Number", CodeKind.ParaNumber),
+        new("Mark (contents, citation)", CodeKind.Mark),
     ];
 
     /// <summary>Finds the next element matching the spec at or after <paramref name="from"/> (wrapping once), or before it going backwards. Returns -1 for none.</summary>

@@ -1,7 +1,7 @@
 # Plan: the work outside the core scope
 
 The original plan left these on a backlog. This file says how to build each one, in the order recommended. Items 1
-to 5 are built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
+to 6 are built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
 
 | # | Item | Size | Depends on | Main risk |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@ to 5 are built; nothing else is started. Effort is a relative size (S, M, L, XL)
 | 3 | eBook (EPUB) export | done | | |
 | 4 | Grammar check | done | | external program |
 | 5 | Workspace modes (Classic, Word) | done | | |
-| 6 | Legal tools | L | | page numbers must be right |
+| 6 | Legal tools | done | | |
 | 7 | Equation editor | L | | layout and font support |
 | 8 | PDF import and fillable forms | XL | | import fidelity |
 | 9 | Macros | XL | a command layer | scope |
@@ -53,17 +53,11 @@ Built: see the workspaces row in `feature-matrix.md`. Every menu item is now a n
 `MainForm.Menus.cs`; the rest in `AddKeyCommands`), `MainForm.RunCommand` runs one by name, and `KeyMap.cs` holds the keys of
 each workspace. Macros (item 9) can use the same names.
 
-## 6. Legal tools
+## 6. Legal tools (done)
 
-In this order, each usable alone:
-
-1. **Pleading paper:** line numbers in the left margin with vertical rules (a page setup option in layout and printing).
-2. **Table of contents:** from Heading styles or marked text, with page numbers from `DocumentLayout`; regenerable.
-3. **Bates numbering:** prefix, start and digits stamped on each page of print and PDF, without changing the document.
-4. **Table of authorities:** mark citations (long and short form, category), then generate, grouped by category.
-
-WordPerfect has its own codes for marked text and generated tables. Writing those is optional and needs samples;
-without them, generate ordinary text and say so in the matrix.
+Built: see the pleading paper, table of contents, table of authorities and Bates rows in `feature-matrix.md`. Marks and the
+two ends of a generated table are one new code, `CodeKind.Mark` (`Marks.cs`); the tables themselves are ordinary text written
+by `GeneratedTables`. WordPerfect's own codes for them are neither read nor written: that needs samples.
 
 ## 7. Equation editor
 

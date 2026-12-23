@@ -406,6 +406,26 @@ public class DocumentView : Control
         Select(start, end + document.Count - before);
     }
 
+    /// <summary>Puts a mark in front of the selected text, which stays selected.</summary>
+    public void InsertMark(MarkData mark)
+    {
+        var (s, e) = Selection;
+        document.Insert(s, new Element(CodeKind.Mark, 0, mark));
+        Select(s + 1, e + 1);
+    }
+
+    /// <summary>
+    /// Writes or updates a table of contents or authorities (see <see cref="GeneratedTables"/>). Returns the number of entries, or
+    /// null when a new one would land inside a table's cell.
+    /// </summary>
+    public int? GenerateTable(int table)
+    {
+        if (Marks.Table(document, table) is null && layout.CellAt(caret) is not null) return null;
+        var count = GeneratedTables.Generate(document, layout, table, caret);
+        if (count > 0 && Marks.Table(document, table) is var (start, _)) MoveCaret(start, false);
+        return count;
+    }
+
     /// <summary>Redraws the pages after a header or footer changed.</summary>
     public void ApplyHeaderFooter()
     {
@@ -502,6 +522,7 @@ public class DocumentView : Control
                     left + width - document.Page.Right * 72 * PxPerPoint, top + height - document.Page.Bottom * 72 * PxPerPoint);
             }
 
+            if (Mode != ViewMode.Draft) PageExtras.DrawPleading(g, layout, left, top, PxPerPoint, colors.Ink);
             if (Mode != ViewMode.Draft) { PaintHeaderFooters(g, left, top, pi + 1); PaintFootnotes(g, pages[pi], left, top); PaintEndnotes(g, pages[pi], left, top); }
             var tl = TextLeft(pi);
             var tt = TextTop(pi);

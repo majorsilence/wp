@@ -103,6 +103,9 @@ public sealed class PageSetup
     /// <summary>Gets the tab interval and stops as one string.</summary>
     public string TabsKey => FormattableString.Invariant($"{TabInterval:0.###}|") + string.Join(';', TabStops.Select(t => t.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)));
 
+    /// <summary>Gets or sets the number of numbered lines of pleading paper (0 for ordinary paper): numbers in the left margin and rules beside the text.</summary>
+    public int PleadingLines { get; set; }
+
     /// <summary>Gets the width of the text area.</summary>
     public double TextWidth => Math.Max(0.5, Width - Left - Right);
 

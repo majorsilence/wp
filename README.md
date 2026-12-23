@@ -14,7 +14,7 @@ and `.txt`; export PDF and EPUB; print and print preview; Reveal Codes (three do
 Pages and Draft views, zoom, guidelines; attributes, fonts, sizes, colours, justification, line spacing, margins and tabs (ruler
 and dialogs, including custom tab stops); headers and footers (A and B), page numbers; footnotes and endnotes; newspaper
 columns; tables; bullets, numbering and outlines; pictures and horizontal lines; named styles and QuickFormat; spell check
-(as you go and a dialog), thesaurus, grammar check (with a LanguageTool server you run), redaction, QuickCorrect, Make It Fit; find and replace of text and of codes; templates; Word-like and classic blue-screen workspaces; shadow cursor;
+(as you go and a dialog), thesaurus, grammar check (with a LanguageTool server you run), redaction, pleading paper, tables of contents and authorities, Bates numbering, QuickCorrect, Make It Fit; find and replace of text and of codes; templates; Word-like and classic blue-screen workspaces; shadow cursor;
 settings; autosave and recovery; undo and redo; multiple documents.
 
 Partial: WordPerfect 1, 3 (Mac), 4.2, 5 and 6 files open (all 43 readable WP6 and all WP5 documents in libwpd's regression

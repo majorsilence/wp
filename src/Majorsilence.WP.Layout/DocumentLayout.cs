@@ -743,6 +743,14 @@ public sealed class DocumentLayout
         line.Height = (asc + desc) * spacing;
         line.Baseline = asc * spacing;
         line.Baseline = Math.Min(line.Baseline, line.Height - desc);
+        if (doc.Page.PleadingLines > 0 && Math.Abs(spacing - PleadingSpacing) < PleadingSpacing * 0.02)
+        {
+            // Text spaced for pleading paper stands beside the numbers whatever its size, and rounding does not add up down the page.
+            var pitch = PleadingPitch;
+            line.Height = Math.Max(1, Math.Ceiling((asc + desc) / pitch - 0.001)) * pitch;
+            line.Baseline = Math.Max(asc, line.Height - pitch + PleadingBaseline);
+        }
+
         var tallest = 0.0;
         foreach (var a in line.Atoms) tallest = Math.Max(tallest, a.PictureHeight);
         if (tallest > 0)
@@ -807,6 +815,47 @@ public sealed class DocumentLayout
             a.X += shift;
             if (a.Kind == AtomKind.Space && i < last) { a.Width += extra; shift += extra; }
         }
+    }
+
+    private double PleadingPitch => doc.Page.TextHeight * 72 / Math.Clamp(doc.Page.PleadingLines, 1, 60);
+
+    /// <summary>Gets the line spacing at which lines in the document's initial font stand beside the numbers of pleading paper.</summary>
+    public double PleadingSpacing
+    {
+        get
+        {
+            var (asc, desc) = measurer.Metrics(new FontSpec(doc.InitialFontName, doc.InitialFontSize, false, false));
+            return PleadingPitch / (asc + desc);
+        }
+    }
+
+    // Where the baseline of the document's initial font is in a line of pleading paper.
+    private double PleadingBaseline
+    {
+        get
+        {
+            var (asc, desc) = measurer.Metrics(new FontSpec(doc.InitialFontName, doc.InitialFontSize, false, false));
+            return Math.Min(asc * PleadingPitch / (asc + desc), PleadingPitch - desc);
+        }
+    }
+
+    /// <summary>Gets where the numbers and rules of pleading paper go, or null when the document is not on it.</summary>
+    public PleadingPaper? Pleading()
+    {
+        if (doc.Page.PleadingLines <= 0) return null;
+        const double gap = 6;   // between the text and a rule
+        var font = new FontSpec(doc.InitialFontName, doc.InitialFontSize, false, false);
+        var pitch = PleadingPitch;
+        var baseline = doc.Page.Top * 72 + PleadingBaseline;
+        var left = doc.Page.Left * 72;
+        var numbers = new List<(string, double, double)>();
+        for (var i = 1; i <= Math.Clamp(doc.Page.PleadingLines, 1, 60); i++)
+        {
+            var text = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            numbers.Add((text, Math.Max(2, left - gap - 3 - gap - measurer.Width(text, font)), baseline + (i - 1) * pitch));
+        }
+
+        return new PleadingPaper(numbers, [left - gap - 3, left - gap, (doc.Page.Width - doc.Page.Right) * 72 + gap], doc.Page.Height * 72, font);
     }
 
     // ---- pages -----------------------------------------------------------------------------------------------------

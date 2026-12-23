@@ -16,6 +16,9 @@ internal sealed class PageSetupDialog : Form
     private readonly NumericUpDown right = Box(230, 52);
     private readonly NumericUpDown top = Box(90, 82);
     private readonly NumericUpDown bottom = Box(230, 82);
+    private readonly CheckBox pleading = new() { Left = 12, Top = 116, Width = 210, Text = "Pleading paper, lines:" };
+    private readonly NumericUpDown lines = new() { Left = 230, Top = 114, Width = 60, Minimum = 10, Maximum = 60, Value = 28 };
+    private readonly CheckBox match = new() { Left = 30, Top = 144, Width = 270, Text = "Space the text to match the numbers", Checked = true, Enabled = false };
     private readonly PageSetup page;
 
     private static NumericUpDown Box(int x, int y) => new() { Left = x, Top = y, Width = 60, DecimalPlaces = 2, Increment = 0.125m, Minimum = 0, Maximum = 10 };
@@ -25,7 +28,7 @@ internal sealed class PageSetupDialog : Form
         page = setup;
         Text = "Page Setup";
         Width = 330;
-        Height = 190;
+        Height = 252;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -46,13 +49,25 @@ internal sealed class PageSetupDialog : Form
         Controls.Add(top);
         Controls.Add(new Label { Text = "Bottom:", Left = 175, Top = 85, Width = 55 });
         Controls.Add(bottom);
-        var ok = new Button { Text = "OK", Left = 150, Top = 118, Width = 70, DialogResult = DialogResult.OK };
-        var cancel = new Button { Text = "Cancel", Left = 228, Top = 118, Width = 70, DialogResult = DialogResult.Cancel };
+        pleading.Checked = match.Enabled = page.PleadingLines > 0;
+        match.Checked = page.PleadingLines == 0;   // on for new pleading paper; not again over later changes
+        if (page.PleadingLines > 0) lines.Value = Math.Clamp(page.PleadingLines, 10, 60);
+        pleading.CheckedChanged += (_, _) => match.Enabled = pleading.Checked;
+        Controls.Add(pleading);
+        Controls.Add(lines);
+        Controls.Add(match);
+        var ok = new Button { Text = "OK", Left = 150, Top = 180, Width = 70, DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Cancel", Left = 228, Top = 180, Width = 70, DialogResult = DialogResult.Cancel };
         Controls.Add(ok);
         Controls.Add(cancel);
         AcceptButton = ok;
         CancelButton = cancel;
     }
+
+    internal CheckBox PleadingBox => pleading;
+
+    /// <summary>Gets whether the document's lines should be spaced to stand beside the numbers.</summary>
+    public bool MatchLines => pleading.Checked && match.Checked;
 
     /// <summary>Copies the values into the page setup. Returns false (changing nothing) when the margins leave no room for text.</summary>
     public bool Apply()
@@ -65,6 +80,7 @@ internal sealed class PageSetupDialog : Form
         page.Right = (double)right.Value;
         page.Top = (double)top.Value;
         page.Bottom = (double)bottom.Value;
+        page.PleadingLines = pleading.Checked ? (int)lines.Value : 0;
         return true;
     }
 }
