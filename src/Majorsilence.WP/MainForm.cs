@@ -66,6 +66,7 @@ public sealed partial class MainForm : Form
         ShowDocument(current);
 
         view.SelectionChanged += (_, _) => UpdateBars();
+        view.Performed += (name, values, counts) => recorder?.Add(name, values, counts);
         view.EquationActivated += (_, _) => EditEquation();
         view.FormFieldActivated += (_, _) => EditFormField();
         view.ZoomChanged += (_, _) => UpdateBars();

@@ -30,8 +30,8 @@ public sealed partial class MainForm
     private ToolStripMenuItem Item(string command, string text, Action handler)
     {
         var item = new ToolStripMenuItem(text);
-        item.Click += (_, _) => handler();
-        commands.Add(command, new(text.Replace("&", "", StringComparison.Ordinal).TrimEnd('.'), handler, item));
+        item.Click += (_, _) => RunCommand(command);
+        commands.Add(command, new(text.Replace("&", "", StringComparison.Ordinal).TrimEnd('.'), handler, item, text.EndsWith("...", StringComparison.Ordinal)));
         return item;
     }
 
@@ -91,7 +91,7 @@ public sealed partial class MainForm
             Item("Edit.FindCode", "Find &Code...", ShowFindCode),
             Item("Edit.FindNext", "Find &Next", () => view.FindNext()),
             Item("Edit.FindPrevious", "Find Pre&vious", () => view.FindNext(true)),
-            Item("Edit.GoTo", "&Go To...", GoToPage)));
+            Item("Edit.GoTo", "&Go To...", AskPage)));
 
         draftItem = Item("View.Draft", "&Draft", () => SetViewMode(ViewMode.Draft));
         pageItem = Item("View.Page", "&Page", () => SetViewMode(ViewMode.Page));
@@ -231,7 +231,7 @@ public sealed partial class MainForm
                 Item("Tools.MarkForRedaction", "&Mark / Unmark Text", MarkForRedaction),
                 Item("Tools.SaveRedacted", "&Save Redacted Copy...", ShowRedaction)),
             ReferencesMenu(),
-            Unbuilt("Ma&cro"),
+            MacroMenu(),
             Sep(),
             Item("Tools.Settings", "Se&ttings...", ShowSettings)));
 
@@ -296,8 +296,23 @@ public sealed partial class MainForm
 
     private void InsertDate() => view.TypeText(DateTime.Now.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.CurrentCulture));
 
-    private void SetSpacing(double spacing)
+    internal void SetFont(string name)
     {
+        var (s, e) = view.Selection;
+        Formatting.SetFont(view.Document, s, e, name);
+        recorder?.Add("Font", [name]);
+    }
+
+    internal void SetFontSize(double points)
+    {
+        var (s, e) = view.Selection;
+        Formatting.SetFontSize(view.Document, s, e, points);
+        recorder?.Add("FontSize", [points]);
+    }
+
+    internal void SetSpacing(double spacing)
+    {
+        recorder?.Add("LineSpacing", [spacing]);
         var (s, e) = view.Selection;
         Formatting.SetLineSpacing(view.Document, s, e, spacing);
     }
@@ -345,12 +360,18 @@ public sealed partial class MainForm
         findDialog.Show(this);
     }
 
-    private void GoToPage()
+    private void AskPage()
     {
         var pages = view.TextLayout.Pages.Count;
         var answer = Prompt.Ask(this, "Go To", $"Page number (1 to {pages}):", "1");
         if (answer is null || !int.TryParse(answer, out var page)) return;
-        page = Math.Clamp(page, 1, pages);
+        GoToPage(page);
+    }
+
+    internal void GoToPage(int page)
+    {
+        recorder?.Add("GoToPage", [(double)page]);
+        page = Math.Clamp(page, 1, view.TextLayout.Pages.Count);
         var first = view.TextLayout.Pages[page - 1].Lines.FirstOrDefault();
         view.CaretIndex = first?.Start ?? view.Document.Count;
     }
@@ -360,13 +381,12 @@ public sealed partial class MainForm
         using var dialog = new FontDialog();
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var f = dialog.Font;
-        var (s, e) = view.Selection;
         var doc = view.Document;
         doc.BeginGroup("Font");
         try
         {
-            Formatting.SetFont(doc, s, e, f.FamilyName);
-            Formatting.SetFontSize(doc, s, e, f.SizeInPoints);
+            SetFont(f.FamilyName);
+            SetFontSize(f.SizeInPoints);
         }
         finally { doc.EndGroup(); }
     }

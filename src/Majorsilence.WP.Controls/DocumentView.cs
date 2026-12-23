@@ -284,6 +284,7 @@ public class DocumentView : Control
     /// <summary>Lays the document out again after the page setup (margins, paper size) changed.</summary>
     public void ApplyPageSetup()
     {
+        EditVersion++;
         document.Page.Edited = true;
         document.Modified = true;
         layout.Rebuild();
@@ -429,6 +430,7 @@ public class DocumentView : Control
     /// <summary>Redraws the pages after a header or footer changed.</summary>
     public void ApplyHeaderFooter()
     {
+        EditVersion++;
         document.Modified = true;
         Invalidate();
     }
@@ -742,7 +744,9 @@ public class DocumentView : Control
     }
 
     /// <summary>Inserts a table of the given size at the caret (on a paragraph of its own). The caret goes in the first cell.</summary>
-    public void InsertTable(int rows, int columns)
+    public void InsertTable(int rows, int columns) => Perform(() => InsertTableCore(rows, columns), "InsertTable", (double)rows, (double)columns);
+
+    private void InsertTableCore(int rows, int columns)
     {
         rows = Math.Clamp(rows, 1, 200);
         columns = Math.Clamp(columns, 1, 12);
@@ -1114,7 +1118,11 @@ public class DocumentView : Control
     /// <summary>Inserts a footnote reference at the caret.</summary>
     public void InsertFootnote(string text, bool endnote = false)
     {
-        if (string.IsNullOrWhiteSpace(text)) return;
+        if (!string.IsNullOrWhiteSpace(text)) Perform(() => InsertFootnoteCore(text, endnote), endnote ? "InsertEndnote" : "InsertFootnote", text);
+    }
+
+    private void InsertFootnoteCore(string text, bool endnote)
+    {
         var (s, e) = Selection;
         document.BeginGroup(endnote ? "Endnote" : "Footnote");
         try
@@ -1310,6 +1318,7 @@ public class DocumentView : Control
 
     private void OnDocumentChanged(DocumentChange c)
     {
+        EditVersion++;
         spellDirty = true;
         Block = false;
         // Keep the caret on the same text when something changes before it.
@@ -1356,10 +1365,41 @@ public class DocumentView : Control
 
     // ---- editing ---------------------------------------------------------------------------------------------------
 
+    private int performing;
+
+    /// <summary>
+    /// Raised after something was typed, moved or edited that a macro can say, with the name of the statement, its values, and
+    /// whether it is one that takes how often to do it (see <see cref="KeyActions"/>).
+    /// </summary>
+    public event Action<string, object[], bool>? Performed;
+
+    /// <summary>Gets a number that goes up whenever the document or its page setup changes.</summary>
+    public int EditVersion { get; private set; }
+
+    /// <summary>Gets or sets whether the mouse leaves the caret alone, as while a macro is recorded.</summary>
+    public bool KeyboardOnly { get; set; }
+
+    // Only the outermost of nested steps is reported.
+    private T Perform<T>(Func<T> action, Func<T, bool> report, string? name, bool counts, params object[] values)
+    {
+        T result;
+        performing++;
+        try { result = action(); }
+        finally { performing--; }
+        if (performing == 0 && name is not null && report(result)) Performed?.Invoke(name, values, counts);
+        return result;
+    }
+
+    private void Perform(Action action, string name, params object[] values) => Perform(() => { action(); return true; }, static _ => true, name, false, values);
+
     /// <summary>Types text at the caret, replacing the selection.</summary>
     public void TypeText(string text)
     {
-        if (string.IsNullOrEmpty(text)) return;
+        if (!string.IsNullOrEmpty(text)) Perform(() => TypeTextCore(text), "Type", text);
+    }
+
+    private void TypeTextCore(string text)
+    {
         var single = text.Length == 1 && Selection.End == Selection.Start && !Typeover;
         if (single && QuickCorrectEnabled && text[0] is '"' or '\'')
         {
@@ -1504,7 +1544,9 @@ public class DocumentView : Control
     }
 
     /// <summary>Applies the named style from the document's style list to the paragraphs the selection (or caret) touches. Returns false for an unknown name.</summary>
-    public bool ApplyStyle(string name)
+    public bool ApplyStyle(string name) => Perform(() => ApplyStyleCore(name), static known => known, "Style", false, name);
+
+    private bool ApplyStyleCore(string name)
     {
         if (!document.Styles.TryGetValue(name, out var style)) return false;
         var (s, e) = Selection;
@@ -1699,8 +1741,10 @@ public class DocumentView : Control
 
     /// <summary>Finds text from the caret on (wrapping once) and selects it. Returns whether it was found.</summary>
     public bool Find(string text, bool backwards = false, bool matchCase = false)
+        => !string.IsNullOrEmpty(text) && Perform(() => FindCore(text, backwards, matchCase), static _ => true, backwards ? "FindPrevious" : "Find", false, matchCase ? [text, true] : [text]);
+
+    private bool FindCore(string text, bool backwards, bool matchCase)
     {
-        if (string.IsNullOrEmpty(text)) return false;
         lastFindText = text;
         var all = document.GetText();
         // GetText maps elements 1:1 to chars only when every element is a BMP char or whitespace; map by element instead.
@@ -1730,19 +1774,23 @@ public class DocumentView : Control
 
     /// <summary>Replaces the selection if it equals the text to find, then finds the next one.</summary>
     public int ReplaceAll(string find, string replacement, bool matchCase = false)
+        => Perform(() => ReplaceAllCore(find, replacement, matchCase), static _ => true, "ReplaceAll", false, matchCase ? [find, replacement, true] : [find, replacement]);
+
+    private int ReplaceAllCore(string find, string replacement, bool matchCase)
     {
         var count = 0;
         document.BeginGroup("Replace all");
         try
         {
             Select(0, 0);
-            while (Find(find, false, matchCase) && Selection.Start >= (count == 0 ? 0 : 0))
+            for (var from = 0; Find(find, false, matchCase); from = caret)
             {
                 var (s, e) = Selection;
+                // The search has gone round to the top, where it would find its own replacements.
+                if (s < from) { MoveCaret(from, false); break; }
                 document.Replace(s, e - s, WpDocument.ToElements(replacement).ToArray(), "Replace");
                 MoveCaret(s + WpDocument.ToElements(replacement).Count(), false);
                 count++;
-                if (count > 100_000) break;
             }
         }
         finally { document.EndGroup(); }
@@ -1771,6 +1819,12 @@ public class DocumentView : Control
     {
         if (alt) return false;
         if (key is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.PageUp or Keys.PageDown or Keys.Home or Keys.End) shift |= Block;
+        return Perform(() => HandleKeyCore(key == Keys.Tab && shift ? key | Keys.Shift : key, ctrl, shift), static used => used, KeyActions.NameOf(key, ctrl, shift), true);
+    }
+
+    private bool HandleKeyCore(Keys key, bool ctrl, bool shift)
+    {
+        if (key is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.PageUp or Keys.PageDown or Keys.Home or Keys.End) { }
         else if (ctrl && !EditingShortcuts && key is >= Keys.A and <= Keys.Z) return false;
         switch (key)
         {
@@ -1896,7 +1950,7 @@ public class DocumentView : Control
         shadowX = null;
         base.OnMouseDown(e);
         Focus();
-        if (e.Button != MouseButtons.Left) return;
+        if (e.Button != MouseButtons.Left || KeyboardOnly) return;
         var (page, x, y) = ToPage(e.X, e.Y);
         var index = layout.HitTest(page, x, y);
         if (e.Clicks >= 3) Select(document.ParagraphStart(index), Math.Min(document.Count, document.ParagraphEnd(index) + 1));

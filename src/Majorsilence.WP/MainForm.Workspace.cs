@@ -5,8 +5,9 @@ namespace Majorsilence.WP;
 
 public sealed partial class MainForm
 {
-    // Everything the program can be told to do, by name. Keys refer to these names, and macros will.
-    private sealed record Command(string Label, Action Run, ToolStripMenuItem? Item);
+    // Everything the program can be told to do, by name. Keys and macros refer to these names.
+    // Asks: whether it shows a dialog.
+    private sealed record Command(string Label, Action Run, ToolStripMenuItem? Item, bool Asks = false);
 
     private readonly Dictionary<string, Command> commands = new(StringComparer.Ordinal);
     private readonly Dictionary<Keys, string> keys = [];
@@ -24,7 +25,8 @@ public sealed partial class MainForm
     internal bool RunCommand(string name)
     {
         if (!commands.TryGetValue(name, out var command)) return false;
-        command.Run();
+        if (recorder is { } writer && !name.StartsWith("Macro.", StringComparison.Ordinal)) RunRecorded(writer, name, command);
+        else command.Run();
         return true;
     }
 
@@ -37,7 +39,7 @@ public sealed partial class MainForm
     {
         commands.Add("Edit.Block", new("Block on or off", () => { view.Block = !view.Block; UpdateBars(); }, null));
         commands.Add("Edit.Cancel", new("Cancel the block", () => { view.Block = false; view.Select(view.CaretIndex, view.CaretIndex); }, null));
-        commands.Add("Edit.Replace", new("Replace", ShowFind, null));
+        commands.Add("Edit.Replace", new("Replace", ShowFind, null, true));
         commands.Add("Window.Next", new("Next document", () => ShowDocument(documents[(documents.IndexOf(current) + 1) % documents.Count]), null));
         commands.Add("View.MenuBar", new("Show or hide the menus", () => { if (settings.Workspace == Workspace.Classic) menu.Visible = !menu.Visible; }, null));
     }

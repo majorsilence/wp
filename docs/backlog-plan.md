@@ -1,7 +1,7 @@
 # Plan: the work outside the core scope
 
 The original plan left these on a backlog. This file says how to build each one, in the order recommended. Items 1
-to 8 are built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
+to 9 are built; item 10 is blocked. Effort is a relative size (S, M, L, XL), not a time estimate.
 
 | # | Item | Size | Depends on | Main risk |
 |---|---|---|---|---|
@@ -13,7 +13,7 @@ to 8 are built; nothing else is started. Effort is a relative size (S, M, L, XL)
 | 6 | Legal tools | done | | |
 | 7 | Equation editor | done | | |
 | 8 | PDF import and fillable forms (done) | XL | | import fidelity |
-| 9 | Macros | XL | a command layer | scope |
+| 9 | Macros (done) | XL | a command layer | scope |
 | 10 | WP6 encryption | blocked | real samples | no specification found |
 
 The order puts small, self-contained, verifiable work first. Change it freely; only the listed dependencies matter.
@@ -76,15 +76,14 @@ neither read nor written: that needs samples.
   classic cross-reference table, and refuses anything else. PDFsharp must not be used: version 6.5.1 is AGPL-3.0-only (6.2.4
   was still MIT).
 
-## 9. Macros
+## 9. Macros (done)
 
-- WordPerfect's compiled `.wcm` files: no description of the format was found. Running existing macros is out unless a
-  source and samples turn up.
-- Recommended: record and play our own macros as plain text over the command names from item 5, then add variables,
-  loops and conditions. Borrow the familiar shape of PerfectScript statements (`Type("x")`, `AttributeAppearanceOn`)
-  without claiming compatibility.
-- A macro must not be able to run programs or touch files outside what the menus can do, and documents must not carry
-  macros that run on opening.
+- Tools > Macro. `Macros/` in the app: `MacroProgram` (the language), `MacroPlayer` (what a macro can do), `MacroRecorder`,
+  `MacroStore`. `docs/macros.md` describes the language.
+- Macros are our own plain text, with statements shaped like PerfectScript's but not compatible with it. WordPerfect's compiled
+  `.wcm` files cannot be run: no description of the format was found.
+- A macro can only call the functions in `MacroPlayer` and the commands of the menus. Keep it so: nothing there may read or
+  write a file or start a program without a dialog, and documents must not hold macros.
 
 ## 10. WP6 encryption
 

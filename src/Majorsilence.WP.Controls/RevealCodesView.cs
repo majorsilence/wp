@@ -165,6 +165,7 @@ public class RevealCodesView : Control
     {
         base.OnMouseDown(e);
         view.Focus();
+        if (view.KeyboardOnly) return;
         dragIndex = CodeAt(e.X, e.Y);
         dragStart = e.Location;
         dragged = false;

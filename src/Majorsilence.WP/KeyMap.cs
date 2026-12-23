@@ -48,7 +48,7 @@ internal static class KeyMap
         (Keys.F7, "Format.Indent"), (Ctrl | Keys.F7, "Format.HangingIndent"), (Shift | Keys.F7, "Format.CenterLine"), (Alt | Keys.F7, "Format.FlushRight"),
         (Keys.F12, "Table.Create"), (Ctrl | Keys.F12, "Table.Format"), (Shift | Keys.F12, "Table.Borders"),
         (Ctrl | Keys.F1, "Tools.SpellCheck"), (Alt | Keys.F1, "Tools.Thesaurus"), (Alt | Shift | Keys.F1, "Tools.GrammarCheck"),
-        (Alt | Keys.F9, "Tools.Sort"), (Shift | Keys.F9, "Tools.Merge"), (Alt | Keys.F12, "Tools.Settings"),
+        (Alt | Keys.F9, "Tools.Sort"), (Shift | Keys.F9, "Tools.Merge"), (Alt | Keys.F12, "Tools.Settings"), (Alt | Keys.F10, "Macro.Play"), (Ctrl | Keys.F10, "Macro.Record"),
     ];
 
     private static readonly (Keys Key, string Command)[] WordKeys =
@@ -63,12 +63,12 @@ internal static class KeyMap
         (Ctrl | Keys.M, "Format.Indent"), (Ctrl | Keys.T, "Format.HangingIndent"),
         (Ctrl | Keys.D1, "Spacing.Single"), (Ctrl | Keys.D5, "Spacing.OneAndHalf"), (Ctrl | Keys.D2, "Spacing.Double"),
         (Ctrl | Shift | Keys.D, "Font.DoubleUnderline"), (Ctrl | Shift | Keys.K, "Font.SmallCaps"), (Ctrl | Keys.Oemplus, "Font.Subscript"), (Ctrl | Shift | Keys.Oemplus, "Font.Superscript"),
-        (Keys.F7, "Tools.SpellCheck"), (Shift | Keys.F7, "Tools.Thesaurus"), (Ctrl | Shift | Keys.G, "Tools.WordCount"),
+        (Keys.F7, "Tools.SpellCheck"), (Shift | Keys.F7, "Tools.Thesaurus"), (Ctrl | Shift | Keys.G, "Tools.WordCount"), (Alt | Keys.F8, "Macro.Play"),
     ];
 
     // The function keys as WordPerfect Corporation's own key files name them (the Kermit file wp30.ini, 1990, and the 5.1 manuals).
     // Keys that opened a menu go to the nearest dialog here. Left out for want of anything to do: Shell, Screen, Move,
-    // Tab Align, Merge Codes, End Field, Macro and Macro Define.
+    // Tab Align, Merge Codes and End Field.
     private static readonly (Keys Key, string Command)[] ClassicKeys =
     [
         (Keys.F1, "Edit.Cancel"), (Keys.F2, "Edit.Find"), (Keys.F3, "Help.Keys"), (Keys.F4, "Format.Indent"), (Keys.F5, "File.Open"),
@@ -77,7 +77,7 @@ internal static class KeyMap
         (Shift | Keys.F6, "Format.CenterLine"), (Shift | Keys.F7, "File.Print"), (Shift | Keys.F8, "Format.Page"), (Shift | Keys.F10, "File.Open"),
         (Alt | Keys.F1, "Tools.Thesaurus"), (Alt | Keys.F2, "Edit.Replace"), (Alt | Keys.F3, "View.RevealCodes"), (Alt | Keys.F4, "Edit.Block"), (Alt | Keys.F5, "Mark.Citation"),
         (Alt | Keys.F6, "Format.FlushRight"), (Alt | Keys.F7, "Format.Columns"), (Alt | Keys.F8, "Format.Styles"), (Alt | Keys.F9, "Insert.Image"),
-        (Ctrl | Keys.F2, "Tools.SpellCheck"), (Ctrl | Keys.F5, "File.Export"), (Ctrl | Keys.F7, "Insert.Footnote"), (Ctrl | Keys.F8, "Format.Font"), (Ctrl | Keys.F9, "Tools.Merge"),
+        (Ctrl | Keys.F2, "Tools.SpellCheck"), (Ctrl | Keys.F5, "File.Export"), (Ctrl | Keys.F7, "Insert.Footnote"), (Ctrl | Keys.F8, "Format.Font"), (Ctrl | Keys.F9, "Tools.Merge"), (Alt | Keys.F10, "Macro.Play"), (Ctrl | Keys.F10, "Macro.Record"),
         (Ctrl | Keys.Enter, "Insert.PageBreak"), (Alt | Keys.Oemplus, "View.MenuBar"),
     ];
 

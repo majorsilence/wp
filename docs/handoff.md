@@ -4,11 +4,9 @@
 
 Paste this into the new session:
 
-> Read `docs/handoff.md` and `docs/backlog-plan.md`, then build item 9 (macros) from the backlog plan. Build in
-> Release and run all tests before committing. Commit and push `wp`; ask me before pushing or opening anything in
-> Majorsilence.Forms.
-
-Change the item number to work on something else.
+> Read `docs/handoff.md` and `docs/backlog-plan.md`. Items 1 to 9 are built and item 10 waits for sample files. Suggest what to
+> do next from "Still open inside the core scope". Build in Release and run all tests before committing. Commit and push `wp`;
+> ask me before pushing or opening anything in Majorsilence.Forms.
 
 ## What this is
 
@@ -27,7 +25,7 @@ The core scope is built. What is left is in `backlog-plan.md`.
 | `Majorsilence.WP.Pdf` | Rebuilds a document from the text of a PDF file (`PdfImport`), with PdfPig; adds form fields to a PDF (`PdfForm`). |
 | `Majorsilence.WP.Layout` | Lines and pages (`DocumentLayout`), independent of the screen. |
 | `Majorsilence.WP.Controls` | `DocumentView`, `RevealCodesView`, `RulerControl`, `DocumentPrinter`. |
-| `Majorsilence.WP` | The app: `MainForm*.cs` and one file per dialog. |
+| `Majorsilence.WP` | The app: `MainForm*.cs`, one file per dialog, and `Macros/`. |
 
 Things that are easy to break:
 

@@ -72,8 +72,7 @@ public sealed partial class MainForm
         fontBox.SelectedIndexChanged += (_, _) =>
         {
             if (updatingBars || string.IsNullOrEmpty(fontBox.Text)) return;
-            var (s, e) = view.Selection;
-            Formatting.SetFont(view.Document, s, e, fontBox.Text);
+            SetFont(fontBox.Text);
             view.Focus();
         };
 
@@ -83,8 +82,7 @@ public sealed partial class MainForm
         sizeBox.SelectedIndexChanged += (_, _) =>
         {
             if (updatingBars || !double.TryParse(sizeBox.Text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pt) || pt < 1 || pt > 400) return;
-            var (s, e) = view.Selection;
-            Formatting.SetFontSize(view.Document, s, e, pt);
+            SetFontSize(pt);
             view.Focus();
         };
 
@@ -181,7 +179,7 @@ public sealed partial class MainForm
             var lineInches = page.Top + (c.Top + (c.Line?.Baseline ?? 0) - 0) / 72.0;
             var posInches = page.Left + c.X / 72.0;
             positionLabel.Text = $"Pg {c.Page + 1} Ln {lineInches:0.00}\" Pos {posInches:0.00}\"";
-            modeLabel.Text = view.Block ? "Block on" : view.Typeover ? "Typeover" : "Insert";
+            modeLabel.Text = Recording ? "Recording" : view.Block ? "Block on" : view.Typeover ? "Typeover" : "Insert";
             for (var i = 0; i < workspaceItems.Count; i++) workspaceItems[i].Checked = (int)settings.Workspace == i;
             documentLabel.Text = settings.Workspace == Workspace.Classic ? $"Doc {documents.IndexOf(current) + 1}  {current.Title}     F3 Keys   Alt+= Menu" : string.Join("   ", documents.Select(d => (d == current ? "[" + d.Title + "]" : d.Title)));
         }
