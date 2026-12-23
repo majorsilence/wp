@@ -1,7 +1,7 @@
 # Plan: the work outside the core scope
 
 The original plan left these on a backlog. This file says how to build each one, in the order recommended. Items 1
-to 6 are built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
+to 7 are built; nothing else is started. Effort is a relative size (S, M, L, XL), not a time estimate.
 
 | # | Item | Size | Depends on | Main risk |
 |---|---|---|---|---|
@@ -11,7 +11,7 @@ to 6 are built; nothing else is started. Effort is a relative size (S, M, L, XL)
 | 4 | Grammar check | done | | external program |
 | 5 | Workspace modes (Classic, Word) | done | | |
 | 6 | Legal tools | done | | |
-| 7 | Equation editor | L | | layout and font support |
+| 7 | Equation editor | done | | |
 | 8 | PDF import and fillable forms | XL | | import fidelity |
 | 9 | Macros | XL | a command layer | scope |
 | 10 | WP6 encryption | blocked | real samples | no specification found |
@@ -59,13 +59,12 @@ Built: see the pleading paper, table of contents, table of authorities and Bates
 two ends of a generated table are one new code, `CodeKind.Mark` (`Marks.cs`); the tables themselves are ordinary text written
 by `GeneratedTables`. WordPerfect's own codes for them are neither read nor written: that needs samples.
 
-## 7. Equation editor
+## 7. Equation editor (done)
 
-- A text notation (a small LaTeX-like subset: fractions, roots, sub and superscripts, sums, integrals, matrices,
-  Greek), parsed to a box tree, laid out and drawn with `DrawRun`, with a live preview dialog. Not a click-to-build
-  editor.
-- Store it as an object with its source. DOCX export as OMML, ODT as MathML; `.wpd` as a picture (WordPerfect's own
-  equation boxes need samples). Check first that the fonts have the symbols; font fallback for `DrawRun` is needed.
+Built: see the equations row in `feature-matrix.md`. `Equation.cs` reads and writes the notation, `EquationXml` converts to and
+from Office Math and MathML, `EquationLayout` places the parts and `EquationPainter` draws them. `DrawRun` already takes
+characters a font lacks from another font, so Majorsilence.Forms needed no change. WordPerfect's own equation boxes are
+neither read nor written: that needs samples.
 
 ## 8. PDF import and fillable forms
 

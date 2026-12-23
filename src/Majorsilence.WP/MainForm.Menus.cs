@@ -159,6 +159,7 @@ public sealed partial class MainForm
             Item("Insert.PageNumber", "Page &Number...", InsertPageNumber),
             Item("Insert.Table", "&Table...", CreateTable),
             Item("Insert.Image", "&Image...", InsertPicture),
+            Item("Insert.Equation", "E&quation...", EditEquation),
             Item("Insert.HorizontalLine", "&Horizontal Line", () => view.InsertHorizontalLine()),
             Item("Insert.TextBox", "Text &Box...", InsertTextBox)));
 
@@ -389,6 +390,13 @@ public sealed partial class MainForm
     {
         using var dialog = new FootnoteDialog(endnote);
         if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertFootnote(dialog.Note, endnote);
+    }
+
+    // Edits the selected equation, or makes a new one.
+    private void EditEquation()
+    {
+        using var dialog = new EquationDialog(view.SelectedEquation, view.Document.StateAt(view.CaretIndex));
+        if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertEquation(dialog.Equation);
     }
 
     private void InsertPicture()

@@ -748,6 +748,7 @@ public static class Wp6Format
     {
         if (pictures?.Read(group) is not { } box || doc.Preserved is not { } packets) return null;
         var source = new Wp6Source(packets, group);
+        if (box.Image is { } drawn && Wp6PictureWriter.ReadEquation(drawn) is { } equation) return new Element(CodeKind.Equation, 0, equation with { Wp6 = source });
         if (box.Image is not { } image)
         {
             if (textPackets is null || currentData is null) return null;
@@ -802,6 +803,7 @@ public static class Wp6Format
     private static Wp6Source? SourceOf(in Element e) => e.Data switch
     {
         PictureData picture => picture.Wp6,
+        EquationData equation => equation.Wp6,
         TextBoxData box => box.Wp6,
         Wp6Source line => line,
         _ => null,
@@ -815,8 +817,10 @@ public static class Wp6Format
     /// </summary>
     /// <param name="doc">The document.</param>
     /// <param name="decode">Gives the pixels of a PNG, JPEG, GIF or BMP picture; without it new pictures of those kinds are left out.</param>
-    public static byte[] Write(WpDocument doc, Func<PictureData, RasterImage?>? decode = null)
+    /// <param name="drawEquation">Draws equations, which are saved as pictures with their source beside them; without it they are left out.</param>
+    public static byte[] Write(WpDocument doc, Func<PictureData, RasterImage?>? decode = null, EquationDrawer? drawEquation = null)
     {
+        doc = DrawEquations(doc, drawEquation);
         var pre = doc.Preserved is { Length: > 30 } kept && kept[0] == 0xFF ? kept : FreshHeader();
         var minor61 = pre[11] != 0;
         var plan = new PacketPlan(pre);
@@ -882,6 +886,30 @@ public static class Wp6Format
         var bytes = plan.Assemble(body.ToArray());
         if (minor61 && bytes.Length > 24) BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(20), (uint)bytes.Length);
         return bytes;
+    }
+
+    // WordPerfect has equation boxes of its own, but no sample to write them by: an equation becomes a picture. Its source goes
+    // after the end of the picture's file, where programs do not look, so that this one can still edit it.
+    private static WpDocument DrawEquations(WpDocument doc, EquationDrawer? draw)
+    {
+        if (!Enumerable.Range(0, doc.Count).Any(i => doc[i].Kind == CodeKind.Equation)) return doc;
+        var state = new TextState(doc.InitialFontName, doc.InitialFontSize);
+        var items = new List<Element>(doc.Count);
+        for (var i = 0; i < doc.Count; i++)
+        {
+            var e = doc[i];
+            state.Apply(e);
+            if (e.Kind != CodeKind.Equation) { items.Add(e); continue; }
+            if (e.Data is not EquationData equation) continue;
+            var look = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{state.FontName}|{state.EffectiveSize}|{state.Has(Attr.Bold)}|{state.Color}");
+            // One that looks as it did when it was read keeps the code it was read from.
+            if (equation.Wp6 is { } source && equation.DrawnAs == look && ReferenceEquals(source.Packets, doc.Preserved)) items.Add(new Element(CodeKind.Picture, 0, new PictureData([], 0, 0) { Wp6 = source }));
+            else if (draw?.Invoke(equation, state) is { } drawn) items.Add(new Element(CodeKind.Picture, 0, drawn.Picture with { Equation = equation with { DrawnAs = look, Wp6 = null } }));
+        }
+
+        var copy = new WpDocument { Page = doc.Page, InitialFontName = doc.InitialFontName, InitialFontSize = doc.InitialFontSize, Preserved = doc.Preserved };
+        copy.Load(items);
+        return copy;
     }
 
     private static bool NeedsHeaderRewrite(WpDocument doc)

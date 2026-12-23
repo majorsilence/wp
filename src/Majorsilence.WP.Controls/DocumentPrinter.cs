@@ -130,6 +130,7 @@ public static class DocumentPrinter
 
                 var style = (a.Font.Bold ? FontStyle.Bold : FontStyle.Regular) | (a.Font.Italic ? FontStyle.Italic : FontStyle.Regular);
                 var color = a.State.Has(Attr.Redline) ? Color.FromArgb(0xC0, 0, 0) : a.State.Color != 0 ? Color.FromArgb(a.State.Color | unchecked((int)0xFF000000)) : Color.Black;
+                if (a.Equation is { } equation) EquationPainter.Draw(g, equation, x, baseline, Hundredths, color);
                 using var brush = new SolidBrush(color);
                 if (a.Kind == AtomKind.Word)
                 {

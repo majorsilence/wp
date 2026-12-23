@@ -6,4 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Majorsilence.Wpd\Majorsilence.Wpd.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Majorsilence.WP.Document.Tests" />
+  </ItemGroup>
 </Project>

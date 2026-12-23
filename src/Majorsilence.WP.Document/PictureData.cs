@@ -23,6 +23,9 @@ public sealed record PictureData(byte[] Bytes, double Width, double Height)
 
     internal Wp6Source? Wp6 { get; init; }
 
+    // The equation this is a drawing of, which a WordPerfect 6 file keeps beside it.
+    internal EquationData? Equation { get; init; }
+
     // What DOCX and ODT can hold: a bitmap file as it is, a WPG drawing only once the caller has turned it into one.
     internal PictureData? ForExport(Func<PictureData, byte[]?>? rasterize)
         => Drawing is null ? this : rasterize?.Invoke(this) is { } png ? this with { Bytes = png } : null;

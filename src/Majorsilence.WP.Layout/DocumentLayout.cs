@@ -112,7 +112,7 @@ public sealed class DocumentLayout
         {
             var e = doc[j];
             if (e.Kind == CodeKind.Columns) (columns, own) = (Math.Clamp(e.Value, 1, 6), e.Data as ColumnSettings);
-            else if (leading && (e.IsChar || e.EndsParagraph || e.Kind is CodeKind.HardPage or CodeKind.TableStart or CodeKind.Picture or CodeKind.TextBox)) break;
+            else if (leading && (e.IsChar || e.EndsParagraph || e.Kind is CodeKind.HardPage or CodeKind.TableStart or CodeKind.Picture or CodeKind.Equation or CodeKind.TextBox)) break;
         }
 
         return (columns, own);
@@ -561,6 +561,19 @@ public sealed class DocumentLayout
                     i++;
                     continue;
                 }
+                case CodeKind.Equation when e.Data is EquationData data:
+                {
+                    EndWord(i);
+                    if (spaceStart >= 0) EndSpace(i);
+                    var room = Math.Max(18, avail - indent - rightIndent);
+                    var font = FontOf(state);
+                    var box = EquationLayout.Create(data, font with { Italic = false }, measurer);
+                    if (box.Width > room) box = EquationLayout.Create(data, font with { Italic = false, Size = font.Size * room / box.Width * 0.99 }, measurer);
+                    pending.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Equation, Font = font, State = state.Clone(), Width = box.Width, PictureHeight = box.Ascent + (data.Display ? EquationRoom * font.Size : 0), Equation = box });
+                    pendingWidth += box.Width;
+                    i++;
+                    continue;
+                }
                 case CodeKind.Footnote:
                 {
                     // The reference is a superscript number, a word of its own. Pagination renumbers it.
@@ -758,6 +771,7 @@ public sealed class DocumentLayout
             // A picture stands on the baseline: the line grows to hold it and the text's descent below.
             line.Baseline = Math.Max(line.Baseline, tallest + 1);
             line.Height = Math.Max(line.Height, line.Baseline + desc * spacing);
+            line.Height = Math.Max(line.Height, line.Baseline + line.Atoms.Max(a => a.Equation is { } q ? q.Descent + Math.Max(0, a.PictureHeight - q.Ascent) : 0) + 1);
         }
 
         // Trailing spaces hang: they do not count when aligning.
@@ -816,6 +830,9 @@ public sealed class DocumentLayout
             if (a.Kind == AtomKind.Space && i < last) { a.Width += extra; shift += extra; }
         }
     }
+
+    // The space above and below a large equation, in ems.
+    private const double EquationRoom = 0.2;
 
     private double PleadingPitch => doc.Page.TextHeight * 72 / Math.Clamp(doc.Page.PleadingLines, 1, 60);
 

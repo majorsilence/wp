@@ -52,7 +52,7 @@ public class VectorDrawingTests
         doc.Insert(0, new Element(CodeKind.Picture, 0, new PictureData([.. Rectangle, .. new byte[4]], 144, 72)));
         byte[] png = [0x89, (byte)'P', (byte)'N', (byte)'G', 1];
 
-        foreach (var write in new Func<WpDocument, Func<PictureData, byte[]?>?, byte[]>[] { DocxFormat.Write, OdtFormat.Write })
+        foreach (var write in new Func<WpDocument, Func<PictureData, byte[]?>?, byte[]>[] { DocxFormat.Write, (d, r) => OdtFormat.Write(d, r) })
         {
             using var with = new ZipArchive(new MemoryStream(write(doc, _ => png)));
             Assert.Single(with.Entries, e => e.FullName.EndsWith("1.png", StringComparison.Ordinal));

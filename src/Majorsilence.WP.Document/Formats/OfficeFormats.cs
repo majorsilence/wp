@@ -52,8 +52,19 @@ public static class DocxFormat
             var para = new XElement(W + "p");
             if (pPr.HasElements) para.Add(pPr);
             if (p.ColumnBreakBefore) para.Add(new XElement(W + "r", new XElement(W + "br", new XAttribute(W + "type", "column"))));
+            // Word sets an equation large only when it has the paragraph to itself.
+            var alone = p.Runs.All(r => r.Equation is not null || r.Mark is not null || string.IsNullOrWhiteSpace(r.Text) && r.Note is null && r.Picture is null) && p.Runs.Count(r => r.Equation is not null) == 1;
             foreach (var run in p.Runs)
             {
+                if (run.Equation is { } equation)
+                {
+                    var math = EquationXml.ToOffice(Equation.Parse(equation.Source).Root, EquationRun(run.State));
+                    para.Add(equation.Display && alone
+                        ? new XElement(EquationXml.M + "oMathPara", new XElement(EquationXml.M + "oMathParaPr", new XElement(EquationXml.M + "jc", new XAttribute(EquationXml.M + "val", jc is "center" or "right" ? jc : "left"))), math)
+                        : math);
+                    continue;
+                }
+
                 if (run.Picture is { } shown)
                 {
                     if (shown.ForExport(rasterize) is { } picture) { images.Add(picture); para.Add(DrawingRun(picture, images.Count)); }
@@ -158,7 +169,7 @@ public static class DocxFormat
         body.Add(Section(columns, sectionEnds.Count > 0));
         if (pg.PleadingLines > 0) body.AddFirst(Bookmark(ref bookmarks, PleadingBookmark + pg.PleadingLines.ToString(CultureInfo.InvariantCulture)));
 
-        var document = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), new XElement(W + "document", new XAttribute(XNamespace.Xmlns + "w", W), new XAttribute(XNamespace.Xmlns + "r", r), body));
+        var document = new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), new XElement(W + "document", new XAttribute(XNamespace.Xmlns + "w", W), new XAttribute(XNamespace.Xmlns + "r", r), body.Descendants(EquationXml.M + "oMath").Any() ? new XAttribute(XNamespace.Xmlns + "m", EquationXml.M) : null, body));
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
         {
@@ -255,6 +266,14 @@ public static class DocxFormat
         var entry = zip.CreateEntry(name, CompressionLevel.Optimal);
         using var s = entry.Open();
         s.Write(content);
+    }
+
+    private static XElement EquationRun(TextState s)
+    {
+        var rPr = new XElement(W + "rPr", new XElement(W + "rFonts", new XAttribute(W + "ascii", "Cambria Math"), new XAttribute(W + "hAnsi", "Cambria Math")));
+        if (s.Color != 0) rPr.Add(new XElement(W + "color", new XAttribute(W + "val", (s.Color & 0xFFFFFF).ToString("X6", CultureInfo.InvariantCulture))));
+        rPr.Add(new XElement(W + "sz", new XAttribute(W + "val", (int)Math.Round(s.EffectiveSize * 2))));
+        return rPr;
     }
 
     private static XElement DrawingRun(PictureData pic, int n)
@@ -505,8 +524,22 @@ public static class DocxFormat
             }
 
             var toMargin = pPr?.Element(W + "tabs")?.Elements(W + "tab").Select(t => t.Attribute(W + "val")?.Value).ToList() is ["right"];
-            foreach (var r in p.Descendants().Where(x => x.Name == W + "r" || x.Name == W + "bookmarkStart"))
+            foreach (var r in p.Descendants().Where(x => x.Name == W + "r" || x.Name == W + "bookmarkStart" || x.Name == EquationXml.M + "oMath"))
             {
+                if (r.Name == EquationXml.M + "oMath")
+                {
+                    var source = Equation.ToSource(EquationXml.FromOffice(r));
+                    if (source.Length == 0) continue;
+                    if (double.TryParse(r.Descendants(W + "sz").FirstOrDefault()?.Attribute(W + "val")?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var halves) && halves > 0 && Math.Abs(halves / 2 - state.FontSize) > 0.01)
+                    {
+                        items.Add(new Element(CodeKind.FontSize, (int)Math.Round(halves * 50)));
+                        state.FontSize = halves / 2;
+                    }
+
+                    items.Add(new Element(CodeKind.Equation, 0, new EquationData(source, r.Parent?.Name == EquationXml.M + "oMathPara")));
+                    continue;
+                }
+
                 if (r.Name == W + "bookmarkStart")
                 {
                     if (r.Attribute(W + "name")?.Value is { } mark && mark.StartsWith(TableBookmark, StringComparison.Ordinal))
@@ -738,7 +771,8 @@ public static class OdtFormat
     /// <summary>Writes a document as .odt.</summary>
     /// <param name="doc">The document.</param>
     /// <param name="rasterize">Turns a picture that is a drawing into a PNG file; without it such pictures are left out.</param>
-    public static byte[] Write(WpDocument doc, Func<PictureData, byte[]?>? rasterize = null)
+    /// <param name="drawEquation">Draws an equation, for its size and for programs that only show its picture.</param>
+    public static byte[] Write(WpDocument doc, Func<PictureData, byte[]?>? rasterize = null, EquationDrawer? drawEquation = null)
     {
         var inv = CultureInfo.InvariantCulture;
         var styles = new List<string>();
@@ -798,6 +832,7 @@ public static class OdtFormat
 
         var noteNumber = 0;
         var images = new List<PictureData>();
+        var equations = new List<EquationData>();
         void WriteParagraph(ExportParagraph p)
         {
             body.Append(CultureInfo.InvariantCulture, $"<text:p text:style-name=\"{ParaStyle(p)}\">");
@@ -812,6 +847,25 @@ public static class OdtFormat
                 }
 
                 if (run.Mark is not null) continue;
+                if (run.Equation is { } equation)
+                {
+                    // An object of its own within the file, with a picture for programs that do not draw formulas themselves.
+                    equations.Add(equation);
+                    var n = equations.Count;
+                    var drawn = drawEquation?.Invoke(equation, run.State);
+                    var (width, height) = drawn is null ? (1.0, 0.4) : (drawn.Picture.Width / 72, drawn.Picture.Height / 72);
+                    styles.Add($"<style:style style:name=\"Eq{n}\" style:family=\"graphic\"><style:graphic-properties style:vertical-pos=\"from-top\" style:vertical-rel=\"baseline\"/></style:style>");
+                    var image = "";
+                    if (drawn is not null)
+                    {
+                        images.Add(drawn.Picture);
+                        image = $"<draw:image xlink:href=\"Pictures/img{images.Count}.png\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>";
+                    }
+
+                    body.Append(CultureInfo.InvariantCulture, $"<draw:frame draw:style-name=\"Eq{n}\" draw:name=\"Equation{n}\" text:anchor-type=\"as-char\" svg:y=\"{In((drawn?.Depth ?? 0) / 72 - height)}\" svg:width=\"{In(width)}\" svg:height=\"{In(height)}\"><draw:object xlink:href=\"./Object {n}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>{image}</draw:frame>");
+                    continue;
+                }
+
                 if (run.Note is not null)
                 {
                     noteNumber++;
@@ -943,13 +997,15 @@ public static class OdtFormat
             using (var s = mime.Open()) s.Write(Encoding.ASCII.GetBytes("application/vnd.oasis.opendocument.text"));
             Add(zip, "content.xml", content);
             Add(zip, "styles.xml", stylesXml);
+            for (var k = 0; k < equations.Count; k++) Add(zip, $"Object {k + 1}/content.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + EquationXml.ToMathMl(equations[k]).ToString(SaveOptions.DisableFormatting));
             for (var k = 0; k < images.Count; k++)
             {
                 var entry = zip.CreateEntry($"Pictures/img{k + 1}.{DocxFormat.ImageExtension(images[k].Bytes)}", CompressionLevel.Optimal);
                 using var es = entry.Open();
                 es.Write(images[k].Bytes);
             }
-            Add(zip, "META-INF/manifest.xml", $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.2\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>" + string.Concat(images.Select((x, k) => $"<manifest:file-entry manifest:full-path=\"Pictures/img{k + 1}.{DocxFormat.ImageExtension(x.Bytes)}\" manifest:media-type=\"{DocxFormat.ImageMime(DocxFormat.ImageExtension(x.Bytes))}\"/>")) + "</manifest:manifest>");
+            Add(zip, "META-INF/manifest.xml", $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.2\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>" + string.Concat(images.Select((x, k) => $"<manifest:file-entry manifest:full-path=\"Pictures/img{k + 1}.{DocxFormat.ImageExtension(x.Bytes)}\" manifest:media-type=\"{DocxFormat.ImageMime(DocxFormat.ImageExtension(x.Bytes))}\"/>"))
+                + string.Concat(equations.Select((_, k) => $"<manifest:file-entry manifest:full-path=\"Object {k + 1}/\" manifest:version=\"1.2\" manifest:media-type=\"application/vnd.oasis.opendocument.formula\"/><manifest:file-entry manifest:full-path=\"Object {k + 1}/content.xml\" manifest:media-type=\"text/xml\"/>")) + "</manifest:manifest>");
         }
 
         return ms.ToArray();
@@ -1102,6 +1158,18 @@ public static class OdtFormat
                 if (paraIndents.TryGetValue(pn, out var indent)) DocxFormat.IndentCodes(items, doc.Page, indent.Left, indent.First, indent.Right);
             }
 
+            // A formula object, in the frame itself or as a file of its own.
+            EquationData? ReadObject(XElement frame)
+            {
+                if (frame.Elements().FirstOrDefault(x => x.Name.LocalName == "object") is not { } part) return null;
+                if (part.Descendants(EquationXml.Ml + "math").FirstOrDefault() is { } inside) return EquationXml.FromMathMl(inside);
+                var path = part.Attributes().FirstOrDefault(x => x.Name.LocalName == "href")?.Value;
+                if (path is null || zip.GetEntry((path.StartsWith("./", StringComparison.Ordinal) ? path[2..] : path).TrimEnd('/') + "/content.xml") is not { } file) return null;
+                using var s = file.Open();
+                try { return XDocument.Load(s).Root is { } math && math.Name == EquationXml.Ml + "math" ? EquationXml.FromMathMl(math) : null; }
+                catch (System.Xml.XmlException) { return null; }
+            }
+
             void Walk(XNode node)
             {
                 switch (node)
@@ -1118,6 +1186,7 @@ public static class OdtFormat
                         break;
                     case XElement e when e.Name.NamespaceName == Draw && e.Name.LocalName == "frame":
                     {
+                        if (ReadObject(e) is { Source.Length: > 0 } equation) { items.Add(new Element(CodeKind.Equation, 0, equation)); break; }
                         var href = e.Descendants().FirstOrDefault(x => x.Name.LocalName == "image")?.Attributes().FirstOrDefault(x => x.Name.LocalName == "href")?.Value;
                         if (href is not null && zip.GetEntry(href) is { } media)
                         {

@@ -138,6 +138,7 @@ public static class EpubFormat
 
         private object? Run(ExportRun run, TextState around)
         {
+            if (run.Equation is { } equation) return EquationXml.ToMathMl(equation) is var math && Equation.PlainText(Equation.Parse(equation.Source).Root).Length > 0 ? math : null;
             if (run.Picture is { } picture) return Picture(picture);
             if (run.Note is { } note) return NoteReference(note, run.Endnote);
             if (run.Text.Length == 0) return null;
@@ -389,7 +390,7 @@ public static class EpubFormat
             foreach (var (name, content) in chapters)
             {
                 if (!content.HasElements) content.Add(new XElement(H + "p", "\u00a0"));
-                Put(Path.GetFileNameWithoutExtension(name), name, Xhtml, Utf8(Page(headings.FirstOrDefault(h => h.File == name)?.Text is { } text ? Clean(text) : Title, content)), read: true);
+                Put(Path.GetFileNameWithoutExtension(name), name, Xhtml, Utf8(Page(headings.FirstOrDefault(h => h.File == name)?.Text is { } text ? Clean(text) : Title, content)), content.Descendants(EquationXml.Ml + "math").Any() ? "mathml" : null, read: true);
             }
 
             if (footnotes.Count + endnotes.Count > 0) Put("notes", "notes.xhtml", Xhtml, Utf8(Page("Notes", Notes())), read: true);

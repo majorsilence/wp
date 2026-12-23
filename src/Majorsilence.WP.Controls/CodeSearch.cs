@@ -51,6 +51,7 @@ public static class CodeSearch
         new("Color", CodeKind.Color),
         new("Footnote / Endnote", CodeKind.Footnote),
         new("Image", CodeKind.Picture),
+        new("Equation", CodeKind.Equation),
         new("Horizontal Line", CodeKind.HorizontalLine),
         new("Outline Number", CodeKind.ParaNumber),
         new("Mark (contents, citation)", CodeKind.Mark),

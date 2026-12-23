@@ -116,7 +116,7 @@ public static class Redaction
             var e = doc[i];
             switch (e.Kind)
             {
-                case CodeKind.Char or CodeKind.SoftReturn or CodeKind.Picture when hidden[i]:
+                case CodeKind.Char or CodeKind.SoftReturn or CodeKind.Picture or CodeKind.Equation when hidden[i]:
                     PutBlock();
                     continue;
                 // Formatting inside removed text stays, so that what follows looks the same; it does not split the block.
@@ -149,6 +149,10 @@ public static class Redaction
                     if (Holds(picture, terms, options.WholeWords)) { PutBlock(); break; }
                     if (options.Flatten?.Invoke(picture) is { } bitmap)
                         items.Add(new Element(CodeKind.Picture, e.Value, new PictureData(bitmap, picture.Width, picture.Height) { FloatOffset = picture.FloatOffset }));
+                    break;
+                case CodeKind.Equation when e.Data is EquationData equation:
+                    if (Holds(equation, terms, options.WholeWords)) PutBlock();
+                    else items.Add(new Element(CodeKind.Equation, 0, new EquationData(equation.Source, equation.Display)));
                     break;
                 case CodeKind.TableStart:
                     items.Add(new Element(CodeKind.TableStart, e.Value, e.TableDef with { Raw = null }));
@@ -190,12 +194,15 @@ public static class Redaction
     private static bool HoldsSomething(WpDocument doc, int start, int end)
     {
         for (var i = start; i < end; i++)
-            if (doc[i].Kind is CodeKind.Char or CodeKind.Picture or CodeKind.Footnote or CodeKind.TextBox) return true;
+            if (doc[i].Kind is CodeKind.Char or CodeKind.Picture or CodeKind.Equation or CodeKind.Footnote or CodeKind.TextBox) return true;
         return false;
     }
 
     // Codes of tables the editor does not lay out, and tabs of a kind it does not know.
     private static bool SeparatesText(in Element e) => (e.Data as RawCode)?.Label is "Cell" or "Row" or "Row End" or "Tbl Off" or "Tab?";
+
+    private static bool Holds(EquationData equation, IReadOnlyList<string> terms, bool wholeWords)
+        => Find(Flatten(equation.Source), terms, wholeWords).Any() || Find(Flatten(Equation.PlainText(Equation.Parse(equation.Source).Root)), terms, wholeWords).Any();
 
     private static bool Holds(PictureData picture, IReadOnlyList<string> terms, bool wholeWords)
         => picture.Drawing is { } drawing

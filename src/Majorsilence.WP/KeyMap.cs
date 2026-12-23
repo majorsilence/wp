@@ -58,7 +58,7 @@ internal static class KeyMap
         (Ctrl | Keys.H, "Edit.Replace"), (Keys.F5, "Edit.GoTo"), (Shift | Keys.F4, "Edit.FindNext"),
         (Ctrl | Alt | Keys.N, "View.Draft"), (Ctrl | Alt | Keys.P, "View.Page"), (Shift | Keys.F1, "View.RevealCodes"), (Ctrl | Keys.F6, "Window.Next"),
         (Alt | Shift | Keys.D, "Insert.Date"), (Ctrl | Keys.Enter, "Insert.PageBreak"), (Ctrl | Shift | Keys.Enter, "Insert.ColumnBreak"),
-        (Ctrl | Alt | Keys.F, "Insert.Footnote"), (Ctrl | Alt | Keys.D, "Insert.Endnote"), (Ctrl | Shift | Keys.L, "Insert.Bullets"), (Alt | Shift | Keys.O, "Mark.Contents1"), (Alt | Shift | Keys.I, "Mark.Citation"),
+        (Ctrl | Alt | Keys.F, "Insert.Footnote"), (Ctrl | Alt | Keys.D, "Insert.Endnote"), (Ctrl | Shift | Keys.L, "Insert.Bullets"), (Alt | Shift | Keys.O, "Mark.Contents1"), (Alt | Shift | Keys.I, "Mark.Citation"), (Alt | Keys.Oemplus, "Insert.Equation"),
         (Ctrl | Keys.D, "Format.Font"), (Ctrl | Shift | Keys.S, "Format.Styles"), (Ctrl | Shift | Keys.C, "Format.CopyFormat"), (Ctrl | Shift | Keys.V, "Format.ApplyFormat"),
         (Ctrl | Keys.M, "Format.Indent"), (Ctrl | Keys.T, "Format.HangingIndent"),
         (Ctrl | Keys.D1, "Spacing.Single"), (Ctrl | Keys.D5, "Spacing.OneAndHalf"), (Ctrl | Keys.D2, "Spacing.Double"),

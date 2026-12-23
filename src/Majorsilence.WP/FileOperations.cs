@@ -105,7 +105,7 @@ internal static class FileOperations
     {
         var bytes = path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
             ? new UTF8Encoding(false).GetBytes(doc.GetText().Replace("\n", Environment.NewLine, StringComparison.Ordinal))
-            : Wp6Format.Write(doc, DrawingRenderer.ToRaster);
+            : Wp6Format.Write(doc, DrawingRenderer.ToRaster, EquationPainter.ToPicture);
 
         var temp = path + ".tmp";
         File.WriteAllBytes(temp, bytes);
@@ -124,7 +124,7 @@ internal static class FileOperations
     /// <summary>Writes a copy in another format (.docx or .odt) without changing the document's own file or its modified state.</summary>
     public static void Export(WpDocument doc, string path)
     {
-        var bytes = path.EndsWith(".odt", StringComparison.OrdinalIgnoreCase) ? OdtFormat.Write(doc, DrawingRenderer.ToPng) : DocxFormat.Write(doc, DrawingRenderer.ToPng);
+        var bytes = path.EndsWith(".odt", StringComparison.OrdinalIgnoreCase) ? OdtFormat.Write(doc, DrawingRenderer.ToPng, EquationPainter.ToPicture) : DocxFormat.Write(doc, DrawingRenderer.ToPng);
         var temp = path + ".tmp";
         File.WriteAllBytes(temp, bytes);
         File.Move(temp, path, true);
@@ -150,10 +150,10 @@ internal static class FileOperations
         {
             ".PDF" => RedactedPdf(copy),
             ".DOCX" => DocxFormat.Write(copy, DrawingRenderer.ToPng),
-            ".ODT" => OdtFormat.Write(copy, DrawingRenderer.ToPng),
+            ".ODT" => OdtFormat.Write(copy, DrawingRenderer.ToPng, EquationPainter.ToPicture),
             ".EPUB" => EpubFormat.Write(copy, new EpubInfo("Redacted copy"), DrawingRenderer.ToPlainPng),
             ".TXT" => new UTF8Encoding(false).GetBytes(copy.GetText().Replace("\n", Environment.NewLine, StringComparison.Ordinal)),
-            ".WPD" => Wp6Format.Write(copy, DrawingRenderer.ToRaster),
+            ".WPD" => Wp6Format.Write(copy, DrawingRenderer.ToRaster, EquationPainter.ToPicture),
             var other => throw new IOException("A redacted copy cannot be saved as \"" + other + "\". Use .pdf, .wpd, .docx, .odt, .epub or .txt."),
         };
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
@@ -187,8 +187,8 @@ internal static class FileOperations
         if (WouldLoseHeaderFooter(doc)) lost.Add("Changes to headers and footers: this file has no room for them.");
         for (var i = 0; i < doc.Count; i++)
         {
-            if (doc[i].Kind is not (CodeKind.Picture or CodeKind.HorizontalLine or CodeKind.TextBox) || Wp6Format.Keeps(doc, doc[i])) continue;
-            lost.Add("New pictures, lines or text boxes: this file has no room for them.");
+            if (doc[i].Kind is not (CodeKind.Picture or CodeKind.Equation or CodeKind.HorizontalLine or CodeKind.TextBox) || Wp6Format.Keeps(doc, doc[i])) continue;
+            lost.Add("New pictures, equations, lines or text boxes: this file has no room for them.");
             break;
         }
 
@@ -211,7 +211,7 @@ internal static class FileOperations
         Directory.CreateDirectory(AutosaveDirectory);
         var path = Path.Combine(AutosaveDirectory, id + ".wpd");
         var temp = path + ".tmp";
-        File.WriteAllBytes(temp, Wp6Format.Write(doc, DrawingRenderer.ToRaster));
+        File.WriteAllBytes(temp, Wp6Format.Write(doc, DrawingRenderer.ToRaster, EquationPainter.ToPicture));
         File.Move(temp, path, true);
     }
 

@@ -1053,6 +1053,32 @@ public class DocumentView : Control
         return true;
     }
 
+    /// <summary>Raised when an equation is double-clicked; it is the selection then.</summary>
+    public event EventHandler? EquationActivated;
+
+    /// <summary>Gets the equation that is selected, when nothing else is.</summary>
+    public EquationData? SelectedEquation => Selection is var (s, e) && e == s + 1 ? document[s].Data as EquationData : null;
+
+    /// <summary>Inserts an equation at the caret, or in place of the selection.</summary>
+    public void InsertEquation(EquationData equation) => TypeElements([new Element(CodeKind.Equation, 0, equation)]);
+
+    /// <summary>Selects the equation at a point of a page, if there is one there.</summary>
+    private bool SelectEquation(int page, double x, int index)
+    {
+        for (var i = Math.Max(0, index - 1); i <= index && i < document.Count; i++)
+        {
+            if (document[i].Kind != CodeKind.Equation) continue;
+            var left = layout.Locate(i);
+            if (left.Page != page) continue;
+            var line = layout.Pages[page].Lines.FirstOrDefault(l => i >= l.Start && i < l.End);
+            if (line?.Atoms.FirstOrDefault(a => a.Start == i) is not { } atom || x < line.Left + atom.X || x > line.Left + atom.X + atom.Width) continue;
+            Select(i, i + 1);
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Inserts a horizontal rule at the caret.</summary>
     public void InsertHorizontalLine() => TypeElements([new Element(CodeKind.HorizontalLine)]);
 
@@ -1189,6 +1215,7 @@ public class DocumentView : Control
             var style = (a.Font.Bold ? FontStyle.Bold : FontStyle.Regular) | (a.Font.Italic ? FontStyle.Italic : FontStyle.Regular);
             var color = a.State.Has(Attr.Redline) ? Color.FromArgb(0xC0, 0, 0) : a.State.Color != 0 ? Color.FromArgb(a.State.Color | unchecked((int)0xFF000000)) : Color.Black;
             color = colors.Show(color);
+            if (a.Equation is { } equation) EquationPainter.Draw(g, equation, x, baseline, PxPerPoint, color);
             using var brush = new SolidBrush(color);
             if (a.Kind == AtomKind.Word)
             {
@@ -1863,6 +1890,7 @@ public class DocumentView : Control
         var (page, x, y) = ToPage(e.X, e.Y);
         var index = layout.HitTest(page, x, y);
         if (e.Clicks >= 3) Select(document.ParagraphStart(index), Math.Min(document.Count, document.ParagraphEnd(index) + 1));
+        else if (e.Clicks == 2 && SelectEquation(page, x, index)) EquationActivated?.Invoke(this, EventArgs.Empty);
         else if (e.Clicks == 2) Select(WordLeftOrSelf(index), WordEnd(index));
         else
         {

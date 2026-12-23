@@ -17,6 +17,8 @@ public enum AtomKind : byte
     Rule,
     /// <summary>A text box; <see cref="Atom.BoxLines"/> holds its text.</summary>
     Box,
+    /// <summary>An equation; <see cref="Atom.Equation"/> holds it.</summary>
+    Equation,
 }
 
 /// <summary>The smallest drawn piece of a line: a word fragment, spaces or a tab gap, in one style.</summary>
@@ -55,6 +57,9 @@ public sealed class Atom
 
     /// <summary>Gets the picture shown, for <see cref="AtomKind.Picture"/>.</summary>
     public PictureData? Picture { get; init; }
+
+    /// <summary>Gets the equation shown, for <see cref="AtomKind.Equation"/>.</summary>
+    public EquationBox? Equation { get; init; }
 
     /// <summary>Gets the wrapped lines of a text box.</summary>
     public IReadOnlyList<string>? BoxLines { get; init; }
