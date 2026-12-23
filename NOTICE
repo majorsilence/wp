@@ -30,6 +30,10 @@ WordNet thesaurus data (https://wordnet.princeton.edu)
   provided its notice goes with every copy: Thesaurus/WordNet_license.txt, beside the data here and in the program folder.
   WordNet 2.1 Copyright 2005 by Princeton University. All rights reserved.
 
+PdfPig (https://github.com/UglyToad/PdfPig), Apache License 2.0, is used as a dependency (NuGet package, unchanged) to read
+PDF files, and is not part of this repository. The Apache License 2.0 is compatible with version 3 of the GNU licences, which
+this program's "or any later version" allows.
+
 Majorsilence.Forms (https://github.com/majorsilence/Majorsilence.Forms), MIT, is used as a dependency and is
 not part of this repository.
 

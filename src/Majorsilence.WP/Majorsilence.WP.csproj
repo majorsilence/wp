@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Majorsilence.WP.Document\Majorsilence.WP.Document.csproj" />
+    <ProjectReference Include="..\Majorsilence.WP.Pdf\Majorsilence.WP.Pdf.csproj" />
     <ProjectReference Include="..\Majorsilence.WP.Controls\Majorsilence.WP.Controls.csproj" />
   </ItemGroup>
 </Project>

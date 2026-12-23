@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Majorsilence.Wpd/Majorsilence.Wpd.csproj" />
     <Project Path="src/Majorsilence.WP.Document/Majorsilence.WP.Document.csproj" />
+    <Project Path="src/Majorsilence.WP.Pdf/Majorsilence.WP.Pdf.csproj" />
     <Project Path="src/Majorsilence.WP/Majorsilence.WP.csproj" />
   </Folder>
   <Folder Name="/tests/">

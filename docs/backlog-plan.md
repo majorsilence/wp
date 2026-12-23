@@ -12,7 +12,7 @@ to 7 are built; nothing else is started. Effort is a relative size (S, M, L, XL)
 | 5 | Workspace modes (Classic, Word) | done | | |
 | 6 | Legal tools | done | | |
 | 7 | Equation editor | done | | |
-| 8 | PDF import and fillable forms | XL | | import fidelity |
+| 8 | PDF import (done) and fillable forms | XL | | import fidelity |
 | 9 | Macros | XL | a command layer | scope |
 | 10 | WP6 encryption | blocked | real samples | no specification found |
 
@@ -68,13 +68,14 @@ neither read nor written: that needs samples.
 
 ## 8. PDF import and fillable forms
 
-- **Import:** extract text, fonts and positions with a .NET library (PdfPig, Apache-2.0: confirm), then rebuild lines and
-  paragraphs. Expect readable text, not the original layout; tables, columns and scanned pages will be poor or empty. Say
-  so when importing.
-- **Forms:** field objects (text, check box, list) placed in the document, written as AcroForm fields. SkiaSharp's PDF
-  output does not create fields, so post-process its file with a second library (PDFsharp, MIT: confirm it can do this)
-  before committing to the design.
-- Start each half with a spike.
+- **Import (done):** `src/Majorsilence.WP.Pdf` reads letters with PdfPig 0.1.16 (Apache-2.0, confirmed) and rebuilds lines,
+  columns, tables and paragraphs from the distances between them. File > Open says what to expect. See the matrix row for
+  what it leaves out.
+- **Forms (not built):** field objects (text, check box, list) placed in the document, written as AcroForm fields. SkiaSharp's
+  PDF output does not create fields. PDFsharp must not be used to add them: version 6.5.1 is AGPL-3.0-only (6.2.4 was still
+  MIT). It is not needed either: Skia writes plain PDF 1.4 with a classic cross-reference table and uncompressed objects, so an
+  incremental update of our own can add the fields (a new catalog with `/AcroForm`, the pages again with `/Annots`, the field
+  objects with their appearances, and a new cross-reference section with `/Prev`). PdfPig can read the fields back in tests.
 
 ## 9. Macros
 

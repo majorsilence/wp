@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Rebuilds the text of PDF files as Majorsilence.WP documents.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="PdfPig" />
+    <ProjectReference Include="..\Majorsilence.WP.Document\Majorsilence.WP.Document.csproj" />
+  </ItemGroup>
+</Project>

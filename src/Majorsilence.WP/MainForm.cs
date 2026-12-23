@@ -230,7 +230,9 @@ public sealed partial class MainForm : Form
         try
         {
             var name = Path.GetFileName(path);
-            OpenDocument(FileOperations.Load(path, () => Prompt.Ask(this, "Open " + name, "Password:", secret: true)), name);
+            string? note = null;
+            OpenDocument(FileOperations.Load(path, () => Prompt.Ask(this, "Open " + name, "Password:", secret: true), text => note = text), name);
+            if (note is not null) MessageBox.Show(this, note, "Open PDF", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return true;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)

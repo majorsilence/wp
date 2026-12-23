@@ -2,13 +2,14 @@ using System.Text;
 using Majorsilence.WP.Controls;
 using Majorsilence.WP.Document;
 using Majorsilence.WP.Document.Formats;
+using Majorsilence.WP.Pdf;
 
 namespace Majorsilence.WP;
 
 /// <summary>Loading and saving documents.</summary>
 internal static class FileOperations
 {
-    public const string OpenFilter = "All documents|*.wpd;*.docx;*.odt;*.txt|WordPerfect 6 documents (*.wpd)|*.wpd|Word documents (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|Text files (*.txt)|*.txt|All files (*.*)|*.*";
+    public const string OpenFilter = "All documents|*.wpd;*.docx;*.odt;*.pdf;*.txt|WordPerfect 6 documents (*.wpd)|*.wpd|Word documents (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|PDF files, text only (*.pdf)|*.pdf|Text files (*.txt)|*.txt|All files (*.*)|*.*";
     public const string ExportFilter = "Word document (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|PDF (*.pdf)|*.pdf";
     public const string RedactedFilter = "PDF (*.pdf)|*.pdf|WordPerfect 6 document (*.wpd)|*.wpd|Word document (*.docx)|*.docx|OpenDocument text (*.odt)|*.odt|eBook (*.epub)|*.epub|Text file (*.txt)|*.txt";
     public const string SaveFilter = "WordPerfect 6 document (*.wpd)|*.wpd|Text file (*.txt)|*.txt";
@@ -18,7 +19,7 @@ internal static class FileOperations
     /// not supported. <paramref name="askPassword"/> is called for an encrypted document; without it, or when it returns null,
     /// such a document is not opened.
     /// </summary>
-    public static WpDocument Load(string path, Func<string?>? askPassword = null)
+    public static WpDocument Load(string path, Func<string?>? askPassword = null, Action<string>? tell = null)
     {
         var bytes = File.ReadAllBytes(path);
         WpDocument doc;
@@ -42,6 +43,15 @@ internal static class FileOperations
             doc.FilePath = null;
             doc.Modified = false;
             return doc;
+        }
+        else if (PdfImport.CanRead(bytes))
+        {
+            var read = PdfImport.Read(bytes, askPassword);
+            tell?.Invoke(string.Join("\n", ["This document was rebuilt from the text of a PDF file. Expect the words in order, but not the original layout; tables and columns may be wrong.", .. read.Notes]));
+            // Never saved over the PDF.
+            read.Document.FilePath = null;
+            read.Document.Modified = false;
+            return read.Document;
         }
         // Text is tried before the older formats because WordPerfect 1 and 4.2 have no signature, only their content.
         else if (!signed && LooksLikeText(bytes) && IsUtf8(bytes))
