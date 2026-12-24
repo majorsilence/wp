@@ -13,10 +13,14 @@ internal enum PanelSection
 {
     /// <summary>What is selected: text, a table, a picture or a text box.</summary>
     Properties,
+    /// <summary>The named styles.</summary>
+    Styles,
     /// <summary>Text and codes to find and replace.</summary>
     Find,
     /// <summary>Spelling, grammar, thesaurus and redaction.</summary>
     Review,
+    /// <summary>Symbols to put in.</summary>
+    Symbols,
 }
 
 /// <summary>The panel at the right of the page, which takes the place of dialogs that work on the text.</summary>
@@ -35,7 +39,7 @@ internal sealed class SidePanel : Control
     private Palette palette = Palette.Light;
     private bool overClose;
 
-    public SidePanel(DocumentView view, Action<string> run, Func<GrammarClient?> grammar, Action<RedactionOptions> saveRedacted, PropertyHost properties)
+    public SidePanel(DocumentView view, Action<string> run, Func<GrammarClient?> grammar, Action<RedactionOptions> saveRedacted, PropertyHost properties, Action<string> insertSymbol)
     {
         this.view = view;
         Width = PanelWidth;
@@ -53,10 +57,22 @@ internal sealed class SidePanel : Control
         BoxProperties = new ObjectPropertiesPage(view, properties, true);
         PictureProperties = new ObjectPropertiesPage(view, properties, false);
         OtherProperties = new OtherPropertiesPage(view, properties);
+        PageProperties = new PagePropertiesPage(view, properties);
+        ColumnProperties = new ColumnPropertiesPage(view, properties);
+        TabProperties = new TabPropertiesPage(view, properties);
+        Styles = new StylesPage(view, properties.Say);
+        Symbols = new SymbolsPage(view, insertSymbol);
         sections = new()
         {
-            // The one that fits what is selected is shown; there are no names to choose from.
-            [PanelSection.Properties] = [("Text", TextProperties), ("Table", TableProperties), ("Text box", BoxProperties), ("Picture", PictureProperties), ("Other", OtherProperties)],
+            // The first four are for ordinary text and have their names to choose from. The others are shown, with no names,
+            // for what is selected.
+            [PanelSection.Properties] =
+            [
+                ("Text", TextProperties), ("Page", PageProperties), ("Columns", ColumnProperties), ("Tabs", TabProperties),
+                ("Table", TableProperties), ("Text box", BoxProperties), ("Picture", PictureProperties), ("Other", OtherProperties),
+            ],
+            [PanelSection.Styles] = [("Styles", Styles)],
+            [PanelSection.Symbols] = [("Symbols", Symbols)],
             [PanelSection.Find] = [("Text", FindText), ("Codes", FindCodes)],
             [PanelSection.Review] = [("Spelling", Spelling), ("Grammar", Grammar), ("Thesaurus", Thesaurus), ("Redact", Redaction)],
         };
@@ -77,6 +93,16 @@ internal sealed class SidePanel : Control
     public event Action? LeaveRequested;
 
     public TextPropertiesPage TextProperties { get; }
+
+    public PagePropertiesPage PageProperties { get; }
+
+    public ColumnPropertiesPage ColumnProperties { get; }
+
+    public TabPropertiesPage TabProperties { get; }
+
+    public StylesPage Styles { get; }
+
+    public SymbolsPage Symbols { get; }
 
     public TablePropertiesPage TableProperties { get; }
 
@@ -120,15 +146,19 @@ internal sealed class SidePanel : Control
 
     private void Show(PanelSection section, int? tab, bool byCommand, bool focus)
     {
-        var index = section == PanelSection.Properties ? Fitting : tab ?? chosen.GetValueOrDefault(section);
+        var context = Fitting;
+        var index = tab ?? (section == PanelSection.Properties && context != 0 ? context : chosen.GetValueOrDefault(section));
         Section = section;
-        chosen[section] = index;
+        if (section != PanelSection.Properties || index < TextPages) chosen[section] = index;
+        shownFor = context;
         var next = sections[section][index].Page;
         if (page != next) page?.Closed();
         page = next;
         AccessibleName = section + " panel";
-        tabs.Show([.. sections[section].Select(s => s.Tab)], index);
-        tabs.Visible = section != PanelSection.Properties;
+        var names = sections[section].Select(s => s.Tab).Take(section == PanelSection.Properties ? TextPages : int.MaxValue).ToArray();
+        named = names.Length > 1 && index < names.Length;
+        tabs.Show(names, named ? index : 0);
+        tabs.Visible = named;
         foreach (var p in Pages) p.Visible = p == next;
         Visible = true;
         Arrange();
@@ -138,10 +168,14 @@ internal sealed class SidePanel : Control
         if (focus) next.First.Focus();
     }
 
-    // Which page of Properties fits what is selected.
+    private const int TextPages = 4;
+    private int shownFor;
+    private bool named;
+
+    // Which page of Properties fits what is selected: 0 is ordinary text.
     private int Fitting => view.SelectedObject is >= 0 and var at
-        ? view.Document[at].Kind switch { CodeKind.TextBox => 2, CodeKind.Picture => 3, _ => 4 }
-        : view.TableFormat() is not null ? 1 : 0;
+        ? view.Document[at].Kind switch { CodeKind.TextBox => 5, CodeKind.Picture => 6, _ => 7 }
+        : view.TableFormat() is not null ? 4 : 0;
 
     private string Heading => page is PropertyPage properties ? properties.Title : Section.ToString();
 
@@ -181,7 +215,8 @@ internal sealed class SidePanel : Control
     public void Sync()
     {
         if (!Visible) return;
-        if (Section == PanelSection.Properties && page != sections[Section][Fitting].Page)
+        // A page chosen by name stays until something else is worked on.
+        if (Section == PanelSection.Properties && Fitting != shownFor)
         {
             var focused = ContainsFocus;
             Show(Section, null, false, false);
@@ -213,7 +248,10 @@ internal sealed class SidePanel : Control
             case Keys.Left or Keys.Right when focused == tabs:
                 tabs.Step(key == Keys.Left ? -1 : 1);
                 return true;
-            case Keys.Enter or (Keys.Enter | Keys.Shift) when focused is TextBox { Multiline: false } or ListBox:
+            case Keys.Up or Keys.Down when focused is StyleList styles:
+                styles.Step(key == Keys.Up ? -1 : 1);
+                return true;
+            case Keys.Enter or (Keys.Enter | Keys.Shift) when focused is TextBox { Multiline: false } or ListBox or StyleList:
                 return page!.PressEnter(focused, key != Keys.Enter);
             default:
                 return false;
@@ -249,7 +287,7 @@ internal sealed class SidePanel : Control
     {
         if (tabs is null) return;   // the base class can size itself before the constructor is done
         tabs.SetBounds(PanelPage.Edge, Head, PanelPage.Inside, TabsHeight);
-        var top = Section == PanelSection.Properties ? Head : Head + TabsHeight;
+        var top = named ? Head + TabsHeight : Head;
         page?.SetBounds(1, top, Width - 1, Math.Max(0, Height - top));
     }
 
@@ -422,7 +460,7 @@ internal sealed class PageTabs : Control, IAutomationStateProvider
 /// <summary>The icons at the right edge of the window that open the panel.</summary>
 internal sealed class PanelStrip : Control, IAutomationStateProvider
 {
-    private static readonly (PanelSection Section, string Icon, string Tip)[] Items = [(PanelSection.Properties, "props", "Properties of what is selected"), (PanelSection.Find, "find", "Find and replace"), (PanelSection.Review, "review", "Review: spelling, grammar, thesaurus, redaction")];
+    private static readonly (PanelSection Section, string Icon, string Tip)[] Items = [(PanelSection.Properties, "props", "Properties of what is selected"), (PanelSection.Styles, "styles", "Styles"), (PanelSection.Find, "find", "Find and replace"), (PanelSection.Review, "review", "Review: spelling, grammar, thesaurus, redaction"), (PanelSection.Symbols, "symbols", "Symbols")];
     private readonly ToolTip tips = new();
     private Palette palette = Palette.Light;
     private PanelSection? open;

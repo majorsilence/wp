@@ -46,17 +46,11 @@ public class LegalTests
             Shot(dialog, "citation.png");
         }
 
-        using (var setup = new PageSetupDialog(doc.Page))
-        {
-            setup.PleadingBox.Checked = true;
-            Assert.True(setup.MatchLines);
-            Assert.True(setup.Apply());
-            setup.Show();
-            Shot(setup, "pagesetup.png");
-        }
-
-        form.View.ApplyPageSetup();
-        Formatting.SetLineSpacing(doc, 0, doc.Count, Math.Round(form.View.TextLayout.PleadingSpacing, 2));
+        form.RunCommand("Format.PleadingPaper");
+        form.Panel.PageProperties.PleadingBox.Checked = true;
+        Assert.Equal(28, doc.Page.PleadingLines);
+        Shot(form, "pagesetup.png");
+        form.Panel.Close();
         form.View.CaretIndex = 0;
         form.RunCommand("Tools.TableOfAuthorities");
         form.RunCommand("Tools.TableOfContents");

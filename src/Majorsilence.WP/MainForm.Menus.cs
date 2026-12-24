@@ -143,7 +143,7 @@ public sealed partial class MainForm
 
         menu.Items.Add(SubMenu("&Insert",
             Item("Insert.Date", "&Date/Time", InsertDate),
-            Item("Insert.Symbol", "&Symbol...", ShowSymbols),
+            Item("Insert.Symbol", "&Symbol...", () => ShowPanel(PanelSection.Symbols, 0)),
             Item("Insert.PageBreak", "&Page Break", () => InsertCode(Element.HPg)),
             Item("Insert.ColumnBreak", "Column Brea&k", () => InsertCode(new Element(CodeKind.ColumnBreak))),
             Sep(),
@@ -179,7 +179,7 @@ public sealed partial class MainForm
         }
 
         menu.Items.Add(SubMenu("F&ormat",
-            Item("Format.Font", "&Font...", () => ShowProperties(panel.TextProperties.FontBox)),
+            Item("Format.Font", "&Font...", () => ShowProperties(panel.TextProperties.FontBox, 0)),
             SubMenu("&Text",
                 boldItem,
                 italicItem,
@@ -198,11 +198,11 @@ public sealed partial class MainForm
                 Item("Spacing.OneAndHalf", "&1.5 lines", () => SetSpacing(1.5)),
                 Item("Spacing.Double", "&Double", () => SetSpacing(2))),
             Sep(),
-            Item("Format.Page", "&Margins / Page Setup...", ShowPageSetup),
+            Item("Format.Page", "&Margins / Page Setup...", () => ShowProperties(panel.PageProperties.PaperBox, 1)),
             Item("Format.MakeItFit", "Make It &Fit...", ShowMakeItFit),
-            Item("Format.Styles", "&Styles...", ShowStyles),
-            Item("Format.TabSet", "&Tab Set...", ShowTabSet),
-            Item("Format.Columns", "&Columns...", ShowColumns),
+            Item("Format.Styles", "&Styles...", () => ShowPanel(PanelSection.Styles, 0)),
+            Item("Format.TabSet", "&Tab Set...", () => ShowProperties(panel.TabProperties.IntervalBox, 3)),
+            Item("Format.Columns", "&Columns...", () => ShowProperties(panel.ColumnProperties.CountBox, 2)),
             Item("Format.Indent", "&Indent", () => InsertCode(new Element(CodeKind.Indent))),
             Item("Format.DoubleIndent", "Dou&ble Indent", () => InsertCode(new Element(CodeKind.IndentBoth))),
             Item("Format.HangingIndent", "&Hanging Indent", () => { InsertCode(new Element(CodeKind.Indent)); InsertCode(new Element(CodeKind.BackTab)); }),
@@ -430,12 +430,6 @@ public sealed partial class MainForm
             MessageBox.Show(this, "There is nothing to sort: select two or more paragraphs outside tables.", "Sort", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
-    private void ShowSymbols()
-    {
-        using var dialog = new SymbolDialog();
-        if (dialog.ShowDialog(this) == DialogResult.OK && dialog.Chosen.Length > 0) view.TypeText(dialog.Chosen);
-    }
-
     private void ShowMerge()
     {
         var fields = MailMerge.FieldsIn(view.Document);
@@ -486,32 +480,6 @@ public sealed partial class MainForm
         if (dialog.ShowDialog(this) == DialogResult.OK) view.InsertTable(dialog.Rows, dialog.Columns);
     }
 
-    private void ShowStyles()
-    {
-        using var dialog = new StylesDialog(view);
-        dialog.ShowDialog(this);
-    }
-
-    private void ShowColumns()
-    {
-        var page = view.Document.Page;
-        using var dialog = new ColumnsDialog(page.Columns, page.ColumnGap);
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        page.Columns = dialog.Columns;
-        page.ColumnGap = dialog.Gap;
-        view.ApplyPageSetup();
-    }
-
-    private void ShowTabSet()
-    {
-        using var dialog = new TabSetDialog(view.Document.Page.TabInterval, view.Document.Page.TabStops);
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        view.Document.Page.TabInterval = dialog.Interval;
-        view.Document.Page.TabStops.Clear();
-        view.Document.Page.TabStops.AddRange(dialog.Stops);
-        view.ApplyPageSetup();
-    }
-
     private void ShowMakeItFit()
     {
         using var dialog = new MakeItFitDialog(view.TextLayout.Pages.Count);
@@ -546,15 +514,6 @@ public sealed partial class MainForm
         else page.Footer = dialog.Result;
         page.HeaderFooterEdited = true;
         view.ApplyHeaderFooter();
-    }
-
-    private void ShowPageSetup()
-    {
-        using var dialog = new PageSetupDialog(view.Document.Page);
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        if (!dialog.Apply()) { MessageBox.Show(this, "The margins leave no room for text.", "Page Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-        view.ApplyPageSetup();
-        if (dialog.MatchLines) Formatting.SetLineSpacing(view.Document, 0, view.Document.Count, Math.Round(view.TextLayout.PleadingSpacing, 2));
     }
 
     private void ShowWordCount()

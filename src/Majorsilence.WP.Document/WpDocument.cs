@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Majorsilence.WP.Document;
@@ -12,7 +13,8 @@ public readonly record struct DocumentChange(int Index, int Removed, int Inserte
 /// </summary>
 public sealed class WpDocument
 {
-    private sealed record Op(int Index, Element[] Removed, Element[] Inserted);
+    // A change to the elements, or (with Back and Again) to something beside them, such as the page setup.
+    private sealed record Op(int Index, Element[] Removed, Element[] Inserted, Action? Back = null, Action? Again = null);
 
     private sealed class Step(string label)
     {
@@ -201,6 +203,70 @@ public sealed class WpDocument
         Changed?.Invoke(new DocumentChange(index, count, items.Length));
     }
 
+    /// <summary>Changes the paper, margins, columns or tab stops as one undo step. Returns false when nothing would differ.</summary>
+    /// <param name="label">What the step is called.</param>
+    /// <param name="change">The change, made to a copy of the setup.</param>
+    public bool ChangePage(string label, Action<PageSetup> change)
+    {
+        var before = PageLook.Of(Page);
+        var draft = Page.Clone();
+        change(draft);
+        var after = PageLook.Of(draft) with { Edited = true };
+        if (after with { Edited = before.Edited } == before) return false;
+        Record(label, () => after.Apply(Page), () => before.Apply(Page), true);
+        return true;
+    }
+
+    /// <summary>Adds, changes or (with null) removes a named style as one undo step.</summary>
+    public void SetStyle(string name, TextState? style)
+    {
+        var before = Styles.GetValueOrDefault(name);
+        if (before is null && style is null) return;
+        var after = style?.Clone();
+        void Put(TextState? value)
+        {
+            if (value is null) Styles.Remove(name);
+            else Styles[name] = value;
+        }
+
+        // Styles are not saved in any file, so this alone leaves nothing to save.
+        Record(after is null ? "Delete style" : "Save style", () => Put(after), () => Put(before), false);
+    }
+
+    private void Record(string label, Action again, Action back, bool modifies)
+    {
+        again();
+        if (modifies) Modified = true;
+        var op = new Op(0, [], [], back, again);
+        if (open is not null) open.Ops.Add(op);
+        else
+        {
+            var step = new Step(label);
+            step.Ops.Add(op);
+            undo.Add(step);
+        }
+
+        redo.Clear();
+        Changed?.Invoke(new DocumentChange(0, Count, Count));
+    }
+
+    // The parts of the page setup that are changed by steps that can be undone. Headers and footers are not among them,
+    // so undoing a margin leaves them alone.
+    private sealed record PageLook(double Width, double Height, double Left, double Right, double Top, double Bottom,
+        int Columns, double ColumnGap, double TabInterval, string Stops, int PleadingLines, bool Edited)
+    {
+        public static PageLook Of(PageSetup p) => new(p.Width, p.Height, p.Left, p.Right, p.Top, p.Bottom, p.Columns, p.ColumnGap,
+            p.TabInterval, string.Join(';', p.TabStops.Select(t => t.ToString("R", CultureInfo.InvariantCulture))), p.PleadingLines, p.Edited);
+
+        public void Apply(PageSetup p)
+        {
+            (p.Width, p.Height, p.Left, p.Right, p.Top, p.Bottom) = (Width, Height, Left, Right, Top, Bottom);
+            (p.Columns, p.ColumnGap, p.TabInterval, p.PleadingLines, p.Edited) = (Columns, ColumnGap, TabInterval, PleadingLines, Edited);
+            p.TabStops.Clear();
+            p.TabStops.AddRange(Stops.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(t => double.Parse(t, CultureInfo.InvariantCulture)));
+        }
+    }
+
     /// <summary>Undoes the last step. Returns the position the caret should go to, or -1 when there was nothing to undo.</summary>
     public int Undo()
     {
@@ -211,6 +277,14 @@ public sealed class WpDocument
         for (var i = step.Ops.Count - 1; i >= 0; i--)
         {
             var op = step.Ops[i];
+            if (op.Back is { } back)
+            {
+                back();
+                caret = -1;
+                Changed?.Invoke(new DocumentChange(0, Count, Count));
+                continue;
+            }
+
             elements.RemoveRange(op.Index, op.Inserted.Length);
             elements.InsertRange(op.Index, op.Removed);
             caret = op.Index + op.Removed.Length;
@@ -231,6 +305,14 @@ public sealed class WpDocument
         var caret = 0;
         foreach (var op in step.Ops)
         {
+            if (op.Again is { } again)
+            {
+                again();
+                caret = -1;
+                Changed?.Invoke(new DocumentChange(0, Count, Count));
+                continue;
+            }
+
             elements.RemoveRange(op.Index, op.Removed.Length);
             elements.InsertRange(op.Index, op.Inserted);
             caret = op.Index + op.Inserted.Length;

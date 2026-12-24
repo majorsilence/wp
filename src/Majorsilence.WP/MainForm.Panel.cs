@@ -18,13 +18,19 @@ public sealed partial class MainForm
     private SidePanel MakePanel()
         => new(view, name => RunCommand(name),
             () => settings.GrammarCheck ? new GrammarClient(settings.GrammarAddress, settings.GrammarLanguage, settings.GrammarAllowRemote) : null, SaveRedacted,
-            new PropertyHost(name => RunCommand(name), CurrentState, SetFont, SetFontSize, Say))
+            new PropertyHost(name => RunCommand(name), CurrentState, SetFont, SetFontSize, Say),
+            symbol =>
+            {
+                view.TypeText(symbol);
+                view.Focus();   // so that what is typed next goes on after it
+                UpdateBars();
+            })
         { Dock = DockStyle.Right };
 
-    // Opens Properties at a field of the page that fits what is selected.
-    private void ShowProperties(Control field)
+    // Opens Properties at a field, on the named page of ordinary text or the page that fits what is selected.
+    private void ShowProperties(Control field, int? page = null)
     {
-        panel.Show(PanelSection.Properties, null, true);
+        panel.Show(PanelSection.Properties, page, true);
         if (field.Parent == panel.Page) field.Focus();
     }
 
@@ -33,6 +39,30 @@ public sealed partial class MainForm
     {
         switch (statement)
         {
+            case "PaperSize":
+                var paper = PagePropertiesPage.Papers.First(p => p.Name == (string)values[0]);
+                view.Document.ChangePage("Paper size", p => (p.Width, p.Height) = (paper.Width, paper.Height));
+                break;
+            case "Margins":
+                view.Document.ChangePage("Margins", p => (p.Left, p.Right, p.Top, p.Bottom) = ((double)values[0], (double)values[1], (double)values[2], (double)values[3]));
+                break;
+            case "Columns":
+                view.Document.ChangePage("Columns", p => (p.Columns, p.ColumnGap) = ((int)(double)values[0], (double)values[1]));
+                break;
+            case "TabStops":
+                view.Document.ChangePage("Tab stops", p =>
+                {
+                    p.TabInterval = (double)values[0];
+                    p.TabStops.Clear();
+                    p.TabStops.AddRange(TabPropertiesPage.ParseStops((string)values[1]));
+                });
+                break;
+            case "PleadingPaper": SetPleading((int)(double)values[0]); break;
+            case "SpaceToPleading":
+                if (view.Document.Page.PleadingLines > 0) SpaceToPleading();
+                break;
+            case "SaveStyle": view.SaveStyle((string)values[0]); break;
+            case "DeleteStyle": view.Document.SetStyle((string)values[0], null); break;
             case "ObjectWidth": view.SetObjectWidth((double)values[0]); break;
             case "ObjectText": view.SetObjectText((string)values[0]); break;
             case "HeaderRows": view.SetHeaderRows((int)(double)values[0]); break;
@@ -48,6 +78,21 @@ public sealed partial class MainForm
         recorder?.Add(statement, values);
         UpdateBars();
     }
+
+    // Turning pleading paper on spaces the text to stand beside the numbers; it is all one step.
+    private void SetPleading(int lines)
+    {
+        var was = view.Document.Page.PleadingLines;
+        view.Document.BeginGroup("Pleading paper");
+        try
+        {
+            if (view.Document.ChangePage("Pleading paper", p => p.PleadingLines = lines) && was == 0 && lines > 0) SpaceToPleading();
+        }
+        finally { view.Document.EndGroup(); }
+    }
+
+    private void SpaceToPleading()
+        => Formatting.SetLineSpacing(view.Document, 0, view.Document.Count, Math.Round(view.TextLayout.PleadingSpacing, 2));
 
     // A text box near the caret is selected and its text is there to change; otherwise a new one is put in first.
     private void InsertTextBox()

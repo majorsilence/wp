@@ -101,6 +101,9 @@ internal abstract class PanelPage : Panel
 
     protected void Gap(int height) => y += height;
 
+    /// <summary>Puts a control of the page's own in the line.</summary>
+    protected void Add(Control control, int height) => Put(control, height, 10);
+
     /// <summary>Puts one or two buttons in a line. Only the first of the page can be the one that stands out.</summary>
     protected Button[] Buttons(bool first, params (string Text, Action Press)[] all)
     {
@@ -130,6 +133,7 @@ internal abstract class PanelPage : Panel
         {
             if (c is Label or CheckBox) c.BackColor = p.Bar;
             if (c is Label) c.ForeColor = strong.Contains(c) ? p.Text : p.Muted;
+            if (c is StyleList styles) styles.Palette = p;
         }
 
         foreach (var style in primary.SelectMany(b => new[] { b.Style, b.StyleHover }))

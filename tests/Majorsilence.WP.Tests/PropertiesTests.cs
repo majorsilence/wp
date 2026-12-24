@@ -337,6 +337,217 @@ public sealed class PropertiesTests : IDisposable
         Assert.Equal(TableBorders.Outside, form.View.TableFormat()!.Value.Borders);
     }
 
+    // ---- the page, styles and symbols -----------------------------------------------------------------------------------
+
+    private static void Enter(MainForm form, TextBox box, string text)
+    {
+        box.Focus();
+        box.Text = text;
+        HeadlessRenderer.KeyDown(form, Keys.Enter);
+    }
+
+    [Fact]
+    public void The_page_columns_and_tabs_pages_change_the_document_and_undo_takes_each_back()
+    {
+        using var form = Open();
+        var page = form.View.Document.Page;
+        form.RunCommand("Format.Page");
+        var setup = form.Panel.PageProperties;
+        Assert.Same(setup, form.Panel.Page);
+        Assert.Equal(["Text", "Page", "Columns", "Tabs"], form.Panel.Tabs.Names);
+        setup.PaperBox.SelectedIndex = 2;
+        Assert.Equal((8.27, 11.69), (page.Width, page.Height));
+        Enter(form, setup.LeftBox, "2");
+        Assert.Equal(2, page.Left);
+        Enter(form, setup.LeftBox, "9");
+        Assert.Equal(2, page.Left);
+        Assert.Equal("The margins leave no room for text.", setup.Status);
+        Shot(form, "props-page.png");
+        form.View.Focus();
+        form.RunCommand("Edit.Undo");
+        Assert.Equal((1.0, 8.27), (page.Left, page.Width));
+        Assert.Equal("1", setup.LeftBox.Text);
+        form.RunCommand("Edit.Undo");
+        Assert.Equal((8.5, 11.0, false), (page.Width, page.Height, page.Edited));
+        form.RunCommand("Edit.Redo");
+        Assert.Equal(8.27, page.Width);
+
+        form.RunCommand("Format.Columns");
+        form.Panel.ColumnProperties.CountBox.SelectedIndex = 1;
+        Enter(form, form.Panel.ColumnProperties.GapBox, "0.25");
+        Assert.Equal((2, 0.25), (page.Columns, page.ColumnGap));
+        form.RunCommand("Edit.Undo");
+        Assert.Equal((2, 0.5), (page.Columns, page.ColumnGap));
+
+        form.RunCommand("Format.TabSet");
+        Enter(form, form.Panel.TabProperties.StopsBox, "3, 1, x, 3");
+        Enter(form, form.Panel.TabProperties.IntervalBox, "0.25");
+        Assert.Equal([1.0, 3.0], page.TabStops);
+        Assert.Equal(0.25, page.TabInterval);
+        Shot(form, "props-tabs.png");
+        form.RunCommand("Edit.Undo");
+        form.RunCommand("Edit.Undo");
+        Assert.Equal(0.5, page.TabInterval);
+        Assert.Empty(page.TabStops);
+        Assert.Equal("one two three", form.View.Document.GetText());
+    }
+
+    [Fact]
+    public void Undoing_a_margin_leaves_a_header_made_since_alone()
+    {
+        using var form = Open();
+        Assert.True(form.View.Document.ChangePage("Margins", p => p.Left = 2));
+        var header = new HeaderFooter("kept");
+        form.View.Document.Page.Header = header;
+        form.RunCommand("Edit.Undo");
+        Assert.Equal(1, form.View.Document.Page.Left);
+        Assert.Same(header, form.View.Document.Page.Header);
+        Assert.False(form.View.Document.ChangePage("Margins", p => p.Left = 1));
+    }
+
+    [Fact]
+    public void Pleading_paper_is_one_step_with_its_spacing()
+    {
+        using var form = Open("one\ntwo");
+        form.RunCommand("Format.PleadingPaper");
+        form.Panel.PageProperties.PleadingBox.Checked = true;
+        Assert.Equal(28, form.View.Document.Page.PleadingLines);
+        Assert.NotEqual(1, form.View.StateAtCaret.LineSpacing);
+        form.RunCommand("Edit.Undo");
+        Assert.Equal(0, form.View.Document.Page.PleadingLines);
+        Assert.Equal(1, form.View.Document.StateAt(form.View.Document.Count).LineSpacing);
+        Assert.False(form.Panel.PageProperties.PleadingBox.Checked);
+    }
+
+    [Fact]
+    public void A_page_chosen_by_name_stays_until_something_else_is_worked_on()
+    {
+        using var form = Open();
+        form.View.InsertTable(2, 2);
+        form.RunCommand("Format.Columns");
+        Assert.Same(form.Panel.ColumnProperties, form.Panel.Page);
+        form.View.Focus();
+        HeadlessRenderer.TextInput(form, "a");
+        Assert.Same(form.Panel.ColumnProperties, form.Panel.Page);
+        // Back in the text, the page chosen there last is shown.
+        form.View.CaretIndex = form.View.Document.Count;
+        Assert.Same(form.Panel.ColumnProperties, form.Panel.Page);
+        form.View.CaretIndex = 2;
+        Assert.Same(form.Panel.TableProperties, form.Panel.Page);
+        Assert.False(form.Panel.Tabs.Visible);
+        // Font is asked for by name, so it opens in a table too.
+        form.RunCommand("Format.Font");
+        Assert.Same(form.Panel.TextProperties, form.Panel.Page);
+        Assert.True(form.Panel.TextProperties.FontBox.Focused);
+    }
+
+    [Fact]
+    public void The_styles_page_applies_saves_and_deletes()
+    {
+        using var form = Open();
+        form.View.Select(0, 3);
+        form.RunCommand("Font.Bold");
+        form.RunCommand("Format.Styles");
+        var page = form.Panel.Styles;
+        Assert.Contains("Heading 1", page.StyleNames.Names);
+        Enter(form, page.NameBox, "Mine");
+        Assert.Contains("Mine", page.StyleNames.Names);
+        Assert.Equal("Mine", page.StyleNames.SelectedName);
+        Shot(form, "styles.png");
+        // Somewhere in the words that are not bold.
+        form.View.CaretIndex = form.View.Document.Count - 2;
+        Assert.False(form.View.StateAtCaret.Has(Attr.Bold));
+        page.StyleNames.Focus();
+        HeadlessRenderer.KeyDown(form, Keys.Enter);
+        Assert.True(form.View.StateAtCaret.Has(Attr.Bold));
+        var all = page.StyleNames.Names.Count;
+        HeadlessRenderer.KeyDown(form, Keys.Up);
+        Assert.NotEqual("Mine", page.StyleNames.SelectedName);
+        page.StyleNames.Select("Mine");
+        Click(form, page, page.Controls.OfType<Button>().Single(b => b.Text == "Delete"));
+        Assert.Equal(all - 1, page.StyleNames.Names.Count);
+        form.RunCommand("Edit.Undo");
+        Assert.True(form.View.Document.Styles.ContainsKey("Mine"));
+    }
+
+    private static void Click(MainForm form, Control page, Button button) => Click(form, button, button.Width / 2, button.Height / 2);
+
+    [Fact]
+    public void A_symbol_goes_in_where_the_caret_is_and_is_recorded()
+    {
+        Assert.Contains('€', SymbolsPage.CharactersOf("Currency"));
+        using var form = Open("");
+        form.RunCommand("Insert.Symbol");
+        var page = form.Panel.Symbols;
+        page.SetBox.SelectedIndex = 1;
+        form.StartRecording("symbol");
+        var euro = page.SymbolButtons.Single(b => b.Text == "€");
+        Click(form, page, euro);
+        Assert.Equal("€", form.View.Document.GetText());
+        Assert.True(form.View.Focused);
+        Assert.Contains("Type(\"€\")", form.StopRecording()!, StringComparison.Ordinal);
+        Shot(form, "symbols.png");
+    }
+
+    [Fact]
+    public void Page_and_style_changes_are_recorded_and_play_back()
+    {
+        using var form = Open();
+        form.RunCommand("Format.Page");
+        form.StartRecording("page");
+        form.Panel.PageProperties.PaperBox.SelectedIndex = 1;
+        Enter(form, form.Panel.PageProperties.TopBox, "1.5");
+        form.RunCommand("Format.Columns");
+        form.Panel.ColumnProperties.CountBox.SelectedIndex = 2;
+        form.RunCommand("Format.TabSet");
+        Enter(form, form.Panel.TabProperties.StopsBox, "2, 4");
+        form.RunCommand("Format.Styles");
+        Enter(form, form.Panel.Styles.NameBox, "Mine");
+        var recorded = form.StopRecording()!;
+        Assert.DoesNotContain("Format.", recorded, StringComparison.Ordinal);
+
+        using var other = Open();
+        other.Player.Play(recorded);
+        var page = other.View.Document.Page;
+        Assert.Equal((14.0, 1.5, 3), (page.Height, page.Top, page.Columns));
+        Assert.Equal([2.0, 4.0], page.TabStops);
+        Assert.True(other.View.Document.Styles.ContainsKey("Mine"));
+        Assert.Throws<Macros.MacroException>(() => other.Player.Play("PaperSize(\"Foolscap\")\n"));
+    }
+
+    [Fact]
+    public void A_code_double_clicked_in_reveal_codes_opens_its_page()
+    {
+        using var form = Open();
+        form.View.Select(4, 7);
+        form.RunCommand("Font.Bold");
+        form.RunCommand("Justify.Center");
+        var doc = form.View.Document;
+        int Find(CodeKind kind) => Enumerable.Range(0, doc.Count).First(i => doc[i].Kind == kind);
+
+        form.View.CaretIndex = 0;
+        var was = doc[Find(CodeKind.Justification)].Value;
+        form.EditCode(Find(CodeKind.Justification));
+        Assert.Same(form.Panel.TextProperties, form.Panel.Page);
+        Assert.True(form.Panel.TextProperties.AlignBox.Focused);
+        Assert.Equal(was, doc[Find(CodeKind.Justification)].Value);   // shown, not changed
+
+        form.EditCode(Find(CodeKind.AttrOn));
+        Assert.True(form.Panel.TextProperties.AttributeBox("Bold").Checked);
+
+        Box(form);
+        form.View.CaretIndex = doc.Count;
+        form.EditCode(Find(CodeKind.TextBox));
+        Assert.Same(form.Panel.BoxProperties, form.Panel.Page);
+
+        form.View.CaretIndex = doc.Count;
+        form.View.InsertTable(2, 2);
+        var table = Find(CodeKind.TableStart);
+        form.View.CaretIndex = 0;
+        form.EditCode(table);
+        Assert.Same(form.Panel.TableProperties, form.Panel.Page);
+    }
+
     // ---- macros -------------------------------------------------------------------------------------------------------
 
     [Fact]

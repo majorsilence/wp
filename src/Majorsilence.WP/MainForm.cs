@@ -468,19 +468,29 @@ public sealed partial class MainForm : Form
     /// <summary>Gets whether Reveal Codes is showing.</summary>
     public bool IsRevealCodesShown => revealVisible;
 
-    private void EditCode(int index)
+    internal void EditCode(int index)
     {
         var e = view.Document[index];
+        // The page of the panel shows what is in force just after the code, or the object the code is.
         switch (e.Kind)
         {
-            case CodeKind.Justification:
-            {
-                var next = (Justification)(((int)(Justification)e.Value + 1) % 5);
-                view.Document.Replace(index, 1, [new Element(CodeKind.Justification, (int)next)], "Edit code");
+            case CodeKind.Font or CodeKind.FontSize or CodeKind.Color or CodeKind.LineSpacing or CodeKind.Justification or CodeKind.AttrOn or CodeKind.AttrOff:
+                view.CaretIndex = index + 1;
+                ShowProperties(e.Kind switch
+                {
+                    CodeKind.Justification => panel.TextProperties.AlignBox,
+                    CodeKind.LineSpacing => panel.TextProperties.SpacingBox,
+                    CodeKind.FontSize => panel.TextProperties.SizeBox,
+                    _ => panel.TextProperties.FontBox,
+                }, 0);
                 break;
-            }
-            case CodeKind.Font or CodeKind.FontSize or CodeKind.Color or CodeKind.LineSpacing:
-                ShowProperties(panel.TextProperties.FontBox);
+            case CodeKind.TableStart:
+                view.CaretIndex = index + 1;
+                ShowProperties(panel.TableProperties.WidthsBox);
+                break;
+            case CodeKind.Picture or CodeKind.TextBox or CodeKind.Equation or CodeKind.FormField:
+                view.Select(index, index + 1);
+                panel.Show(PanelSection.Properties, null, true);
                 break;
             default:
                 MessageBox.Show(this, $"[{e.RevealName}] cannot be edited yet. Drag it out of Reveal Codes to delete it.", "Edit code", MessageBoxButtons.OK, MessageBoxIcon.Information);

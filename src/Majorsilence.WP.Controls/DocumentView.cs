@@ -1617,7 +1617,7 @@ public partial class DocumentView : Control
         var (s, e) = Selection;
         var at = s;
         while (at < e && at < document.Count && !document[at].IsChar) at++;
-        document.Styles[name.Trim()] = document.StateAt(at < e ? at : s).Clone();
+        document.SetStyle(name.Trim(), document.StateAt(at < e ? at : s));
     }
 
     private void ApplyState(TextState f, string label)

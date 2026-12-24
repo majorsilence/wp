@@ -320,9 +320,8 @@ public sealed class LookTests : IDisposable
             using var settings = new SettingsDialog(new AppSettings());
             settings.Show();
             Shot(settings, $"look-settings-{theme}.png").Dispose();
-            using var styles = new StylesDialog(form.View);
-            styles.Show();
-            Shot(styles, $"look-styles-{theme}.png").Dispose();
+            form.RunCommand("Format.Styles");
+            Shot(form, $"look-styles-{theme}.png").Dispose();
         }
 
         form.RunCommand("Theme.Light");

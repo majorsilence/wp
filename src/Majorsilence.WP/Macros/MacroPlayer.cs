@@ -79,6 +79,21 @@ internal sealed class MacroPlayer : IMacroHost
         Do("ObjectWidth(2.5)", 1, 1, v => form.Say("ObjectWidth", [Between(v[0], 0.1, 20)]));
         Do("ObjectText(\"text\")", 1, 1, v => form.Say("ObjectText", [Text(v[0])]));
 
+        // ---- the page and styles
+        Do("PaperSize(\"Letter\")", 1, 1, v => form.Say("PaperSize", [Paper(Text(v[0]))]));
+        Do("Margins(1, 1, 1, 1)", 4, 4, v =>
+        {
+            var (l, r, t, b) = (Between(v[0], 0, 10), Between(v[1], 0, 10), Between(v[2], 0, 10), Between(v[3], 0, 10));
+            if (!PagePropertiesPage.Fits(View.Document.Page.Width, View.Document.Page.Height, l, r, t, b)) throw new MacroException(0, "The margins leave no room for text.");
+            form.Say("Margins", [l, r, t, b]);
+        });
+        Do("Columns(2, 0.5)", 1, 2, v => form.Say("Columns", [(double)Whole(v[0], 1, 6), v.Length > 1 ? Between(v[1], 0, 2) : View.Document.Page.ColumnGap]));
+        Do("TabStops(0.5, \"1, 2.5\")", 1, 2, v => form.Say("TabStops", [Between(v[0], 0.1, 4), v.Length > 1 ? Text(v[1]) : ""]));
+        Do("PleadingPaper(28)", 1, 1, v => form.Say("PleadingPaper", [(double)Whole(v[0], 0, 60)]));
+        Do("SpaceToPleading()", 0, 0, _ => form.Say("SpaceToPleading", []));
+        Do("SaveStyle(\"name\")", 1, 1, v => form.Say("SaveStyle", [Text(v[0])]));
+        Do("DeleteStyle(\"name\")", 1, 1, v => form.Say("DeleteStyle", [Text(v[0])]));
+
         // ---- asking and telling
         Do("Message(\"text\")", 1, 1, v => Dialog(() => { ShowMessage(MacroProgram.Text(v[0])); return true; }));
         Add("Ask(\"question\", \"first answer\")", 1, 2, v => Dialog(() => AskText(Text(v[0]), v.Length > 1 ? MacroProgram.Text(v[1]) : "")) ?? throw new MacroStopped());
@@ -187,6 +202,10 @@ internal sealed class MacroPlayer : IMacroHost
     // ---- values --------------------------------------------------------------------------------------------------------
 
     private static string Text(object value) => value as string ?? throw new MacroException(0, "A text is needed here, in quotation marks, not " + MacroProgram.Text(value) + ".");
+
+    private static string Paper(string name)
+        => PagePropertiesPage.Papers.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Name
+           ?? throw new MacroException(0, "The paper is one of " + string.Join(", ", PagePropertiesPage.Papers.Select(p => p.Name)) + ".");
 
     private static string Named<T>(object value) where T : struct, Enum
         => Enum.TryParse<T>(Text(value), true, out var found) && Enum.IsDefined(found) ? found.ToString()

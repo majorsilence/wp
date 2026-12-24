@@ -19,7 +19,7 @@ public sealed partial class MainForm
         Item("Mark.Citation", "Mark C&itation...", () => { using var dialog = new CitationDialog(view); dialog.ShowDialog(this); }),
         Item("Tools.TableOfAuthorities", "Table of &Authorities", () => GenerateTable(GeneratedTables.Authorities)),
         Sep(),
-        Item("Format.PleadingPaper", "&Pleading Paper...", ShowPageSetup),
+        Item("Format.PleadingPaper", "&Pleading Paper...", () => ShowProperties(panel.PageProperties.PleadingBox, 1)),
         Item("File.Bates", "&Bates Numbering...", ShowBates));
 
     private void MarkForContents(int level)

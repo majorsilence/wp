@@ -42,6 +42,8 @@ matter in names. A line goes on to the next while a bracket is open.
 | `AttributeOn("Bold")`, `AttributeOff("Bold")` | also Italic, Underline, DoubleUnderline, Strikeout, Superscript, Subscript, SmallCaps, Redline |
 | `InsertTable(3, 2)`, `InsertFootnote("text")`, `InsertEndnote("text")` | rows and columns; notes |
 | `Message("text")` | shows a message |
+| `PaperSize("A4")`, `Margins(1, 1, 1, 1)`, `Columns(2, 0.5)`, `TabStops(0.5, "1, 3")` | the page: margins are left, right, top, bottom in inches; columns take the space between them; tabs take the usual distance and stops of your own |
+| `PleadingPaper(28)`, `SpaceToPleading()`, `SaveStyle("name")`, `DeleteStyle("name")` | pleading paper with that many lines (0 for none), and the named styles |
 | `TableColumnWidths("2, 1.5")`, `TableBorders("Grid")`, `TableFill("Row", "FFEE99")`, `HeaderRows(1)` | the table at the caret; borders are Grid, Outside or None, fill goes to a Cell, Row, Column or Table, and "none" clears it |
 | `ObjectWidth(2.5)`, `ObjectText("...")` | the selected picture or text box; the width is in inches. `Object.Left`, `Object.Beside` and the like place it |
 | `Font.Bold`, `Insert.Date`, `File.Save` ... | any command of the menus; one with a dialog shows it and waits. Find, Find Code, Spell Check, Grammar Check, Thesaurus and Save Redacted Copy open the side panel, and the macro goes on at once |
