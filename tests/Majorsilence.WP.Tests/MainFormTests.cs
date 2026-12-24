@@ -90,7 +90,7 @@ public class MainFormTests
         Assert.False(FileOperations.WouldLoseHeaderFooter(doc));
         doc.Page.Header = new HeaderFooter("Title");
         Assert.False(FileOperations.WouldLoseHeaderFooter(doc));
-        var fromWp6 = Wp6Format.Read(Wp6Format.Write(doc));
+        var fromWp6 = Wp6Format.Read(Majorsilence.WP.Document.Tests.CrossCheck.Write(doc));
         Assert.Equal("Title", fromWp6.Page.Header!.Text);
         Assert.False(FileOperations.WouldLoseHeaderFooter(new WpDocument { Preserved = fromWp6.Preserved }));
     }

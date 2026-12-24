@@ -54,11 +54,11 @@ public class FormFieldTests
     public void Fields_survive_a_WordPerfect_file()
     {
         var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
-        var bytes = Wp6Format.Write(Sample(), _ => new RasterImage(1, 1, [1, 2, 3]), null, (_, _) => new EquationPicture(new PictureData(png, 72, 14), 3));
+        var bytes = CrossCheck.Write(Sample(), _ => new RasterImage(1, 1, [1, 2, 3]), null, (_, _) => new EquationPicture(new PictureData(png, 72, 14), 3));
         var back = Wp6Format.Read(bytes);
         Assert.Equal(Fields.Select(Plain), In(back).Select(Plain));
         // Nothing changed, so nothing is written differently.
-        Assert.Equal(bytes, Wp6Format.Write(back, _ => throw new InvalidOperationException(), null, (_, _) => throw new InvalidOperationException()));
+        Assert.Equal(bytes, CrossCheck.Write(back, _ => throw new InvalidOperationException(), null, (_, _) => throw new InvalidOperationException()));
     }
 
     [Fact]

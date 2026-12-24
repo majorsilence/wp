@@ -153,7 +153,7 @@ public class Wp6FormatTests
     [Fact]
     public void An_empty_document_can_be_saved_and_opened_again()
     {
-        var back = Wp6Format.Read(Wp6Format.Write(new WpDocument()));
+        var back = Wp6Format.Read(CrossCheck.Write(new WpDocument()));
         Assert.Equal("", back.GetText());
     }
 
@@ -163,7 +163,7 @@ public class Wp6FormatTests
         var doc = WpDocument.FromText("Hello, world\n\tTabbed é ß “quoted”");
         Formatting.ToggleAttribute(doc, 0, 5, Attr.Bold);
         Formatting.SetJustification(doc, 0, 0, Justification.Center);
-        var back = Wp6Format.Read(Wp6Format.Write(doc));
+        var back = Wp6Format.Read(CrossCheck.Write(doc));
         Assert.Equal(doc.GetText(), back.GetText());
         Assert.True(back.StateAt(3).Has(Attr.Bold));
         Assert.False(back.StateAt(back.Count).Has(Attr.Bold));
@@ -182,7 +182,7 @@ public class Wp6FormatTests
         doc.Page.Width = 8.27;
         doc.Page.Height = 11.69;
         doc.Page.Edited = true;
-        var back = Wp6Format.Read(Wp6Format.Write(doc));
+        var back = Wp6Format.Read(CrossCheck.Write(doc));
         Assert.Equal(1.5, back.StateAt(back.Count).LineSpacing, 3);
         Assert.Equal(1.5, back.Page.Left, 3);
         Assert.Equal(0.75, back.Page.Right, 3);
@@ -418,7 +418,7 @@ public class OfficeFormatTests
         fonts.Page.Header = new HeaderFooter("Fresh header", Justification.Right);
         fonts.Page.Footer = new HeaderFooter("Footer page " + HeaderFooter.PageNumber);
         fonts.Page.HeaderFooterEdited = true;
-        File.WriteAllBytes(Path.Combine(dir, "fonts.wpd"), Wp6Format.Write(fonts));
+        File.WriteAllBytes(Path.Combine(dir, "fonts.wpd"), CrossCheck.Write(fonts));
         if (TestSet.Root is not null)
         {
             var real = Wp6Format.Read(File.ReadAllBytes(Path.Combine(TestSet.Root, "WP6", "header_footer.wpd")));
@@ -428,13 +428,13 @@ public class OfficeFormatTests
             edited.Page.Header = new HeaderFooter("Replaced header");
             edited.Page.Footer = real.Page.Footer;
             edited.Page.HeaderFooterEdited = true;
-            File.WriteAllBytes(Path.Combine(dir, "edited.wpd"), Wp6Format.Write(edited));
+            File.WriteAllBytes(Path.Combine(dir, "edited.wpd"), CrossCheck.Write(edited));
         }
 
         var noted = WpDocument.FromText("Text with a footnote and an endnote.");
         noted.Insert(23, new Element(CodeKind.Footnote, 0, "The footnote body"));
         noted.Insert(noted.Count - 1, new Element(CodeKind.Footnote, 1, "The endnote body"));
-        File.WriteAllBytes(Path.Combine(dir, "notes.wpd"), Wp6Format.Write(noted));
+        File.WriteAllBytes(Path.Combine(dir, "notes.wpd"), CrossCheck.Write(noted));
         var grid = WpDocument.ToElements("Before\n").ToList();
         grid.Add(new Element(CodeKind.TableStart, 3, 2));
         foreach (var cell in new[] { "one", "two", "three", "four", "five", "six" })
@@ -446,10 +446,10 @@ public class OfficeFormatTests
         grid.AddRange(WpDocument.ToElements("After"));
         var tabled = new WpDocument();
         tabled.Load(grid);
-        File.WriteAllBytes(Path.Combine(dir, "table.wpd"), Wp6Format.Write(tabled));
+        File.WriteAllBytes(Path.Combine(dir, "table.wpd"), CrossCheck.Write(tabled));
         var cols = WpDocument.FromText(string.Join(" ", Enumerable.Repeat("Newspaper column text flows from one column to the next.", 40)));
         cols.Page.Columns = 2;
-        File.WriteAllBytes(Path.Combine(dir, "cols.wpd"), Wp6Format.Write(cols));
+        File.WriteAllBytes(Path.Combine(dir, "cols.wpd"), CrossCheck.Write(cols));
         var longDoc = WpDocument.FromText(string.Join("\n", Enumerable.Range(1, 130).Select(n => "Line " + n)));
         longDoc.Page.Header = new HeaderFooter("Odd header");
         longDoc.Page.HeaderB = new HeaderFooter("Even header");
@@ -462,7 +462,7 @@ public class OfficeFormatTests
         File.WriteAllBytes(Path.Combine(dir, "tableformat.docx"), DocxFormat.Write(tableDoc));
         File.WriteAllBytes(Path.Combine(dir, "tableformat.odt"), OdtFormat.Write(tableDoc));
         var plain = WpDocument.FromText("Plain document\nSecond line");
-        File.WriteAllBytes(Path.Combine(dir, "plain.wpd"), Wp6Format.Write(plain));
+        File.WriteAllBytes(Path.Combine(dir, "plain.wpd"), CrossCheck.Write(plain));
         d.Page.Columns = 2;
         File.WriteAllBytes(Path.Combine(dir, "columns.docx"), DocxFormat.Write(d));
     }
@@ -481,7 +481,7 @@ public class OfficeFormatTests
         d.Page.FooterB = new HeaderFooter("Even footer");
         d.Page.HeaderFooterEdited = true;
         d.Insert(3, new Element(CodeKind.Footnote, 0, "A note"));
-        var back = Wp6Format.Read(Wp6Format.Write(d));
+        var back = Wp6Format.Read(CrossCheck.Write(d));
         Assert.Equal("Big Arial typewriter", back.GetText());   // note groups come back as hidden codes
         Assert.Equal(["Arial", "Courier New"], Enumerable.Range(0, back.Count).Where(i => back[i].Kind == CodeKind.Font).Select(i => ((RawCode)back[i].Data!).Label));
         var size = Enumerable.Range(0, back.Count).Single(i => back[i].Kind == CodeKind.FontSize);
@@ -506,14 +506,14 @@ public class OfficeFormatTests
         items.AddRange(WpDocument.ToElements("After"));
         var d = new WpDocument();
         d.Load(items);
-        var bytes = Wp6Format.Write(d);
+        var bytes = CrossCheck.Write(d);
         var back = Wp6Format.Read(bytes);
         // The table comes back as a table: a start code, and a cell code after each cell (shown as a tab in the text).
         Assert.Equal("Before\na1\tb1\ta2\tb2\nsecond line\tAfter", back.GetText());
         var start = Enumerable.Range(0, back.Count).Single(i => back[i].Kind == CodeKind.TableStart);
         Assert.Equal((2, 2), (back[start].Value, back[start].TableRows));
         Assert.Equal(4, Enumerable.Range(0, back.Count).Count(i => back[i].Kind == CodeKind.Cell));
-        Assert.Equal(bytes, Wp6Format.Write(back));         // and it is written back as it was
+        Assert.Equal(bytes, CrossCheck.Write(back));         // and it is written back as it was
     }
 
     [Fact]
@@ -522,7 +522,7 @@ public class OfficeFormatTests
         var d = WpDocument.FromText("one two three");
         d.Page.Columns = 3;
         d.Page.ColumnGap = 0.25;
-        var bytes = Wp6Format.Write(d);
+        var bytes = CrossCheck.Write(d);
         Assert.Equal("one two three", Wp6Format.Read(bytes).GetText());
         // Define Text Columns (0xD2, sub 2) is in the body, with three columns.
         var at = Array.FindIndex(bytes, 30, i => i == 0xD2);
@@ -539,7 +539,7 @@ public class OfficeFormatTests
         items.AddRange(WpDocument.ToElements("Child"));
         var d = new WpDocument();
         d.Load(items);
-        var text = Wp6Format.Read(Wp6Format.Write(d)).GetText();
+        var text = Wp6Format.Read(CrossCheck.Write(d)).GetText();
         Assert.Contains("I.", text, StringComparison.Ordinal);
         Assert.Contains("A.", text, StringComparison.Ordinal);
     }
@@ -660,7 +660,7 @@ public class OfficeFormatTests
         var d = WpDocument.FromText("Text here");
         d.Insert(4, new Element(CodeKind.Footnote, 0, "My footnote"));
         d.Insert(d.Count, new Element(CodeKind.Footnote, 1, "My endnote"));
-        var back = Wp6Format.Read(Wp6Format.Write(d));
+        var back = Wp6Format.Read(CrossCheck.Write(d));
         var notes = Enumerable.Range(0, back.Count).Where(i => back[i].Kind == CodeKind.Footnote).Select(i => (back[i].Value, back[i].NoteText)).ToArray();
         Assert.Equal([(0, "My footnote"), (1, "My endnote")], notes);
     }
@@ -671,17 +671,17 @@ public class OfficeFormatTests
         var d = WpDocument.FromText("one two three");
         d.Page.Columns = 3;
         d.Page.ColumnGap = 0.25;
-        var bytes = Wp6Format.Write(d);
+        var bytes = CrossCheck.Write(d);
         var back = Wp6Format.Read(bytes);
         Assert.Equal(3, back.Page.Columns);
         Assert.Equal(0.25, back.Page.ColumnGap, 3);
-        Assert.Equal(bytes, Wp6Format.Write(back));                 // unchanged columns: the file's own code is kept
+        Assert.Equal(bytes, CrossCheck.Write(back));                 // unchanged columns: the file's own code is kept
         back.Page.Columns = 2;
-        var changed = Wp6Format.Read(Wp6Format.Write(back));       // changed: the old code is replaced, not doubled
+        var changed = Wp6Format.Read(CrossCheck.Write(back));       // changed: the old code is replaced, not doubled
         Assert.Equal(2, changed.Page.Columns);
         Assert.Equal(1, Enumerable.Range(0, changed.Count).Count(i => changed[i].Data is RawCode { Label: "Columns" }));
         back.Page.Columns = 1;
-        Assert.Equal(1, Wp6Format.Read(Wp6Format.Write(back)).Page.Columns);
+        Assert.Equal(1, Wp6Format.Read(CrossCheck.Write(back)).Page.Columns);
     }
 
     [Fact]
@@ -745,7 +745,7 @@ public class OfficeFormatTests
             }
         }
 
-        var wpd = TableOf(Wp6Format.Read(Wp6Format.Write(TableWith(widths, TableBorders.Grid))));
+        var wpd = TableOf(Wp6Format.Read(CrossCheck.Write(TableWith(widths, TableBorders.Grid))));
         Assert.Equal(widths, wpd.Widths!.Select(x => Math.Round(x, 2)));
     }
 
@@ -783,7 +783,7 @@ public class OfficeFormatTests
             Assert.Equal(1, def.HeaderRows);
         }
 
-        var wpd = Wp6Format.Read(Wp6Format.Write(d));       // joins, fills and header rows are not written to .wpd: a plain table results
+        var wpd = Wp6Format.Read(CrossCheck.Write(d));       // joins, fills and header rows are not written to .wpd: a plain table results
         Assert.Equal(3, Enumerable.Range(0, wpd.Count).Select(i => wpd[i]).First(e => e.Kind == CodeKind.TableStart).Value);
     }
 

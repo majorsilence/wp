@@ -73,7 +73,7 @@ public class LegalTests
         Assert.Contains("Pleading paper", losses, StringComparison.Ordinal);
         Assert.Contains("Marks for tables", losses, StringComparison.Ordinal);
         // The marks add nothing to a WordPerfect file: the text comes back as it is.
-        Assert.Equal(doc.GetText(), Wp6Format.Read(Wp6Format.Write(doc)).GetText());
+        Assert.Equal(doc.GetText(), Wp6Format.Read(Majorsilence.WP.Document.Tests.CrossCheck.Write(doc)).GetText());
         // Citations are text someone may have wanted gone, so a redacted copy has no marks.
         var clean = Redaction.Apply(doc, new RedactionOptions { Words = ["Smith"] }).Document;
         Assert.DoesNotContain(clean.Slice(0, clean.Count), e => e.Kind == CodeKind.Mark);

@@ -32,7 +32,7 @@ public class Wp6TableTests
         var data = new TableData(3, null, [1, 2, 3], borders, [1, 1, 1, 2, 0, 1, 3, 0, 0], [0xFF8000, -1, -1, 0x336699, -1, -1, -1, -1, -1], 1);
         var doc = Table(data, 3);
 
-        var saved = Wp6Format.Write(doc);
+        var saved = CrossCheck.Write(doc);
         var read = Wp6Format.Read(saved);
         var back = Read(read);
 
@@ -40,17 +40,17 @@ public class Wp6TableTests
         Assert.Equal(data.Spans, back.Spans);
         Assert.Equal(data.Fill, back.Fill);
         Assert.Equal(doc.GetText(), read.GetText());
-        Assert.Equal(saved, Wp6Format.Write(read));
+        Assert.Equal(saved, CrossCheck.Write(read));
     }
 
     [Fact]
     public void Changing_a_table_read_from_a_file_rewrites_it()
     {
-        var read = Wp6Format.Read(Wp6Format.Write(Table(new TableData(2, null, null, Spans: [2, 0, 1, 1]), 2)));
+        var read = Wp6Format.Read(CrossCheck.Write(Table(new TableData(2, null, null, Spans: [2, 0, 1, 1]), 2)));
         var at = Enumerable.Range(0, read.Count).Single(i => read[i].Kind == CodeKind.TableStart);
 
         read.Replace(at, 1, [read[at].WithTable(t => t with { Spans = null })], "Split", false);
-        var again = Wp6Format.Read(Wp6Format.Write(read));
+        var again = Wp6Format.Read(CrossCheck.Write(read));
 
         Assert.Null(Read(again).Spans);
         Assert.Equal(read.GetText(), again.GetText());

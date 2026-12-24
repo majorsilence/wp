@@ -26,7 +26,7 @@ public class FloatingTextBoxTests
     public void A_floating_box_is_read_back_where_it_was_in_every_format(int alignment, double offset, double drop, double? top)
     {
         var doc = Make(alignment, new TextBoxData("One <line>\nand  another", 2.25) { Floating = true, FloatOffset = offset, FloatDrop = drop, PageTop = top });
-        foreach (var (name, back) in new[] { ("docx", DocxFormat.Read(DocxFormat.Write(doc))), ("odt", OdtFormat.Read(OdtFormat.Write(doc))), ("wpd", Wp6Format.Read(Wp6Format.Write(doc))) })
+        foreach (var (name, back) in new[] { ("docx", DocxFormat.Read(DocxFormat.Write(doc))), ("odt", OdtFormat.Read(OdtFormat.Write(doc))), ("wpd", Wp6Format.Read(CrossCheck.Write(doc))) })
         {
             var element = Box(back);
             var box = (TextBoxData)element.Data!;
@@ -55,7 +55,7 @@ public class FloatingTextBoxTests
     [Fact]
     public void A_box_on_its_own_line_and_one_in_a_cell_do_not_float()
     {
-        Assert.False(((TextBoxData)Box(Wp6Format.Read(Wp6Format.Write(Make(1, new TextBoxData("x", 2))))).Data!).Floating);
+        Assert.False(((TextBoxData)Box(Wp6Format.Read(CrossCheck.Write(Make(1, new TextBoxData("x", 2))))).Data!).Floating);
         var doc = new WpDocument();
         doc.Insert(0, [new Element(CodeKind.TableStart, 1, new TableData(1, null)), new Element(CodeKind.TextBox, 0, new TextBoxData("in a cell", 2) { Floating = true }), new Element(CodeKind.Cell)]);
         Assert.Contains(ExportModel.Build(doc, floatBoxes: true), p => p.Box is not null && p.Runs[0].Text == "in a cell");
@@ -97,7 +97,7 @@ public class FloatingTextBoxTests
     {
         var doc = WpDocument.FromText("words");
         doc.Insert(0, new Element(CodeKind.Picture, side, new PictureData([.. VectorDrawingTests.Rectangle, .. new byte[4]], 144, 72) { FloatOffset = offset, FloatDrop = drop, PageTop = top }));
-        var back = Wp6Format.Read(Wp6Format.Write(doc));
+        var back = Wp6Format.Read(CrossCheck.Write(doc));
         var element = back.Slice(0, back.Count).Single(e => e.Kind == CodeKind.Picture);
         var picture = (PictureData)element.Data!;
         Assert.Equal(side, element.Value);

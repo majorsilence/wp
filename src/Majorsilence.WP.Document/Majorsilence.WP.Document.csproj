@@ -8,5 +8,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Majorsilence.WP.Document.Tests" />
+    <InternalsVisibleTo Include="Majorsilence.WP.Tests" />
   </ItemGroup>
 </Project>

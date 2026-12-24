@@ -113,16 +113,16 @@ public class EquationDialogTests
     public void A_wpd_file_shows_a_picture_and_keeps_the_equation()
     {
         var doc = Sample();
-        var bytes = Wp6Format.Write(doc, DrawingRenderer.ToRaster, EquationPainter.ToPicture);
+        var bytes = Majorsilence.WP.Document.Tests.CrossCheck.Write(doc, DrawingRenderer.ToRaster, EquationPainter.ToPicture);
         if (Shots is not null) File.WriteAllBytes(Path.Combine(Shots, "equations.wpd"), bytes);
         var back = Wp6Format.Read(bytes);
         Assert.Equal(Equations(doc).Select(e => (e.Source, e.Display)), Equations(back).Select(e => (e.Source, e.Display)));
         Assert.Equal(doc.GetText(), back.GetText());
 
         // Saved again unchanged it does not grow; changed, it is drawn again.
-        Assert.Equal(bytes.Length, Wp6Format.Write(back, DrawingRenderer.ToRaster, EquationPainter.ToPicture).Length);
+        Assert.Equal(bytes.Length, Majorsilence.WP.Document.Tests.CrossCheck.Write(back, DrawingRenderer.ToRaster, EquationPainter.ToPicture).Length);
         Formatting.SetFontSize(back, 0, back.Count, 20);
-        Assert.Equal(Equations(doc).Select(e => e.Source), Equations(Wp6Format.Read(Wp6Format.Write(back, DrawingRenderer.ToRaster, EquationPainter.ToPicture))).Select(e => e.Source));
+        Assert.Equal(Equations(doc).Select(e => e.Source), Equations(Wp6Format.Read(Majorsilence.WP.Document.Tests.CrossCheck.Write(back, DrawingRenderer.ToRaster, EquationPainter.ToPicture))).Select(e => e.Source));
         Assert.Null(FileOperations.Wp6Losses(doc));
     }
 }

@@ -13,7 +13,7 @@ public class Wp6PageTests
         doc.InitialFontName = "Arial";
         doc.InitialFontSize = 14;
 
-        var read = Wp6Format.Read(Wp6Format.Write(doc));
+        var read = Wp6Format.Read(CrossCheck.Write(doc));
 
         var p = read.Page;
         Assert.Equal((8.27, 11.69, 1.5, 0.5, 2, 0.75), (Math.Round(p.Width, 2), Math.Round(p.Height, 2), p.Left, p.Right, p.Top, p.Bottom));
@@ -31,17 +31,17 @@ public class Wp6PageTests
         doc.Page.TabInterval = interval;
         doc.Page.TabStops.AddRange(stops);
 
-        var saved = Wp6Format.Write(doc);
+        var saved = CrossCheck.Write(doc);
         var read = Wp6Format.Read(saved);
 
         Assert.Equal(interval, read.Page.TabInterval);
         Assert.Equal(stops, read.Page.TabStops);
-        Assert.Equal(saved, Wp6Format.Write(read));
+        Assert.Equal(saved, CrossCheck.Write(read));
 
         // Going back to the usual tabs replaces the ones in the file.
         read.Page.TabInterval = 0.5;
         read.Page.TabStops.Clear();
-        var reset = Wp6Format.Read(Wp6Format.Write(read)).Page;
+        var reset = Wp6Format.Read(CrossCheck.Write(read)).Page;
         Assert.Equal((0.5, 0), (reset.TabInterval, reset.TabStops.Count));
     }
 

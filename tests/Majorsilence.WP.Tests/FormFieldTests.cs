@@ -125,7 +125,7 @@ public class FormFieldTests
     public void Fields_survive_autosave()
     {
         HeadlessRenderer.Use();
-        var back = Wp6Format.Read(Wp6Format.Write(Sample(), DrawingRenderer.ToRaster, EquationPainter.ToPicture, FormFieldPainter.ToPicture));
+        var back = Wp6Format.Read(Majorsilence.WP.Document.Tests.CrossCheck.Write(Sample(), DrawingRenderer.ToRaster, EquationPainter.ToPicture, FormFieldPainter.ToPicture));
         string[] Of(WpDocument doc) => [.. Enumerable.Range(0, doc.Count).Select(i => doc[i].Data).OfType<FormFieldData>().Select(f => string.Join("|", f.Kind, f.Name, f.Value, f.Width, f.Lines, f.Choices, f.Required))];
         Assert.Equal(Of(Sample()), Of(back));
     }

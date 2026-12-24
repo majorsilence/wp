@@ -77,7 +77,7 @@ public class ImportLayoutTests
         var doc = Make(Columns(2, new ColumnSettings([2, 4], [0.5], null)), "b");
         Both(doc, "1/0.5/0.5/|[2:2,4;0.5]b");
         doc.Insert(0, WpDocument.ToElements("a\n"));
-        Assert.Equal("a¶[2:2,4;0.5]b", Say(Wp6Format.Read(Wp6Format.Write(doc))).Split('|')[1]);
+        Assert.Equal("a¶[2:2,4;0.5]b", Say(Wp6Format.Read(CrossCheck.Write(doc))).Split('|')[1]);
     }
 
     [Fact]

@@ -32,6 +32,12 @@ public static class LegacyFormats
     public static WpDocument Read(byte[] data, string? password = null)
     {
         if (IsWp6(data)) throw new InvalidDataException("This is a WordPerfect 6 document.");
+        return Import(data, password);
+    }
+
+    /// <summary>Reads any document the port knows, WordPerfect 6 too: a second opinion on what the editor's own reader and writer make of one.</summary>
+    internal static WpDocument Import(byte[] data, string? password = null)
+    {
         // The parsers would read the scrambled bytes as they are.
         if (password is null && IsEncrypted(data)) throw new InvalidDataException("This document is password-protected.");
         var importer = new Importer();
@@ -375,9 +381,11 @@ public static class LegacyFormats
                 var bit = 1u << a;
                 if ((state.Attributes & bit) != 0 && (wanted & bit) == 0)
                 {
-                    items.Insert(textEnd, Element.Off(a));
                     state.Apply(Element.Off(a));
-                    textEnd++;
+                    // One that started after the last text, on an empty line, has nothing to apply to.
+                    var on = items.FindIndex(textEnd, e => e.Kind == CodeKind.AttrOn && e.Value == a);
+                    if (on >= 0) items.RemoveAt(on);
+                    else items.Insert(textEnd++, Element.Off(a));
                 }
                 else if ((state.Attributes & bit) == 0 && (wanted & bit) != 0) Add(Element.On(a));
             }

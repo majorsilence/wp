@@ -11,7 +11,7 @@ public class Wp6TabTests
         var doc = WpDocument.FromText("");
         doc.Insert(0, [new(CodeKind.Indent), Element.Char('a'), new(CodeKind.Tab), Element.Char('b'), new(CodeKind.IndentBoth)]);
 
-        var saved = Wp6Format.Write(doc);
+        var saved = CrossCheck.Write(doc);
 
         foreach (var sub in new byte[] { 0x11, 0x30, 0x38 })
             Assert.True(saved.AsSpan().IndexOf(new byte[] { 0xE0, sub }) >= 0);
@@ -42,7 +42,7 @@ public class Wp6LineCodeTests
         CodeKind[] kinds = [CodeKind.Indent, CodeKind.BackTab, CodeKind.Center, CodeKind.FlushRight];
         doc.Insert(0, kinds.Select(k => new Element(k)).ToArray());
 
-        var back = Wp6Format.Read(Wp6Format.Write(doc));
+        var back = Wp6Format.Read(CrossCheck.Write(doc));
 
         Assert.Equal(kinds, Enumerable.Range(0, back.Count).Select(i => back[i].Kind));
     }
@@ -56,11 +56,11 @@ public class Wp6ColumnCodeTests
         doc.Insert(0, [Element.Char('a'), Element.HRt, new(CodeKind.Columns, 2), Element.Char('b'), new(CodeKind.ColumnBreak),
             Element.Char('c'), Element.HRt, new(CodeKind.Columns, 1), Element.Char('d')]);
 
-        var saved = Wp6Format.Write(doc);
+        var saved = CrossCheck.Write(doc);
         var back = Wp6Format.Read(saved);
 
         Assert.Equal(1, back.Page.Columns);
         Assert.Equal(Enumerable.Range(0, doc.Count).Select(i => (doc[i].Kind, doc[i].Value)), Enumerable.Range(0, back.Count).Select(i => (back[i].Kind, back[i].Value)));
-        Assert.Equal(saved, Wp6Format.Write(back));
+        Assert.Equal(saved, CrossCheck.Write(back));
     }
 }

@@ -110,10 +110,19 @@ public static class Wp6Format
                 if (Wp6Charsets.ToUnicode(ch, set) is { } cp) sb.Append(char.ConvertFromUtf32(cp));
             }
 
-            if (sb.Length > 0) fonts[i] = sb.ToString();
+            if (FamilyName(sb.ToString()) is { Length: > 0 } name) fonts[i] = name;
         }
 
         return fonts;
+    }
+
+    // WordPerfect's names for fonts end in the kind of face ("Times New Roman Regular") or in "-WP", which no family is called.
+    private static string FamilyName(string name)
+    {
+        name = name.Trim();
+        foreach (var end in new[] { " Regular", " Normal", " Standard", " Standaard", "-WP" })
+            if (name.Length > end.Length && name.EndsWith(end, StringComparison.OrdinalIgnoreCase)) return name[..^end.Length].TrimEnd();
+        return name;
     }
 
     private static Dictionary<int, (int Offset, int Size)> ReadTextPackets(byte[] data)
@@ -303,7 +312,7 @@ public static class Wp6Format
 
     // What a row or cell group says about its cell: the columns it covers, its fill (0xRRGGBB or -1), the lines it leaves
     // out, and whether its row is a header row.
-    private readonly record struct CellInfo(int Span, int Fill, int BordersOff, bool Header);
+    private readonly record struct CellInfo(int Span, int Fill, int BordersOff, bool Header, int? Justification);
 
     private const int LeftOff = 1, RightOff = 2, TopOff = 4, BottomOff = 8;
 
@@ -323,6 +332,7 @@ public static class Wp6Format
             p += 2 + deletable;
             int span = 1, fill = -1, off = 0;
             var header = false;
+            int? justification = null;   // the cell's own, instead of its column's
             while (p < end)
             {
                 int code = g[p];
@@ -332,6 +342,9 @@ public static class Wp6Format
                 {
                     case 0x80:
                         header = (g[p + 1] & 0x04) != 0;
+                        break;
+                    case 0x84:
+                        if ((g[p + 1] & 0x02) != 0) justification = Math.Min(g[p + 2] & 0x07, 4);
                         break;
                     case 0x85:
                         if (g[p + 1] >= 128 || g[p + 2] is not (0 or 1)) return null;
@@ -354,7 +367,7 @@ public static class Wp6Format
                 p += size;
             }
 
-            return p == end ? new CellInfo(span, fill, off, header) : null;
+            return p == end ? new CellInfo(span, fill, off, header, justification) : null;
         }
         catch (IndexOutOfRangeException) { return null; }
     }
@@ -369,9 +382,11 @@ public static class Wp6Format
     {
         var result = new List<Element>(items.Count);
         var i = 0;
+        var justification = 0;
         while (i < items.Count)
         {
-            if (LabelOf(items[i]) != "Tbl Def" || !TryFold(items, i, out var folded, out var next)) { result.Add(items[i]); i++; continue; }
+            if (items[i].Kind == CodeKind.Justification) justification = items[i].Value;
+            if (LabelOf(items[i]) != "Tbl Def" || !TryFold(items, i, justification, out var folded, out var next)) { result.Add(items[i]); i++; continue; }
             result.AddRange(folded);
             i = next;
         }
@@ -411,17 +426,32 @@ public static class Wp6Format
         items.AddRange(result);
     }
 
-    // The width in inches in a table column group (0 when it cannot be read).
-    private static double ColumnWidthOf(byte[] g)
+    // The width in inches and the justification in a table column group (0 when they cannot be read).
+    private static (double Width, int Justification) ColumnOf(byte[] g)
     {
-        if (g.Length < 8) return 0;
+        if (g.Length < 8) return (0, 0);
         var p = 5;
-        if ((g[4] & 0x80) != 0) { if (g.Length <= p) return 0; p += 1 + 2 * g[p]; }
+        if ((g[4] & 0x80) != 0) { if (g.Length <= p) return (0, 0); p += 1 + 2 * g[p]; }
         p += 2;   // the size of the part that cannot be deleted
-        return p + 3 <= g.Length ? BinaryPrimitives.ReadUInt16LittleEndian(g.AsSpan(p + 1)) / 1200.0 : 0;
+        return p + 3 <= g.Length
+            ? (BinaryPrimitives.ReadUInt16LittleEndian(g.AsSpan(p + 1)) / 1200.0, p + 11 < g.Length ? Math.Min(g[p + 11] & 0x07, 4) : 0)
+            : (0, 0);
     }
 
-    private static bool TryFold(List<Element> items, int start, out List<Element> folded, out int next)
+    // The bytes of a justification that the file does not say with a code of its own: a cell starts with its own or its
+    // column's, and after a table the one from before it is back. For the editor justification goes on until it changes.
+    private static readonly byte[] Implied = [];
+
+    private static bool IsImplied(in Element e) => e.Kind == CodeKind.Justification && e.Original is { Length: 0 };
+
+    private static void Justify(List<Element> folded, ref int current, int wanted, bool alreadySaid)
+    {
+        if (current == wanted || alreadySaid) return;
+        folded.Add(new Element(CodeKind.Justification, wanted, new RawCode(null, Implied)));
+        current = wanted;
+    }
+
+    private static bool TryFold(List<Element> items, int start, int justification, out List<Element> folded, out int next)
     {
         folded = [];
         next = start;
@@ -462,7 +492,7 @@ public static class Wp6Format
         foreach (var h in header) raw.AddRange(h.Original!);
         raw.AddRange(items[markers[0]].Original!);
         // The columns' widths are in the column codes: flags, then the width in 1/1200 inch.
-        var widths = header.Where(h => LabelOf(h) == "Tbl Col").Select(h => ColumnWidthOf(((RawCode)h.Data!).Bytes)).ToArray();
+        var columns = header.Where(h => LabelOf(h) == "Tbl Col").Select(h => ColumnOf(((RawCode)h.Data!).Bytes)).ToArray();
         var spans = Enumerable.Repeat(1, rows * cols).ToArray();
         var fill = Enumerable.Repeat(-1, rows * cols).ToArray();
         var headerRows = 0;
@@ -484,13 +514,20 @@ public static class Wp6Format
             outside &= info.BordersOff == OutsideOnly(at, info.Span, cols, row, rows);
         }
 
-        folded.Add(new Element(CodeKind.TableStart, cols, new TableData(rows, raw.ToArray(), widths.All(w => w > 0.05) ? widths : null,
+        folded.Add(new Element(CodeKind.TableStart, cols, new TableData(rows, raw.ToArray(), columns.All(c => c.Width > 0.05) ? [.. columns.Select(c => c.Width)] : null,
             allOff ? TableBorders.None : outside ? TableBorders.Outside : TableBorders.Grid,
             spans.Any(x => x != 1) ? spans : null, fill.Any(x => x >= 0) ? fill : null, Math.Min(headerRows, rows - 1))));
+        var before = justification;
         for (var m = 0; m < markers.Count; m++)
         {
             var contentEnd = m + 1 < markers.Count ? markers[m + 1] : end;
-            for (var k = markers[m] + 1; k < contentEnd; k++) folded.Add(items[k]);
+            Justify(folded, ref justification, cells[m].Info.Justification ?? columns[cells[m].Column].Justification, markers[m] + 1 < contentEnd && items[markers[m] + 1].Kind == CodeKind.Justification);
+            for (var k = markers[m] + 1; k < contentEnd; k++)
+            {
+                folded.Add(items[k]);
+                if (items[k].Kind == CodeKind.Justification) justification = items[k].Value;
+            }
+
             var follow = m + 1 < markers.Count ? items[markers[m + 1]] : items[end];
             // The columns a joined cell covers are empty cells with no code of their own.
             for (var k = 1; k < cells[m].Info.Span; k++) folded.Add(new Element(CodeKind.Cell, 0, new RawCode(null, [])));
@@ -498,6 +535,7 @@ public static class Wp6Format
         }
 
         next = end + 1;
+        Justify(folded, ref justification, before, next < items.Count && items[next].Kind == CodeKind.Justification);
         return true;
     }
 
@@ -960,6 +998,14 @@ public static class Wp6Format
         public int TableCells { get; set; }
         public int TableDone { get; set; }
         public TableData? Table { get; set; }
+
+        /// <summary>The justification the document has here, the one the file written so far says, and the file's before the table.</summary>
+        public int Justification { get; set; }
+        public int Written { get; set; }
+        public int BeforeTable { get; set; }
+
+        /// <summary>The cells still to come of a table that is written as it was read.</summary>
+        public int KeptCells { get; set; }
         public PageSetup? Page { get; set; }
 
         /// <summary>The header and packets of the file the document was read from, when they are the ones being written.</summary>
@@ -1162,8 +1208,32 @@ public static class Wp6Format
         Group(body, HeaderFooterGroupId, sub, 0x80, [(ushort)pid], [occurrence], [0, 0, 0, 0, 0, 0xFF, 0xFF]);
     }
 
+    // In the file a cell starts with its own justification and a table's ends with it: says again what the document has.
+    private static void KeepJustification(MemoryStream o, CurrentFont font, int written)
+    {
+        font.Written = written;
+        if (font.Justification == written) return;
+        Group(o, ParagraphGroupId, 0x05, 0, [], [(byte)font.Justification]);
+        font.Written = font.Justification;
+    }
+
     private static void WriteElement(MemoryStream o, in Element e, PacketPlan plan, CurrentFont font)
     {
+        if (e.Kind == CodeKind.Justification)
+        {
+            font.Justification = e.Value;
+            // The cells of a table that is written as it was read say this themselves.
+            if (IsImplied(e) && font.KeptCells == 0) KeepJustification(o, font, font.Written);
+            font.Written = e.Value;
+            if (IsImplied(e)) return;
+        }
+        else if (e.Kind == CodeKind.TableStart && e.Original is not null)
+        {
+            font.BeforeTable = font.Written;
+            font.KeptCells = e.Value * e.TableRows;
+        }
+        else if (e.Kind == CodeKind.Cell && font.KeptCells > 0 && --font.KeptCells == 0) font.Written = font.BeforeTable;
+
         if (e.Original is { } raw && !(e.Kind == CodeKind.Cell && font.TableCols > 0))
         {
             o.Write(raw);
@@ -1186,7 +1256,7 @@ public static class Wp6Format
             case CodeKind.HardReturn: o.WriteByte(0xCC); break;
             case CodeKind.SoftReturn: o.WriteByte(0xCF); break;
             case CodeKind.HardPage: o.WriteByte(0xC7); break;
-            case CodeKind.ColumnBreak: Group(o, EolGroupId, 0x07, 0, [], []); break;
+            case CodeKind.ColumnBreak: o.WriteByte(0xC9); break;
             case CodeKind.Columns: WriteColumns(o, font.Page!, e.Value, e.Data as ColumnSettings); break;
             case CodeKind.TabSet when e.Data is TabSettings tabs:
             {
@@ -1252,7 +1322,9 @@ public static class Wp6Format
                 }
 
                 Group(o, CharacterGroupId, 0x2B, 0, [], []);
+                font.BeforeTable = font.Written;
                 WriteCellStart(o, font);
+                KeepJustification(o, font, 0);
                 break;
             }
             case CodeKind.Cell when font.TableCols > 0:
@@ -1261,8 +1333,14 @@ public static class Wp6Format
                 {
                     Group(o, EolGroupId, 0x11, 0, [], [0, 0]);                       // table off
                     font.TableCols = 0;
+                    KeepJustification(o, font, font.BeforeTable);
                 }
-                else WriteCellStart(o, font);
+                else
+                {
+                    WriteCellStart(o, font);
+                    KeepJustification(o, font, 0);
+                }
+
                 break;
             case CodeKind.ParaNumber:
             {

@@ -112,16 +112,16 @@ public class RedactionTests
         Assert.Null(copy.FilePath);
         Assert.Equal([CodeKind.Char, CodeKind.TabSet, CodeKind.Columns], copy.Slice(0, copy.Count).Select(e => e.Kind));
         Assert.All(copy.Slice(0, copy.Count), e => Assert.Null(e.Original));
-        Assert.Equal([1.0, 2.0], ((TabSettings)Elements(Wp6Format.Read(Wp6Format.Write(copy))).First(e => e.Kind == CodeKind.TabSet).Data!).Stops.Take(2));
+        Assert.Equal([1.0, 2.0], ((TabSettings)Elements(Wp6Format.Read(CrossCheck.Write(copy))).First(e => e.Kind == CodeKind.TabSet).Data!).Stops.Take(2));
     }
 
     [Fact]
     public void Marks_are_not_written_to_a_wpd_file_and_blocks_are()
     {
         var doc = Marked("keep secret", 5, 6);
-        Assert.Equal(Wp6Format.Write(WpDocument.FromText("keep secret")), Wp6Format.Write(doc));
+        Assert.Equal(CrossCheck.Write(WpDocument.FromText("keep secret")), CrossCheck.Write(doc));
         var (copy, _) = Redaction.Apply(doc, new RedactionOptions());
         Assert.True(Wp6Format.CanWriteText(copy));
-        Assert.Equal("keep " + Block, Wp6Format.Read(Wp6Format.Write(copy)).GetText());
+        Assert.Equal("keep " + Block, Wp6Format.Read(CrossCheck.Write(copy)).GetText());
     }
 }

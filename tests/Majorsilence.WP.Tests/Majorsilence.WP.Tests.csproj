@@ -12,4 +12,7 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\Majorsilence.WP\Majorsilence.WP.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Majorsilence.WP.Document.Tests\CrossCheck.cs" Link="CrossCheck.cs" />
+  </ItemGroup>
 </Project>

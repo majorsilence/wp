@@ -94,7 +94,14 @@ neither read nor written: that needs samples.
 ## Still open inside the core scope
 
 Smaller than most of the above, and worth doing first if file fidelity matters more than features: parallel
-columns (needs a sample); named styles in `.wpd`. Nothing written as `.wpd` has been opened in real WordPerfect.
+columns (needs a sample); named styles in `.wpd`; what the cross-check below shows the reader leaves out: attributes
+and fonts set for a whole cell or column of a table, tables with cells joined down the rows (kept as hidden codes),
+tables in notes, and fonts of a few old files. Nothing written as `.wpd` has been opened in real WordPerfect.
+
+Every `.wpd` the tests write is also read with the libwpd port and compared with the document (`CrossCheck` in
+`tests/Majorsilence.WP.Document.Tests`): text, fonts, attributes, justification, notes, boxes, tables and page setup.
+A new test that writes one should call `CrossCheck.Write`. It shows that libwpd, and so LibreOffice, reads the files
+as meant, not that WordPerfect does.
 
 Decided on 24 December 2026: the editor keeps its own WP6 reader (`Formats/Wp6Format.cs`) and does not move to the
 libwpd port. Its reader keeps every code of the file, also those it does not understand, so saving loses nothing; the

@@ -46,7 +46,7 @@ public class Wp6PictureTests
         doc.Insert(0, [new Element(CodeKind.Picture, 0, picture), new Element(CodeKind.Picture, 0, picture)]);
         Assert.True(Wp6Format.Keeps(doc, new Element(CodeKind.Picture, 0, picture)));
 
-        var saved = Wp6Format.Write(doc, _ => new RasterImage(3, 2, rgb));
+        var saved = CrossCheck.Write(doc, _ => new RasterImage(3, 2, rgb));
         var read = Pictures(Wp6Format.Read(saved)).ToList();
 
         Assert.Equal(2, read.Count);
@@ -63,7 +63,7 @@ public class Wp6PictureTests
         var doc = WpDocument.FromText("x");
         doc.Insert(0, new Element(CodeKind.Picture, 0, new PictureData([.. VectorDrawingTests.Rectangle, .. new byte[4]], 144, 72)));
 
-        var read = Pictures(Wp6Format.Read(Wp6Format.Write(doc))).Single();
+        var read = Pictures(Wp6Format.Read(CrossCheck.Write(doc))).Single();
 
         Assert.IsType<VectorShape>(Assert.Single(read.Drawing!.Items));
     }
@@ -75,7 +75,7 @@ public class Wp6PictureTests
         doc.Insert(0, new Element(CodeKind.Picture, 0, new PictureData([1, 2, 3], 10, 10)));
 
         Assert.False(Wp6Format.Keeps(doc, doc[0]));
-        Assert.Empty(Pictures(Wp6Format.Read(Wp6Format.Write(doc))));
+        Assert.Empty(Pictures(Wp6Format.Read(CrossCheck.Write(doc))));
     }
 
     private static List<Element> Boxes(WpDocument doc)
@@ -92,7 +92,7 @@ public class Wp6PictureTests
         ]);
         Assert.True(Wp6Format.Keeps(doc, doc[0]));
 
-        var saved = Wp6Format.Write(doc);
+        var saved = CrossCheck.Write(doc);
         var read = Wp6Format.Read(saved);
         var boxes = Boxes(read);
 
@@ -102,7 +102,7 @@ public class Wp6PictureTests
         Assert.Equal(2, boxes[2].Value);
         Assert.All(boxes, e => Assert.True(Wp6Format.Keeps(read, e)));
         // Saving what was read writes the same codes: nothing is added a second time.
-        Assert.Equal(saved, Wp6Format.Write(read));
+        Assert.Equal(saved, CrossCheck.Write(read));
     }
 
     [Fact]
