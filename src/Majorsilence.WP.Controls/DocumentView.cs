@@ -142,6 +142,7 @@ public class DocumentView : Control
             layout.LayoutChanged += OnLayoutChanged;
             caret = anchor = 0;
             scrollY = 0;
+            spellDirty = true;
             UpdateScrollRange();
             Invalidate();
             SelectionChanged?.Invoke(this, EventArgs.Empty);
@@ -322,6 +323,9 @@ public class DocumentView : Control
             return misspelled;
         }
     }
+
+    /// <summary>Looks for misspelled words, also while they are not marked as you type.</summary>
+    public IReadOnlyList<MisspelledWord> CheckSpelling() => spellAsYouGo ? MisspelledWords : SpellingScan.Find(document, spellChecker, ignoredWords);
 
     /// <summary>Gets suggestions for a misspelled word.</summary>
     public IReadOnlyList<string> Suggestions(string word) => spellChecker.GetSuggestions(word);

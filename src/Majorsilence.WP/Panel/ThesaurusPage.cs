@@ -5,47 +5,26 @@ using Majorsilence.WP.Document;
 namespace Majorsilence.WP;
 
 /// <summary>Looks up the word at the caret (or the selection), lists its meanings and synonyms, and replaces it with one.</summary>
-internal sealed class ThesaurusDialog : Form
+internal sealed class ThesaurusPage : PanelPage
 {
     private static Thesaurus? shared;
 
-    private readonly DocumentView view;
-    private readonly Thesaurus thesaurus;
-    private readonly TextBox word = new() { Left = 60, Top = 12, Width = 288 };
-    private readonly ListBox meanings = new() { Left = 12, Top = 66, Width = 200, Height = 190 };
-    private readonly ListBox synonyms = new() { Left = 220, Top = 66, Width = 220, Height = 190 };
-    private readonly Label status = new() { Left = 12, Top = 264, Width = 428, Text = "" };
-    private readonly Button replace = new() { Text = "Replace", Left = 270, Top = 292, Width = 80 };
+    private readonly TextBox word;
+    private readonly ListBox meanings;
+    private readonly ListBox synonyms;
+    private readonly Label status;
+    private readonly Button replace;
     private WordSpan? target;
     private ThesaurusEntry? entry;
     private WordMeaning? meaning;
 
-    public ThesaurusDialog(DocumentView view, Thesaurus thesaurus)
+    public ThesaurusPage(DocumentView view) : base(view)
     {
-        this.view = view;
-        this.thesaurus = thesaurus;
-        Text = "Thesaurus";
-        Width = 466;
-        Height = 364;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        Controls.Add(new Label { Text = "Word:", Left = 12, Top = 15, Width = 46 });
-        Controls.Add(word);
-        var lookUp = new Button { Text = "Look Up", Left = 360, Top = 11, Width = 80 };
-        lookUp.Click += (_, _) => LookUp();
-        Controls.Add(lookUp);
-        AcceptButton = lookUp;
-        Controls.Add(new Label { Text = "Meanings:", Left = 12, Top = 44, Width = 200 });
-        Controls.Add(new Label { Text = "Synonyms (double-click to look up):", Left = 220, Top = 44, Width = 228 });
-        Controls.Add(meanings);
-        Controls.Add(synonyms);
-        Controls.Add(status);
-        replace.Click += (_, _) => Replace();
-        Controls.Add(replace);
-        var close = new Button { Text = "Close", Left = 360, Top = 292, Width = 80, DialogResult = DialogResult.Cancel };
-        Controls.Add(close);
-        CancelButton = close;
+        word = Field("Word");
+        meanings = List("Meanings", 108);
+        synonyms = List("Synonyms (double-click to look up)", 186);
+        replace = Buttons(true, ("Replace", Replace), ("Look up", LookUp))[0];
+        status = Note("", 54);
         meanings.SelectedIndexChanged += (_, _) => ShowSynonyms();
         synonyms.SelectedIndexChanged += (_, _) => replace.Enabled = target is not null && synonyms.SelectedIndex >= 0;
         synonyms.DoubleClick += (_, _) =>
@@ -54,20 +33,16 @@ internal sealed class ThesaurusDialog : Form
             word.Text = c.Text;
             LookUp();
         };
-
-        target = view.CurrentWord();
-        if (target is { } t)
-        {
-            view.Select(t.Start, t.End);
-            word.Text = t.Text;
-        }
-
-        LookUp();
     }
+
+    /// <summary>Gets or sets where the words come from: the thesaurus of the program, read on first use.</summary>
+    internal Func<Thesaurus> Source { get; set; } = LoadData;
 
     /// <summary>Gets the thesaurus that comes with the program, read on first use.</summary>
     public static Thesaurus LoadData()
         => shared ??= Thesaurus.Load(Path.Combine(AppContext.BaseDirectory, "Thesaurus", "th_en_US_v2.dat.gz"));
+
+    public override Control First => synonyms.Items.Count > 0 ? synonyms : word;
 
     internal TextBox WordBox => word;
 
@@ -79,17 +54,57 @@ internal sealed class ThesaurusDialog : Form
 
     private RelatedWord? Chosen => meaning is { } m && synonyms.SelectedIndex is var i && i >= 0 && i < m.Words.Count ? m.Words[i] : null;
 
+    public override void Opened(bool byCommand)
+    {
+        TakeWord();
+        if (target is { } t) View.Select(t.Start, t.End);
+    }
+
+    public override void DocumentShown() => TakeWord();
+
+    private void TakeWord()
+    {
+        target = View.CurrentWord();
+        word.Text = target?.Text ?? "";
+        LookUp();
+    }
+
+    public override void DocumentEdited(DocumentChange change)
+    {
+        if (target is not { } t) return;
+        target = Touches(t.Start, t.End, change) ? null : t with { Start = Moved(t.Start, change), End = Moved(t.End, change) };
+    }
+
+    // The page follows the caret while the text has the focus.
+    public override void Sync()
+    {
+        if (View.Focused && View.CurrentWord() is { } now && now != target) TakeWord();
+        else if (target is null) replace.Enabled = false;
+    }
+
+    public override bool PressEnter(Control field, bool shift)
+    {
+        if (field == synonyms) Replace();
+        else LookUp();
+        return true;
+    }
+
     /// <summary>Looks up the word in the box.</summary>
     internal void LookUp()
     {
         var text = word.Text.Trim();
-        entry = thesaurus.LookUp(text);
+        var problem = "";
+        entry = null;
+        try { entry = text.Length == 0 ? null : Source().LookUp(text); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { problem = "The thesaurus could not be read: " + e.Message; }
+
         meanings.Items.Clear();
         foreach (var m in entry?.Meanings ?? [])
             meanings.Items.Add((m.PartOfSpeech.Length > 0 ? "(" + m.PartOfSpeech + ") " : "") + m.Words[0].Text);
         if (meanings.Items.Count > 0) meanings.SelectedIndex = 0;
         ShowSynonyms();
-        status.Text = text.Length == 0 ? "Type a word to look up."
+        status.Text = problem.Length > 0 ? problem
+            : text.Length == 0 ? "Click a word in the text, or type one to look up."
             : entry is null ? "\"" + text + "\" is not in the thesaurus."
             : !string.Equals(entry.Word, text, StringComparison.OrdinalIgnoreCase) ? "Showing \"" + entry.Word + "\"; synonyms are in their base form."
             : "";
@@ -119,7 +134,8 @@ internal sealed class ThesaurusDialog : Form
     {
         if (target is not { } t || Chosen is not { } c) return;
         var text = Thesaurus.MatchCase(t.Text, c.Text);
-        target = view.ReplaceKeepingCodes(t, text, "Thesaurus");
+        target = View.ReplaceKeepingCodes(t, text, "Thesaurus");
+        replace.Enabled = true;
         status.Text = "Replaced \"" + t.Text + "\" with \"" + text + "\".";
     }
 }

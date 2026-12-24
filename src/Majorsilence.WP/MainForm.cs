@@ -33,7 +33,6 @@ public sealed partial class MainForm : Form
     private readonly List<OpenDocument> documents = [];
     private OpenDocument current;
     private int untitledCount;
-    private FindReplaceDialog? findDialog;
     private bool updatingBars;
     private RevealCodesPosition revealPosition = RevealCodesPosition.Bottom;
 
@@ -50,6 +49,7 @@ public sealed partial class MainForm : Form
         view.EditingShortcuts = false;   // the workspace has them
 
         search = new CommandSearch(SearchableCommands);
+        panel = MakePanel();
         BuildMenus();
         AddKeyCommands();
         BuildBar();
@@ -57,6 +57,8 @@ public sealed partial class MainForm : Form
         BuildTabs();
 
         Controls.Add(ruler);
+        Controls.Add(panel);
+        Controls.Add(strip);
         Controls.Add(tabs);
         Controls.Add(bar);
         Controls.Add(menu);
@@ -66,6 +68,7 @@ public sealed partial class MainForm : Form
         Controls.Add(searchButton);
         Controls.Add(search);
         ConnectSearch();
+        ConnectPanel();
 
         current = new OpenDocument(new WpDocument(), NextUntitled());
         documents.Add(current);
@@ -159,17 +162,28 @@ public sealed partial class MainForm : Form
         view.Document = doc.Document;
         view.CaretIndex = Math.Min(doc.Caret, doc.Document.Count);
         view.Focus();
+        panel.DocumentShown();
         UpdateTitle();
         RebuildWindowMenu();
         UpdateBars();
     }
 
-    private void OnDocumentChanged(DocumentChange change) => UpdateTitle();
+    // This can come before the view has seen the change, so only what does not ask the view anything happens here.
+    private void OnDocumentChanged(DocumentChange change)
+    {
+        panel.DocumentEdited(change);
+        ShowTitle();
+    }
 
-    private void UpdateTitle()
+    private void ShowTitle()
     {
         Text = $"{(current.Document.Modified ? "*" : "")}{current.Title} - Majorsilence.WP";
         UpdateTabs();
+    }
+
+    private void UpdateTitle()
+    {
+        ShowTitle();
         UpdateStatus();
     }
 

@@ -1,0 +1,117 @@
+using System.Drawing;
+using Majorsilence.Forms;
+using Majorsilence.WP.Document;
+
+namespace Majorsilence.WP;
+
+public sealed partial class MainForm
+{
+    // In a window narrower than this the panel lies over the page instead of beside it.
+    private const int PanelBeside = 1000;
+    private readonly SidePanel panel;
+    private readonly PanelStrip strip = new() { Dock = DockStyle.Right };
+    private ToolStripMenuItem? panelItem;
+
+    /// <summary>Gets the side panel.</summary>
+    internal SidePanel Panel => panel;
+
+    private SidePanel MakePanel()
+        => new(view, name => RunCommand(name),
+            () => settings.GrammarCheck ? new GrammarClient(settings.GrammarAddress, settings.GrammarLanguage, settings.GrammarAllowRemote) : null, SaveRedacted) { Dock = DockStyle.Right };
+
+    private void ConnectPanel()
+    {
+        panel.Changed += () => { PlacePanel(); strip.Open = panel.Visible ? panel.Section : null; UpdateBars(); };
+        // The blue screen has nothing on it but the text, so there Esc closes the panel as well.
+        panel.LeaveRequested += () =>
+        {
+            if (settings.Workspace == Workspace.Classic && panel.Visible) panel.Close();
+            else view.Focus();
+        };
+        strip.Pressed += section =>
+        {
+            if (panel.Visible && panel.Section == section) panel.Close();
+            else panel.Show(section, null, false);
+        };
+        strip.SizeChanged += (_, _) => PlacePanel();
+        strip.LocationChanged += (_, _) => PlacePanel();
+        SizeChanged += (_, _) => PlacePanel();
+    }
+
+    private void ShowPanel(PanelSection section, int tab) => panel.Show(section, tab, true);
+
+    private void TogglePanel()
+    {
+        if (panel.Visible) panel.Close();
+        else panel.Show(panel.Section, null, false);
+    }
+
+    private void PlacePanel()
+    {
+        if (panel is null) return;
+        if (ClientSize.Width >= PanelBeside)
+        {
+            if (panel.Dock == DockStyle.Right) return;
+            panel.Dock = DockStyle.Right;
+            panel.Width = SidePanel.PanelWidth;
+            // Next to the strip and inside it, so beside the ruler and under the tabs.
+            var (at, outside) = (Controls.GetChildIndex(panel), Controls.GetChildIndex(strip));
+            Controls.SetChildIndex(panel, at < outside ? outside - 1 : outside);
+            return;
+        }
+
+        if (panel.Dock != DockStyle.None)
+        {
+            panel.Dock = DockStyle.None;
+            panel.BringToFront();
+        }
+
+        // On the blue screen there is no strip to be beside.
+        var place = strip.Visible
+            ? new Rectangle(strip.Left - SidePanel.PanelWidth, strip.Top, SidePanel.PanelWidth, strip.Height)
+            : new Rectangle(ClientSize.Width - SidePanel.PanelWidth, 0, SidePanel.PanelWidth, statusLine.Top);
+        if (panel.Bounds != place) panel.Bounds = place;
+    }
+
+    // F6 goes through what is on the screen: the page, the command bar, the panel.
+    private void NextArea()
+    {
+        if (panel.ContainsFocus) view.Focus();
+        else if (bar.ContainsFocus) { if (panel.Visible) panel.FocusPage(); else view.Focus(); }
+        else if (bar.Visible) bar.EnterBar();
+        else if (panel.Visible) panel.FocusPage();
+    }
+
+    // A field of the panel has its own copy, paste and undo; looking for things works from there as well.
+    private static bool ForThePageOnly(string command)
+        => command.StartsWith("Edit.", StringComparison.Ordinal) && command is not ("Edit.Find" or "Edit.Replace" or "Edit.FindNext" or "Edit.FindPrevious" or "Edit.FindCode" or "Edit.GoTo");
+
+    private void SaveRedacted(RedactionOptions options)
+    {
+        if (Redaction.Marks(view.Document).Count == 0 && Redaction.Terms(view.Document, options).Count == 0)
+        {
+            MessageBox.Show(this, "Mark some text or type the words to remove first.", "Redaction", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var save = new SaveFileDialog { Filter = FileOperations.RedactedFilter, Title = "Save Redacted Copy", FileName = "Redacted copy", DefaultExt = "pdf" };
+        if (save.ShowDialog(this) != DialogResult.OK) return;
+        var path = Path.HasExtension(save.FileName) ? save.FileName : save.FileName + ".pdf";
+        if (File.Exists(path))
+        {
+            MessageBox.Show(this, "That file exists already. Give the redacted copy a new name.", "Redaction", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        try
+        {
+            var places = FileOperations.SaveRedacted(view.Document, options, path);
+            MessageBox.Show(this, places + (places == 1 ? " place was" : " places were") + " blacked out in " + Path.GetFileName(path) + ". Read the copy through before you send it: words inside pictures were not looked for.",
+                "Redaction", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "The redacted copy could not be saved: " + e.Message, "Redaction", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+}

@@ -177,7 +177,9 @@ public sealed partial class MainForm
             bar.Invalidate();
 
             for (var i = 0; i < workspaceItems.Count; i++) workspaceItems[i].Checked = (int)settings.Workspace == i;
+            panelItem!.Checked = panel.Visible;
             UpdateStatus();
+            panel.Sync();
         }
         finally { updatingBars = false; }
     }

@@ -35,6 +35,13 @@ public sealed partial class MainForm
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         // Text typed in the search or in a list of the command bar has its own copy, paste and undo.
+        if (!search.Visible && panel.ContainsFocus)
+        {
+            if (panel.HandleKey(keyData)) return true;
+            if (keys.TryGetValue(keyData, out var command) && !ForThePageOnly(command) && RunCommand(command)) return true;
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         var elsewhere = search.Visible || (bar.ContainsFocus && !bar.Focused);
         if (keys.TryGetValue(keyData, out var name) && !(elsewhere && (search.Visible || name.StartsWith("Edit.", StringComparison.Ordinal))) && RunCommand(name)) return true;
         return base.ProcessCmdKey(ref msg, keyData);
@@ -45,10 +52,10 @@ public sealed partial class MainForm
     {
         commands.Add("Edit.Block", new("Block on or off", () => { view.Block = !view.Block; UpdateBars(); }, null));
         commands.Add("Edit.Cancel", new("Cancel the block", () => { view.Block = false; view.Select(view.CaretIndex, view.CaretIndex); }, null));
-        commands.Add("Edit.Replace", new("Replace", ShowFind, null, true));
+        commands.Add("Edit.Replace", new("Replace", () => { ShowPanel(PanelSection.Find, 0); panel.FindText.ReplaceBox.Focus(); }, null, true));
         commands.Add("Window.Next", new("Next document", () => ShowDocument(documents[(documents.IndexOf(current) + 1) % documents.Count]), null));
         commands.Add("Window.Previous", new("Previous document", () => ShowDocument(documents[(documents.IndexOf(current) + documents.Count - 1) % documents.Count]), null));
-        commands.Add("View.NextArea", new("Go to the command bar or back to the page", () => { if (bar.Visible && !bar.ContainsFocus) bar.EnterBar(); else view.Focus(); }, null));
+        commands.Add("View.NextArea", new("Go to the command bar, the side panel or back to the page", NextArea, null));
         commands.Add("View.MenuBar", new("Show or hide the menus", () => { if (settings.Workspace == Workspace.Classic) menu.Visible = !menu.Visible; }, null));
     }
 
@@ -96,12 +103,14 @@ public sealed partial class MainForm
             if (classic) rulerWanted = ruler.Visible;
             menu.Visible = bar.Visible = !classic;
             ruler.Visible = !classic && rulerWanted;
+            strip.Visible = !classic;
             barsHidden = classic;
         }
 
         ApplyColors();
         PlaceSearch();
         UpdateTabs();
+        PlacePanel();
         if (!classic) view.Block = false;
     }
 

@@ -83,8 +83,8 @@ public sealed partial class MainForm
             Sep(),
             Item("Edit.SelectAll", "Select &All", () => view.SelectAll()),
             Sep(),
-            Item("Edit.Find", "&Find and Replace...", ShowFind),
-            Item("Edit.FindCode", "Find &Code...", ShowFindCode),
+            Item("Edit.Find", "&Find and Replace...", () => ShowPanel(PanelSection.Find, 0)),
+            Item("Edit.FindCode", "Find &Code...", () => ShowPanel(PanelSection.Find, 1)),
             Item("Edit.FindNext", "Find &Next", () => view.FindNext()),
             Item("Edit.FindPrevious", "Find Pre&vious", () => view.FindNext(true)),
             Item("Edit.GoTo", "&Go To...", AskPage)));
@@ -138,6 +138,7 @@ public sealed partial class MainForm
             shadowItem,
             Sep(),
             SubMenu("T&heme", [.. themeItems, Sep(), darkPageItem]),
+            panelItem = Item("View.SidePanel", "Side Pa&nel", TogglePanel),
             Item("View.SearchCommands", "Search Co&mmands...", OpenSearch)));
 
         menu.Items.Add(SubMenu("&Insert",
@@ -220,10 +221,10 @@ public sealed partial class MainForm
             Item("Table.Formula", "&Formula...", ShowFormula)));
 
         menu.Items.Add(SubMenu("&Tools",
-            Item("Tools.SpellCheck", "&Spell Check...", ShowSpellCheck),
+            Item("Tools.SpellCheck", "&Spell Check...", () => ShowPanel(PanelSection.Review, 0)),
             spellItem,
-            Item("Tools.Thesaurus", "&Thesaurus...", ShowThesaurus),
-            Item("Tools.GrammarCheck", "&Grammar Check...", ShowGrammarCheck),
+            Item("Tools.Thesaurus", "&Thesaurus...", () => ShowPanel(PanelSection.Review, 2)),
+            Item("Tools.GrammarCheck", "&Grammar Check...", () => ShowPanel(PanelSection.Review, 1)),
             quickCorrectItem,
             Sep(),
             Item("Tools.WordCount", "&Word Count", ShowWordCount),
@@ -231,7 +232,7 @@ public sealed partial class MainForm
             Item("Tools.Merge", "&Merge...", ShowMerge),
             SubMenu("&Redact",
                 Item("Tools.MarkForRedaction", "&Mark / Unmark Text", MarkForRedaction),
-                Item("Tools.SaveRedacted", "&Save Redacted Copy...", ShowRedaction)),
+                Item("Tools.SaveRedacted", "&Save Redacted Copy...", () => ShowPanel(PanelSection.Review, 3))),
             ReferencesMenu(),
             MacroMenu(),
             Sep(),
@@ -343,19 +344,6 @@ public sealed partial class MainForm
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         if (at >= 0) view.EditTextBox(at, dialog.BoxText, dialog.BoxWidth, dialog.Alignment, dialog.Floating);
         else view.InsertTextBox(dialog.BoxText, dialog.BoxWidth, dialog.Alignment, dialog.Floating);
-    }
-
-    private void ShowFindCode()
-    {
-        using var dialog = new FindCodeDialog(view);
-        dialog.ShowDialog(this);
-    }
-
-    private void ShowFind()
-    {
-        findDialog ??= new FindReplaceDialog(view);
-        findDialog.Prepare();
-        findDialog.Show(this);
     }
 
     private void AskPage()
@@ -568,80 +556,10 @@ public sealed partial class MainForm
             MessageBox.Show(this, "The document cannot be made to fit in " + dialog.Pages + " page(s) with margins of at least 0.5\" and single spacing.", "Make It Fit", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
-    private void ShowSpellCheck()
-    {
-        using var dialog = new SpellCheckDialog(view);
-        dialog.ShowDialog(this);
-    }
-
-    private void ShowGrammarCheck()
-    {
-        if (!settings.GrammarCheck)
-        {
-            MessageBox.Show(this, "Grammar check is off. It needs a LanguageTool server, a free program you can run on this computer. Once it is running, turn grammar check on in Tools > Settings.", "Grammar Check", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-
-        try
-        {
-            using var dialog = new GrammarDialog(view, new GrammarClient(settings.GrammarAddress, settings.GrammarLanguage, settings.GrammarAllowRemote));
-            dialog.ShowDialog(this);
-        }
-        catch (GrammarException e)
-        {
-            MessageBox.Show(this, e.Message, "Grammar Check", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-    }
-
     private void MarkForRedaction()
     {
         if (!view.MarkForRedaction())
             MessageBox.Show(this, "Select the text to mark first.", "Redact", MessageBoxButtons.OK, MessageBoxIcon.Information);
-    }
-
-    private void ShowRedaction()
-    {
-        using var dialog = new RedactionDialog(view);
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var options = dialog.Options;
-        if (Redaction.Marks(view.Document).Count == 0 && Redaction.Terms(view.Document, options).Count == 0)
-        {
-            MessageBox.Show(this, "Mark some text or type the words to remove first.", "Redaction", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-
-        using var save = new SaveFileDialog { Filter = FileOperations.RedactedFilter, Title = "Save Redacted Copy", FileName = "Redacted copy", DefaultExt = "pdf" };
-        if (save.ShowDialog(this) != DialogResult.OK) return;
-        var path = Path.HasExtension(save.FileName) ? save.FileName : save.FileName + ".pdf";
-        if (File.Exists(path))
-        {
-            MessageBox.Show(this, "That file exists already. Give the redacted copy a new name.", "Redaction", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
-
-        try
-        {
-            var places = FileOperations.SaveRedacted(view.Document, options, path);
-            MessageBox.Show(this, places + (places == 1 ? " place was" : " places were") + " blacked out in " + Path.GetFileName(path) + ". Read the copy through before you send it: words inside pictures were not looked for.",
-                "Redaction", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            MessageBox.Show(this, "The redacted copy could not be saved: " + e.Message, "Redaction", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-    }
-
-    private void ShowThesaurus()
-    {
-        try
-        {
-            using var dialog = new ThesaurusDialog(view, ThesaurusDialog.LoadData());
-            dialog.ShowDialog(this);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            MessageBox.Show(this, "The thesaurus could not be read: " + e.Message, "Thesaurus", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
     }
 
     private void InsertPageNumber()

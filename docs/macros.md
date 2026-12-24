@@ -42,7 +42,7 @@ matter in names. A line goes on to the next while a bracket is open.
 | `AttributeOn("Bold")`, `AttributeOff("Bold")` | also Italic, Underline, DoubleUnderline, Strikeout, Superscript, Subscript, SmallCaps, Redline |
 | `InsertTable(3, 2)`, `InsertFootnote("text")`, `InsertEndnote("text")` | rows and columns; notes |
 | `Message("text")` | shows a message |
-| `Font.Bold`, `Insert.Date`, `File.Save` ... | any command of the menus; one with a dialog shows it |
+| `Font.Bold`, `Insert.Date`, `File.Save` ... | any command of the menus; one with a dialog shows it and waits. Find, Find Code, Spell Check, Grammar Check, Thesaurus and Save Redacted Copy open the side panel, and the macro goes on at once |
 
 The keys take a number for how often: `PosCharNext(3)`. The list at the top of the macro editor has every statement and command.
 
@@ -51,7 +51,7 @@ The keys take a number for how often: `PosCharNext(3)`. The list at the top of t
 | | |
 |---|---|
 | `FindNext("text")` | finds and selects the next match, up to the end of the document; whether there was one |
-| `Find("text")`, `FindPrevious("text")` | the same, but goes round at the end, as the Find window does |
+| `Find("text")`, `FindPrevious("text")` | the same, but goes round at the end, as the Find panel does |
 | `ReplaceAll("find", "replace")` | the number replaced. A last value of `True` in any of these matches capitals |
 | `Ask("question", "first answer")` | a text from the user; Cancel ends the macro |
 | `Confirm("question")` | Yes or No as `True` or `False` |

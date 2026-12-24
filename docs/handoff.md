@@ -25,7 +25,7 @@ The core scope is built. What is left is in `backlog-plan.md`.
 | `Majorsilence.WP.Pdf` | Rebuilds a document from the text of a PDF file (`PdfImport`), with PdfPig; adds form fields to a PDF (`PdfForm`). |
 | `Majorsilence.WP.Layout` | Lines and pages (`DocumentLayout`), independent of the screen. |
 | `Majorsilence.WP.Controls` | `DocumentView`, `RevealCodesView`, `RulerControl`, `DocumentPrinter`. |
-| `Majorsilence.WP` | The app: `MainForm*.cs`, one file per dialog, and `Macros/`. |
+| `Majorsilence.WP` | The app: `MainForm*.cs`, one file per dialog, `Panel/` for the side panel, and `Macros/`. |
 
 Things that are easy to break:
 

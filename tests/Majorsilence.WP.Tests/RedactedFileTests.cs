@@ -201,7 +201,7 @@ public class RedactedFileTests
     }
 
     [Fact]
-    public void The_dialog_lists_marks_and_marked_text_is_highlighted()
+    public void The_page_lists_marks_and_marked_text_is_highlighted()
     {
         HeadlessRenderer.Use();
         var form = new MainForm { Width = 1100, Height = 780 };
@@ -214,12 +214,12 @@ public class RedactedFileTests
         var marked = HeadlessRenderer.CapturePng(form, 1100, 780);
         Assert.False(plain.AsSpan().SequenceEqual(marked));
         Assert.Contains("Redaction marks", FileOperations.Wp6Losses(form.View.Document)!, StringComparison.Ordinal);
-        var dialog = new RedactionDialog(form.View);
-        dialog.WordBox.Text = "one\n two \n\n";
-        Assert.Equal(["one", "two"], dialog.Options.Words);
-        Assert.Equal(["Alexandra Smith"], dialog.MarkList.Items.Cast<string>());
-        dialog.Show();
-        var png = HeadlessRenderer.CapturePng(dialog, dialog.Width, dialog.Height);
+        form.RunCommand("Tools.SaveRedacted");
+        var page = form.Panel.Redaction;
+        page.WordBox.Text = "one\n two \n\n";
+        Assert.Equal(["one", "two"], page.Options.Words);
+        Assert.Equal(["Alexandra Smith"], page.MarkList.Items.Cast<string>());
+        var png = HeadlessRenderer.CapturePng(form, 1100, 780);
         if (Environment.GetEnvironmentVariable("WP_SHOT_DIR") is { } d)
         {
             File.WriteAllBytes(Path.Combine(d, "redaction.png"), png);
@@ -227,8 +227,8 @@ public class RedactedFileTests
             FileOperations.SaveRedacted(form.View.Document, new RedactionOptions(), Path.Combine(d, "redacted-" + Guid.NewGuid().ToString("N") + ".pdf"));
         }
 
-        dialog.Unmark();
-        Assert.Empty(dialog.MarkList.Items);
+        page.Unmark();
+        Assert.Empty(page.MarkList.Items);
         Assert.Equal("Pay Alexandra Smith the sum agreed", form.View.Document.GetText());
     }
 }

@@ -80,15 +80,16 @@ public class GrammarTests
         public void Dispose() => listener.Dispose();
     }
 
-    private static async Task<(DocumentView View, GrammarDialog Dialog)> Open(WpDocument doc, FakeServer server)
+    private static async Task<(DocumentView View, GrammarPage Page)> Open(WpDocument doc, FakeServer server)
     {
         HeadlessRenderer.Use();
         var form = new MainForm { Width = 1100, Height = 780 };
         form.Show();
         form.OpenDocument(doc, "Test");
-        var dialog = new GrammarDialog(form.View, new GrammarClient(server.Address));
-        await dialog.CheckAsync();
-        return (form.View, dialog);
+        form.ApplySettings(new AppSettings { GrammarCheck = true, GrammarAddress = server.Address });
+        form.Panel.Show(PanelSection.Review, 1, false);
+        await form.Panel.Grammar.CheckAsync();
+        return (form.View, form.Panel.Grammar);
     }
 
     [Fact]
@@ -127,38 +128,37 @@ public class GrammarTests
     }
 
     [Fact]
-    public async Task The_dialog_replaces_skips_and_keeps_formatting()
+    public async Task The_page_replaces_skips_and_keeps_formatting()
     {
         using var server = new FakeServer(("test test", "REPEAT", ["test"]), ("He go", "VERB", ["He goes", "He went"]), ("an book", "AN", ["a book"]), ("very", "STYLE", []));
         var doc = WpDocument.FromText("A test test. He go home. very very an book");
         var bold = doc.GetText().IndexOf("go", StringComparison.Ordinal);
         Formatting.ToggleAttribute(doc, bold, bold + 2, Attr.Bold);
-        var (view, dialog) = await Open(doc, server);
-        Assert.Equal("About test test", dialog.Message);
+        var (view, page) = await Open(doc, server);
+        Assert.Equal("About test test", page.Message);
         Assert.Equal("test test", view.SelectedText);
         if (Environment.GetEnvironmentVariable("WP_SHOT_DIR") is { } d)
         {
-            dialog.Show();
-            await dialog.CheckAsync();
-            File.WriteAllBytes(Path.Combine(d, "grammar.png"), HeadlessRenderer.CapturePng(dialog, dialog.Width, dialog.Height));
+            var form = page.FindForm()!;
+            File.WriteAllBytes(Path.Combine(d, "grammar.png"), HeadlessRenderer.CapturePng(form, form.Width, form.Height));
             using var settings = new SettingsDialog(new AppSettings());
             settings.Show();
             File.WriteAllBytes(Path.Combine(d, "settings.png"), HeadlessRenderer.CapturePng(settings, settings.Width, settings.Height));
         }
 
-        dialog.Replace();
+        page.Replace();
         Assert.Equal("He go", view.SelectedText);
-        Assert.Equal(["He goes", "He went"], dialog.SuggestionList.Items.Cast<string>());
-        dialog.Replace();
+        Assert.Equal(["He goes", "He went"], page.SuggestionList.Items.Cast<string>());
+        page.Replace();
         Assert.Equal("A test. He goes home. very very an book", doc.GetText());
         Assert.Equal(4, Enumerable.Range(0, doc.Count).Count(i => doc[i].IsChar && doc.StateAt(i).Has(Attr.Bold)));
         Assert.Equal("very", view.SelectedText);
-        Assert.Contains("No suggestions", dialog.Status, StringComparison.Ordinal);
-        dialog.SkipRule();   // both of them
+        Assert.Contains("No suggestions", page.Status, StringComparison.Ordinal);
+        page.SkipRule();   // both of them
         Assert.Equal("an book", view.SelectedText);
-        dialog.Replace();
+        page.Replace();
         Assert.Equal("A test. He goes home. very very a book", doc.GetText());
-        Assert.Equal("Grammar check complete.", dialog.Status);
+        Assert.Equal("Grammar check complete.", page.Status);
         view.Undo();
         Assert.Equal("A test. He goes home. very very an book", doc.GetText());
     }
@@ -184,29 +184,29 @@ public class GrammarTests
     {
         var doc = WpDocument.FromText("Text");
         using var server = new FakeServer();
-        var (_, dialog) = await Open(doc, server);
-        Assert.Equal("Grammar check complete.", dialog.Status);
+        var (_, page) = await Open(doc, server);
+        Assert.Equal("Grammar check complete.", page.Status);
         server.Raw = FakeServer.Reply("400 Bad Request", "Error: 'xx' is not a language code");
-        await dialog.CheckAsync();
-        Assert.Contains("'xx' is not a language", dialog.Status, StringComparison.Ordinal);
+        await page.CheckAsync();
+        Assert.Contains("'xx' is not a language", page.Status, StringComparison.Ordinal);
         foreach (var body in new[] { "<html>", "[]", "{}", "{\"language\":{\"code\":\"en\"},\"matches\":[{\"offset\":\"x\"}]}" })
         {
             server.Raw = FakeServer.Reply("200 OK", body);
-            await dialog.CheckAsync();
-            Assert.Contains("did not answer as", dialog.Status, StringComparison.Ordinal);
+            await page.CheckAsync();
+            Assert.Contains("did not answer as", page.Status, StringComparison.Ordinal);
         }
 
         // A match outside the text is dropped.
         server.Raw = FakeServer.Reply("200 OK", "{\"language\":{\"code\":\"en\"},\"matches\":[{\"offset\":2147483647,\"length\":9,\"message\":\"\",\"replacements\":[]}]}");
-        await dialog.CheckAsync();
-        Assert.Equal("Grammar check complete.", dialog.Status);
+        await page.CheckAsync();
+        Assert.Equal("Grammar check complete.", page.Status);
         server.Dispose();
-        await dialog.CheckAsync();
-        Assert.Contains("No grammar server answered", dialog.Status, StringComparison.Ordinal);
+        await page.CheckAsync();
+        Assert.Contains("No grammar server answered", page.Status, StringComparison.Ordinal);
         if (Environment.GetEnvironmentVariable("WP_SHOT_DIR") is not { } d) return;
-        dialog.Show();
-        await dialog.CheckAsync();
-        File.WriteAllBytes(Path.Combine(d, "grammar-error.png"), HeadlessRenderer.CapturePng(dialog, dialog.Width, dialog.Height));
+        page.Show();
+        await page.CheckAsync();
+        File.WriteAllBytes(Path.Combine(d, "grammar-error.png"), HeadlessRenderer.CapturePng(page.FindForm()!, 1100, 780));
     }
 
     [Fact]
@@ -254,10 +254,13 @@ public class GrammarTests
         var at = doc.GetText(0, doc.Count).IndexOf("test", StringComparison.Ordinal);
         Formatting.ToggleAttribute(doc, at, at + 4, Attr.Italic);
         form.OpenDocument(doc, "Test");
-        using var dialog = new GrammarDialog(form.View, new GrammarClient(address!));
-        await dialog.CheckAsync();
-        for (var i = 0; i < 20 && dialog.SuggestionList.Items.Count > 0; i++) dialog.Replace();
-        Assert.Equal("Grammar check complete.", dialog.Status);
+        form.Show();
+        form.ApplySettings(new AppSettings { GrammarCheck = true, GrammarAddress = address! });
+        form.Panel.Show(PanelSection.Review, 1, false);
+        var page = form.Panel.Grammar;
+        await page.CheckAsync();
+        for (var i = 0; i < 20 && page.SuggestionList.Items.Count > 0; i++) page.Replace();
+        Assert.Equal("Grammar check complete.", page.Status);
         var text = doc.GetText();
         Assert.Contains("This is a test of the program.", text, StringComparison.Ordinal);
         Assert.Contains("He goes to school", text, StringComparison.Ordinal);

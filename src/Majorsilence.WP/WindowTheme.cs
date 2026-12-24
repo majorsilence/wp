@@ -25,10 +25,20 @@ internal static class WindowTheme
     private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
     /// <summary>Puts the colours into effect, for every window of the program.</summary>
-    public static void Apply(Palette p)
+    public static void Apply(Palette p) => Theme.LoadFromCss(Css(p));
+
+    /// <summary>Makes a theme of the colours for one part of a window.</summary>
+    public static ThemeScope Scope(Palette p)
+    {
+        var scope = new ThemeScope();
+        scope.LoadFromCss(Css(p));
+        return scope;
+    }
+
+    private static string Css(Palette p)
         // The buttons in the title bar take the colour of text on the accent, so that is the colour of plain text here, and
         // whatever really is on the accent says its own.
-        => Theme.LoadFromCss($$"""
+        => $$"""
             :root {
               --accent-color: {{Hex(p.Accent)}}; --accent-color-2: {{Hex(p.Mark)}};
               --background-color: {{Hex(p.Bar)}}; --foreground-color: {{Hex(p.Text)}}; --foreground-color-on-accent: {{Hex(p.Text)}}; --foreground-disabled-color: {{Hex(p.Mark)}};
@@ -45,5 +55,5 @@ internal static class WindowTheme
             ListBox::selection { background-color: {{Hex(p.AccentSoft)}}; color: {{Hex(p.Text)}}; }
             ScrollBar { background-color: {{Hex(p.Desk)}}; }
             ScrollBar::thumb { background-color: {{Hex(p.Mark)}}; border-radius: 5px; }
-            """);
+            """;
 }
