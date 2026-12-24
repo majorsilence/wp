@@ -705,4 +705,39 @@ public class DocumentViewTests
         var middle = image.GetPixel(50, 50);
         Assert.Equal((255, 0, 0), ((int)middle.R, (int)middle.G, (int)middle.B));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_double_click_opens_a_text_box_and_editing_keeps_its_place(bool floating)
+    {
+        var (form, view) = Open("some words here");
+        view.Document.Insert(0, [new Element(CodeKind.TextBox, 0, new TextBoxData("Boxed", 2) { Floating = floating, FloatDrop = 30 })]);
+        view.CaretIndex = 0;
+        var opened = 0;
+        view.TextBoxActivated += (_, _) => opened++;
+        var (x, y, _) = view.CaretPoint();
+
+        // The window's title bar is above the view: look down the page for the box.
+        var hits = new List<int>();
+        for (var down = (int)y; down < y + 160; down += 5)
+        {
+            view.CaretIndex = 0;
+            HeadlessRenderer.Click(form, (int)x + 60, down);
+            if (view.Selection == (0, 1)) hits.Add(down);
+        }
+
+        Assert.InRange(hits.Count, 3, 8);   // about 31 pixels high
+        Assert.Equal(0, opened);
+        HeadlessRenderer.CapturePng(form, form.Width, form.Height);
+        HeadlessRenderer.Click(form, (int)x + 60, hits[2]);
+        HeadlessRenderer.Click(form, (int)x + 60, hits[2]);
+        Assert.Equal(1, opened);
+
+        view.EditTextBox(0, "Other", 1.5, Justification.Left, floating);
+        var box = (TextBoxData)view.Document[0].Data!;
+        Assert.Equal(("Other", 1.5, floating, floating ? 30.0 : 0), (box.Text, box.Width, box.Floating, box.FloatDrop));
+        view.EditTextBox(0, "Other", 1.5, Justification.Right, floating);
+        Assert.Equal(0, ((TextBoxData)view.Document[0].Data!).FloatDrop);
+    }
 }

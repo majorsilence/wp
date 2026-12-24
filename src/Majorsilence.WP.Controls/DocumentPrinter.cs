@@ -95,8 +95,10 @@ public static class DocumentPrinter
             foreach (var f in line.Floats)
             {
                 var at = new RectangleF((float)((doc.Page.Left * 72 + line.BlockX + f.X) * Hundredths), (float)((doc.Page.Top * 72 + line.Top + f.Drop) * Hundredths), (float)(f.Width * Hundredths), (float)(f.Height * Hundredths));
-                if (f.Picture.Drawing is { } shapes) DrawingRenderer.Draw(g, shapes, at);
-                else if (Picture(f.Picture) is { } floating) g.DrawImage(floating, at);
+                if (f.Box is { } text) TextBoxPainter.Draw(g, text, at.X, at.Y, Hundredths, Color.Black);
+                else if (f.Item is not PictureData picture) continue;
+                else if (picture.Drawing is { } shapes) DrawingRenderer.Draw(g, shapes, at);
+                else if (Picture(picture) is { } floating) g.DrawImage(floating, at);
             }
 
             foreach (var a in line.Atoms)
@@ -113,14 +115,7 @@ public static class DocumentPrinter
 
                 if (a.Kind == AtomKind.Box)
                 {
-                    var bx = (float)(x + a.BoxOffset * Hundredths);
-                    var bh = (float)(a.PictureHeight * Hundredths);
-                    var by = (float)(baseline - bh);
-                    using (var boxPen = new Pen(Color.Black, 1)) g.DrawRectangle(boxPen, bx, by, (float)(a.BoxWidth * Hundredths), bh);
-                    using var boxBrush = new SolidBrush(Color.Black);
-                    var lh = a.Font.Size * 1.2;
-                    for (var k = 0; k < a.BoxLines!.Count; k++)
-                        ExactText.Draw(g, a.BoxLines[k], a.Font.Name, FontStyle.Regular, a.Font.Size * Hundredths, boxBrush, bx + Atom.BoxPad * Hundredths, by + (Atom.BoxPad + k * lh + a.Font.Size) * Hundredths);
+                    TextBoxPainter.Draw(g, a, x + a.BoxOffset * Hundredths, baseline - a.PictureHeight * Hundredths, Hundredths, Color.Black);
                     continue;
                 }
 

@@ -127,13 +127,13 @@ public class FloatingPictureTests
         var line = layout.Pages[0].Lines.Single(l => l.Floats.Count > 0);
         Assert.Equal(top, line.Top + line.Floats[0].Drop, 3);
         Assert.All(layout.Pages[0].Lines.Where(l => l.Atoms.Any(a => a.Kind == AtomKind.Word)), l => Assert.Equal(l.Top + l.Height > top + 0.5 && l.Top < top + 39.5, Narrow(l)));
-        Assert.Equal(5, layout.PictureAt(0, 50, top + 20));
-        Assert.Equal(-1, layout.PictureAt(0, 50, top + 45));
+        Assert.Equal(5, layout.ObjectAt(0, 50, top + 20));
+        Assert.Equal(-1, layout.ObjectAt(0, 50, top + 45));
 
         // It stays there when lines are added above.
         doc.Insert(0, WpDocument.ToElements("a\n\n"));
         line = layout.Pages[0].Lines.Single(l => l.Floats.Count > 0);
-        Assert.Equal(8, layout.PictureAt(0, 50, line.Top + line.Floats[0].Drop + 20));
+        Assert.Equal(8, layout.ObjectAt(0, 50, line.Top + line.Floats[0].Drop + 20));
         Assert.Equal(top, line.Top + line.Floats[0].Drop, 3);
     }
 
@@ -194,5 +194,33 @@ public class UnequalColumnTests
 
         Assert.Equal((0, 252), (lines[0].BlockX, lines[0].BlockWidth));
         Assert.Equal((288, 144), (lines[1].BlockX, lines[1].BlockWidth));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void Text_runs_beside_a_floating_text_box(int alignment)
+    {
+        var doc = WpDocument.FromText(string.Join(' ', Enumerable.Repeat("word", 400)));
+        doc.Insert(0, [new Element(CodeKind.TextBox, alignment, new TextBoxData("one two three four five six seven eight nine ten", 1.5) { Floating = true })]);
+        var layout = new DocumentLayout(doc, new FixedWidthMeasurer());
+        var lines = layout.Pages[0].Lines;
+
+        var box = Assert.Single(lines[0].Floats);
+        Assert.Equal((108.0, alignment == 0 ? 0.0 : 468 - 108), (box.Width, box.X));
+        Assert.True(box.Box!.BoxLines!.Count > 1);
+        Assert.Equal(box.Box.PictureHeight, box.Height);
+        foreach (var line in lines)
+        {
+            var words = line.Atoms.Where(a => a.Kind == AtomKind.Word).ToList();
+            var (left, right) = (line.Left + words[0].X, line.Left + words[^1].X + words[^1].Width);
+            if (line.Top < box.Height - 0.5) Assert.True(alignment == 0 ? left >= 108 : right <= 360);
+            else Assert.True(left < 1 && right > 360 || line.EndsParagraph);
+        }
+
+        Assert.Equal(0, layout.ObjectAt(0, box.X + 5, 5));
+        Assert.Equal(-1, layout.ObjectAt(0, 234, 5));
+        doc.Replace(0, 1, [new Element(CodeKind.TextBox, alignment, new TextBoxData("short", 1.5))], "x", false);
+        Assert.All(layout.Pages[0].Lines, l => Assert.Empty(l.Floats));
     }
 }

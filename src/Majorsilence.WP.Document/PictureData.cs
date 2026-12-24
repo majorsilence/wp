@@ -7,7 +7,7 @@ namespace Majorsilence.WP.Document;
 /// <param name="Bytes">The image file.</param>
 /// <param name="Width">The width on the page, in points.</param>
 /// <param name="Height">The height on the page, in points.</param>
-public sealed record PictureData(byte[] Bytes, double Width, double Height)
+public sealed record PictureData(byte[] Bytes, double Width, double Height) : IFloating
 {
     // Kept beside the bytes rather than in a field, which would take part in the record's equality.
     private static readonly ConditionalWeakTable<byte[], Tuple<VectorDrawing?>> Drawings = [];
@@ -24,6 +24,8 @@ public sealed record PictureData(byte[] Bytes, double Width, double Height)
 
     /// <summary>Gets where a floating picture placed on the page sits, in points below the top margin, or null when it goes with its paragraph.</summary>
     public double? PageTop { get; init; }
+
+    internal PictureData At(FloatPlace place) => this with { FloatOffset = place.Offset, FloatDrop = place.Drop, PageTop = place.PageTop };
 
     // The box code a picture was read from in a WordPerfect 6 file, and that file's header and packets, which the code
     // refers to by number: saving the same document writes the code back.

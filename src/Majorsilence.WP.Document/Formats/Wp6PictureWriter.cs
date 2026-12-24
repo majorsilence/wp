@@ -173,6 +173,9 @@ internal static class Wp6PictureWriter
         return o.ToArray();
     }
 
+    /// <summary>The kind of box code: in the line, or anchored to its paragraph or to the page.</summary>
+    public static byte BoxKind(IFloating? floating) => (byte)(floating is null ? 0 : floating.PageTop is null ? 1 : 2);
+
     /// <summary>A minimal box style: the box sits on the line like a character.</summary>
     public static byte[] BoxStylePacket(int width, int height, byte contentType)
     {
@@ -199,19 +202,31 @@ internal static class Wp6PictureWriter
     }
 
     /// <summary>
-    /// The contents of a character-anchored box code, overriding the style with this box's size, place across the line
-    /// (0 left, 1 centre, 2 right) and content.
+    /// The contents of a box code, overriding the style with this box's size, place across the line (0 left, 1 centre,
+    /// 2 right) and content. The box sits in the line like a character unless <paramref name="floating"/> says where it floats.
     /// </summary>
-    public static byte[] BoxContents(int width, int height, byte contentType, int alignment)
+    public static byte[] BoxContents(int width, int height, byte contentType, int alignment, IFloating? floating = null, int textWidth = 0)
     {
         var o = new List<byte>(new byte[18]);
         Word(o, 0x6000);   // overrides: positioning and content
 
         var position = new List<byte>();
-        Word(position, 0x6C00);                // general flags, horizontal position, width and height
-        position.AddRange([0x03, 0x02]);       // anchored as a character
-        position.Add(alignment switch { 1 => 0x09, 2 => 0x05, _ => 0x01 });
-        position.AddRange([0, 0, 0, 0]);       // no offset, no columns
+        static int Units(double points) => (int)Math.Clamp(Math.Round(points / 72 * 1200), short.MinValue, short.MaxValue);
+        var offset = Units(floating?.FloatOffset ?? 0);
+        // A centred box takes no offset: one that has some is counted from the left.
+        if (alignment == 1 && offset != 0) (alignment, offset) = (0, offset + (textWidth - width) / 2);
+        Word(position, floating is null ? 0x6C00 : 0x7C00);   // general flags, horizontal and perhaps vertical position, width and height
+        // Anchored as a character, to the paragraph or to the page.
+        position.AddRange(floating is null ? [0x03, 0x02] : floating.PageTop is null ? [0x13, 0x11] : [0x13, 0x10]);
+        position.Add(alignment switch { 1 => 0x09, 2 => 0x05, _ => 0x01 });   // from the margins
+        Word(position, offset);
+        position.AddRange([0, 0]);             // no columns
+        if (floating is not null)
+        {
+            position.Add(0x01);                // from the paragraph or the top margin
+            Word(position, Units(floating.PageTop ?? floating.FloatDrop));
+        }
+
         position.Add(0);
         Word(position, width);
         position.Add(0);

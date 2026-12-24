@@ -142,7 +142,7 @@ public static class Redaction
                     items.Add(new Element(CodeKind.Footnote, e.Value, Clean(e.NoteText, hidden[i])));
                     break;
                 case CodeKind.TextBox when e.Data is TextBoxData box:
-                    items.Add(new Element(CodeKind.TextBox, e.Value, new TextBoxData(Clean(box.Text, hidden[i]), box.Width)));
+                    items.Add(new Element(CodeKind.TextBox, e.Value, box with { Text = Clean(box.Text, hidden[i]), Wp6 = null }));
                     break;
                 case CodeKind.Picture:
                     if (options.RemovePictures || e.Data is not PictureData picture) break;

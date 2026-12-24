@@ -109,7 +109,7 @@ public class Wp6PictureTests
     public void Text_boxes_in_wordperfect_6_files_survive_saving()
     {
         TestSet.RequireOrSkip();
-        var found = 0;
+        var (found, tables) = (0, 0);
         foreach (var path in TestSet.Documents("WP6"))
         {
             var bytes = File.ReadAllBytes(path);
@@ -118,10 +118,13 @@ public class Wp6PictureTests
             var boxes = Boxes(doc).Select(e => e.Data).OfType<TextBoxData>().ToList();
             found += boxes.Count;
             var again = Boxes(Wp6Format.Read(Wp6Format.Write(doc))).Select(e => e.Data).OfType<TextBoxData>();
-            Assert.Equal(boxes.Select(b => (b.Text, b.Width)), again.Select(b => (b.Text, b.Width)));
+            Assert.Equal(boxes, again.Select((b, i) => b with { Wp6 = boxes[i].Wp6 }));
+            Assert.All(boxes, b => Assert.True(b.Floating));   // all of these go with a paragraph
+            tables += boxes.Count(b => b.Text.StartsWith("Attribute scores\nBody", StringComparison.Ordinal));
         }
 
         TestContext.Current.TestOutputHelper?.WriteLine($"{found} text boxes");
         Assert.True(found > 0, "no text box was read");
+        Assert.True(tables > 0, "the rows of a table in a box run together");
     }
 }

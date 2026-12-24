@@ -104,7 +104,7 @@ public sealed class Wp6Pictures
             }
 
             (width, height) = (w / perInch, h / perInch);
-            if (boxContentType == 0x01) Box = new Wp6Box(width, height, null, alignment);
+            if (boxContentType == 0x01) Box = new Wp6Box(width, height, null, alignment, anchored, offset, fromPage, down, downFrom, downAlign);
         }
 
         public void insertGraphicsData(ushort packetId)

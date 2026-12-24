@@ -23,6 +23,7 @@ public static class DocxFormat
         var textWidthTwips = (int)Math.Round(doc.Page.TextWidth * 1440);
         var bookmarks = 0;
         var fieldCount = 0;
+        var boxCount = 0;
         XElement MakePara(ExportParagraph p)
         {
             var pPr = new XElement(W + "pPr");
@@ -72,12 +73,21 @@ public static class DocxFormat
                     {
                         images.Add(picture);
                         var drawing = DrawingRun(picture, images.Count);
-                        if (run.Side > 0) FloatXml.Anchor(drawing, picture, run.Side, p, doc.Page);
+                        if (run.Side > 0) FloatXml.Anchor(drawing, picture, picture.Width, run.Side, p, doc.Page);
                         para.Add(drawing);
                     }
 
                     continue;
                 }
+
+                if (run.Box is { } floating)
+                {
+                    var drawing = TextBoxXml.ToWord(floating, 10000 + ++boxCount, run.State.EffectiveSize, line => { var held = new XElement(W + "p"); AddRun(held, run with { Text = line }); return held; });
+                    FloatXml.Anchor(drawing, floating, floating.Width * 72, run.Side, p, doc.Page);
+                    para.Add(drawing);
+                    continue;
+                }
+
                 if (run.Mark is { } mark) { AddMark(para, mark, ref bookmarks); continue; }
                 if (run.Field is { } field)
                 {
@@ -98,7 +108,7 @@ public static class DocxFormat
             return para;
         }
 
-        var all = ExportModel.Build(doc);
+        var all = ExportModel.Build(doc, floatBoxes: true);
         var sectionEnds = new List<(XElement After, int Columns, ColumnSettings? Own)>();   // where the number of columns changes
         var (columns, ownColumns) = (all[0].Columns, all[0].ColumnSettings);
         for (var i = 0; i < all.Count; i++)
@@ -569,6 +579,23 @@ public static class DocxFormat
             codes.Columns(count, Of(cols, "space", 0.5), own.Count > 0 ? [.. own.Select(c => Of(c, "w", 0))] : null, own.Count > 0 ? [.. own.SkipLast(1).Select(c => Of(c, "space", 0))] : null);
         }
 
+        void SwitchFont(XElement? rPr, bool name)
+        {
+            SwitchAttributes(items, state, Attributes(rPr));
+            var size = rPr?.Element(W + "sz")?.Attribute(W + "val")?.Value;
+            if (size is not null && double.TryParse(size, NumberStyles.Float, CultureInfo.InvariantCulture, out var half) && half > 0 && Math.Abs(half / 2 - state.FontSize) > 0.01)
+            {
+                items.Add(new Element(CodeKind.FontSize, (int)Math.Round(half * 50)));
+                state.FontSize = half / 2;
+            }
+
+            if (name && rPr?.Element(W + "rFonts")?.Attribute(W + "ascii")?.Value is { } font && font != state.FontName)
+            {
+                items.Add(new Element(CodeKind.Font, 0, font));
+                state.FontName = font;
+            }
+        }
+
         void ReadPara(XElement p)
         {
             if (!first) items.Add(Element.HRt);
@@ -610,7 +637,14 @@ public static class DocxFormat
             var toMargin = pPr?.Element(W + "tabs")?.Elements(W + "tab").Select(t => t.Attribute(W + "val")?.Value).ToList() is ["right"];
             foreach (var r in p.Descendants().Where(x => FormFieldXml.IsField(x) || x.Name == W + "r" || x.Name == W + "bookmarkStart" || x.Name == EquationXml.M + "oMath"))
             {
-                if (r.Ancestors().TakeWhile(a => a != p).Any(FormFieldXml.IsField)) continue;   // the field has its text
+                if (r.Ancestors().TakeWhile(a => a != p).Any(a => FormFieldXml.IsField(a) || a.Name == W + "txbxContent")) continue;   // the field or box has its text
+                if (r.Name == W + "r" && TextBoxXml.FromWord(r, doc.Page, inCell) is { } box)
+                {
+                    SwitchFont(box.Font, true);
+                    items.Add(box.Box);
+                    continue;
+                }
+
                 if (r.Name == EquationXml.M + "oMath")
                 {
                     var source = Equation.ToSource(EquationXml.FromOffice(r));
@@ -653,7 +687,8 @@ public static class DocxFormat
                         if (pic is not null)
                         {
                             if (Pt("cx") > 0 && Pt("cy") > 0) pic = pic with { Width = Pt("cx"), Height = Pt("cy") };
-                            items.Add(inCell ? new Element(CodeKind.Picture, 0, pic) : FloatXml.FromWord(r, pic, doc.Page));
+                            var place = inCell ? default : FloatXml.FromWord(r, pic.Height, doc.Page);
+                            items.Add(new Element(CodeKind.Picture, place.Side, pic.At(place)));
                         }
                     }
 
@@ -669,22 +704,7 @@ public static class DocxFormat
 
                 var field = r.Name == W + "sdt" ? FormFieldXml.FromWord(r) : null;
                 var rPr = field is null ? r.Element(W + "rPr") : r.Element(W + "sdtContent")?.Descendants(W + "r").FirstOrDefault()?.Element(W + "rPr");
-                var wanted = Attributes(rPr);
-                SwitchAttributes(items, state, wanted);
-                var size = rPr?.Element(W + "sz")?.Attribute(W + "val")?.Value;
-                if (size is not null && double.TryParse(size, NumberStyles.Float, CultureInfo.InvariantCulture, out var half) && half > 0 && Math.Abs(half / 2 - state.FontSize) > 0.01)
-                {
-                    items.Add(new Element(CodeKind.FontSize, (int)Math.Round(half * 50)));
-                    state.FontSize = half / 2;
-                }
-
-                var font = rPr?.Element(W + "rFonts")?.Attribute(W + "ascii")?.Value;
-                if (font is not null && font != state.FontName && field?.Kind != FormFieldKind.CheckBox)
-                {
-                    items.Add(new Element(CodeKind.Font, 0, font));
-                    state.FontName = font;
-                }
-
+                SwitchFont(rPr, field?.Kind != FormFieldKind.CheckBox);
                 if (field is not null) { items.Add(new Element(CodeKind.FormField, 0, field)); continue; }
                 foreach (var part in r.Elements())
                 {
@@ -919,6 +939,7 @@ public static class OdtFormat
         }
 
         var noteNumber = 0;
+        var boxCount = 0;
         var images = new List<PictureData>();
         var equations = new List<EquationData>();
         var controls = new List<XElement>();
@@ -934,12 +955,22 @@ public static class OdtFormat
                     var (placing, anchoring) = ("", "text:anchor-type=\"as-char\"");
                     if (run.Side > 0)
                     {
-                        (var properties, anchoring) = FloatXml.ToOpenDocument(picture, run.Side, p, doc.Page);
+                        (var properties, anchoring) = FloatXml.ToOpenDocument(picture, picture.Width, run.Side, p, doc.Page);
                         placing = $"draw:style-name=\"Fl{images.Count}\" ";
                         styles.Add($"<style:style style:name=\"Fl{images.Count}\" style:family=\"graphic\">{properties}</style:style>");
                     }
 
                     body.Append(CultureInfo.InvariantCulture, $"<draw:frame {placing}draw:name=\"Image{images.Count}\" {anchoring} svg:width=\"{(picture.Width / 72).ToString("0.####", inv)}in\" svg:height=\"{(picture.Height / 72).ToString("0.####", inv)}in\"><draw:image xlink:href=\"Pictures/img{images.Count}.{DocxFormat.ImageExtension(picture.Bytes)}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>");
+                    continue;
+                }
+
+                if (run.Box is { } box)
+                {
+                    var (properties, anchoring) = FloatXml.ToOpenDocument(box, box.Width * 72, run.Side, p, doc.Page);
+                    var n = ++boxCount;
+                    styles.Add($"<style:style style:name=\"Bx{n}\" style:family=\"graphic\">{properties.Replace("<style:graphic-properties ", "<style:graphic-properties fo:border=\"0.5pt solid #000000\" fo:padding=\"0.05in\" ", StringComparison.Ordinal)}</style:style>");
+                    var lines = string.Concat(box.Text.Split('\n').Select(line => $"<text:p><text:span text:style-name=\"{RunStyle(run.State)}\">{SpaceEscape(Esc(DocxFormat.Clean(line)))}</text:span></text:p>"));
+                    body.Append(CultureInfo.InvariantCulture, $"<draw:frame draw:style-name=\"Bx{n}\" draw:name=\"Box{n}\" {anchoring} svg:width=\"{In(box.Width)}\"><draw:text-box fo:min-height=\"0.2in\">{lines}</draw:text-box></draw:frame>");
                     continue;
                 }
 
@@ -1001,7 +1032,7 @@ public static class OdtFormat
 
         var tableNumber = 0;
         var cellStyles = new HashSet<string>();
-        var all = ExportModel.Build(doc);
+        var all = ExportModel.Build(doc, floatBoxes: true);
         // One number of columns throughout is a page setting; where it changes, each stretch of columns is a section.
         var changing = all.Any(x => x.Columns != Math.Clamp(doc.Page.Columns, 1, 6) || x.ColumnSettings is not null);
         ColumnSettings? openOwn = null;
@@ -1363,10 +1394,26 @@ public static class OdtFormat
                 catch (System.Xml.XmlException) { return null; }
             }
 
+            void SwitchFont(XElement? span)
+            {
+                if (span?.Attribute(textNs + "style-name")?.Value is not { } style || !textStyles.TryGetValue(style, out var ts)) return;
+                DocxFormat.SwitchAttributes(items, state, ts.Attrs);
+                if (ts.Size > 0 && Math.Abs(ts.Size - state.FontSize) > 0.01) { items.Add(new Element(CodeKind.FontSize, (int)Math.Round(ts.Size * 100))); state.FontSize = ts.Size; }
+                if (ts.Font is not null && ts.Font != state.FontName) { items.Add(new Element(CodeKind.Font, 0, ts.Font)); state.FontName = ts.Font; }
+                if (ts.Color != state.Color) { items.Add(new Element(CodeKind.Color, ts.Color)); state.Color = ts.Color; }
+            }
+
             void Walk(XNode node)
             {
                 switch (node)
                 {
+                    case XElement e when TextBoxXml.IsOpenDocumentBox(e):
+                    {
+                        double Size(string name) => TryInches(e.Attributes().FirstOrDefault(a => a.Name.LocalName == name)?.Value, out var inches) ? inches * 72 : 0;
+                        SwitchFont(e.Descendants(textNs + "span").FirstOrDefault());
+                        items.Add(TextBoxXml.FromOpenDocument(e, doc.Page, inCell, property => GraphicProperty(e, property), Size));
+                        break;
+                    }
                     case XText t:
                         items.AddRange(WpDocument.ToElements(t.Value.Replace("\n", " ", StringComparison.Ordinal)));
                         break;
@@ -1404,7 +1451,8 @@ public static class OdtFormat
                             if (pic is not null)
                             {
                                 if (Pt("width") > 0 && Pt("height") > 0) pic = pic with { Width = Pt("width"), Height = Pt("height") };
-                                items.Add(inCell ? new Element(CodeKind.Picture, 0, pic) : FloatXml.FromOpenDocument(e, pic, doc.Page, property => GraphicProperty(e, property), Pt));
+                                var place = inCell ? default : FloatXml.FromOpenDocument(e, pic.Height, doc.Page, property => GraphicProperty(e, property), Pt);
+                                items.Add(new Element(CodeKind.Picture, place.Side, pic.At(place)));
                             }
                         }
 
@@ -1414,15 +1462,7 @@ public static class OdtFormat
                         items.Add(new Element(CodeKind.Footnote, e.Attribute(textNs + "note-class")?.Value == "endnote" ? 1 : 0, string.Join(" ", e.Descendants(textNs + "note-body").Descendants(textNs + "p").Select(x => x.Value)).Trim()));
                         break;
                     case XElement e when e.Name == textNs + "span":
-                        var style = e.Attribute(textNs + "style-name")?.Value;
-                        if (style is not null && textStyles.TryGetValue(style, out var ts))
-                        {
-                            DocxFormat.SwitchAttributes(items, state, ts.Attrs);
-                            if (ts.Size > 0 && Math.Abs(ts.Size - state.FontSize) > 0.01) { items.Add(new Element(CodeKind.FontSize, (int)Math.Round(ts.Size * 100))); state.FontSize = ts.Size; }
-                            if (ts.Font is not null && ts.Font != state.FontName) { items.Add(new Element(CodeKind.Font, 0, ts.Font)); state.FontName = ts.Font; }
-                            if (ts.Color != state.Color) { items.Add(new Element(CodeKind.Color, ts.Color)); state.Color = ts.Color; }
-                        }
-
+                        SwitchFont(e);
                         foreach (var child in e.Nodes()) Walk(child);
                         break;
                     case XElement e:

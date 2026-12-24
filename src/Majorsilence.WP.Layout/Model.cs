@@ -118,8 +118,8 @@ public sealed class Line
     /// <summary>Gets or sets the width of the block holding the line, in points. Set by pagination.</summary>
     public double BlockWidth { get; set; }
 
-    /// <summary>Gets the pictures that float from the top of this line.</summary>
-    public IReadOnlyList<FloatingPicture> Floats { get; set; } = [];
+    /// <summary>Gets the pictures and text boxes that float from the top of this line.</summary>
+    public IReadOnlyList<FloatingObject> Floats { get; set; } = [];
 
     /// <summary>Gets the line's left edge from the text area's left edge: the block's shift plus the line's own indent or alignment offset.</summary>
     public double Left => BlockX + Offset;
@@ -139,14 +139,15 @@ public sealed class Line
     public int Paragraph { get; set; }
 }
 
-/// <summary>A picture that text runs beside.</summary>
-/// <param name="Picture">The picture.</param>
+/// <summary>A picture or text box that text runs beside.</summary>
+/// <param name="Item">The picture or text box.</param>
 /// <param name="X">The left edge from the left of the column, in points.</param>
 /// <param name="Width">The width in points.</param>
 /// <param name="Height">The height in points.</param>
 /// <param name="Drop">How far below the top of its line it starts, in points; negative above it.</param>
-/// <param name="TakesRoom">Whether the line goes to the next page when the picture does not fit on this one.</param>
-public sealed record FloatingPicture(PictureData Picture, double X, double Width, double Height, double Drop = 0, bool TakesRoom = true);
+/// <param name="TakesRoom">Whether the line goes to the next page when the object does not fit on this one.</param>
+/// <param name="Box">For a text box, its wrapped text.</param>
+public sealed record FloatingObject(IFloating Item, double X, double Width, double Height, double Drop = 0, bool TakesRoom = true, Atom? Box = null);
 
 /// <summary>Where lines beside a floating picture may go.</summary>
 /// <param name="Left">Beside a picture at the left, where text may start, from the left of the column, in points; otherwise 0.</param>

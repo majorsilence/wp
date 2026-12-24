@@ -341,10 +341,10 @@ public sealed partial class MainForm
         var at = view.TextBoxNearCaret();
         var existing = at >= 0 ? view.Document[at].Data as TextBoxData : null;
         var alignment = at >= 0 ? view.Document[at].Value switch { 1 => Justification.Center, 2 => Justification.Right, _ => Justification.Left } : Justification.Left;
-        using var dialog = new TextBoxDialog(existing?.Text ?? "", existing?.Width ?? 3, alignment);
+        using var dialog = new TextBoxDialog(existing?.Text ?? "", existing?.Width ?? 3, alignment, existing?.Floating ?? false);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        if (at >= 0) view.EditTextBox(at, dialog.BoxText, dialog.BoxWidth, dialog.Alignment);
-        else view.InsertTextBox(dialog.BoxText, dialog.BoxWidth, dialog.Alignment);
+        if (at >= 0) view.EditTextBox(at, dialog.BoxText, dialog.BoxWidth, dialog.Alignment, dialog.Floating);
+        else view.InsertTextBox(dialog.BoxText, dialog.BoxWidth, dialog.Alignment, dialog.Floating);
     }
 
     private void ShowFindCode()

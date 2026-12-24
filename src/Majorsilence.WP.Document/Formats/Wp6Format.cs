@@ -179,6 +179,9 @@ public static class Wp6Format
             if (afterNumber) { afterNumber = false; if (e.Kind == CodeKind.Char && e.Value is '.' or ')') continue; }
             if (e.Kind == CodeKind.Char && e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) && e.Value != HeaderFooter.PageNumber) text.Append(char.ConvertFromUtf32(e.Value));
             else if (e.Kind == CodeKind.HardReturn) text.Append('\n');
+            // Of a table only the words are kept, a line for each row.
+            else if (LabelOf(e) is "Row" or "Tbl Off" && text.Length > 0 && text[^1] != '\n') text.Append('\n');
+            else if (LabelOf(e) == "Cell") text.Append(' ');
             else if (e.Kind is CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth or CodeKind.Center or CodeKind.FlushRight) text.Append(' ');
         }
 
@@ -757,7 +760,7 @@ public static class Wp6Format
                 if (textPackets.TryGetValue(id, out var packet))
                 {
                     var width = box.Width is > 0.2 and < 20 ? box.Width : 2;
-                    return new Element(CodeKind.TextBox, box.Alignment, new TextBoxData(ReadNoteText(currentData, packet, fonts), width) { Wp6 = source });
+                    return new Element(CodeKind.TextBox, box.Alignment, new TextBoxData(ReadNoteText(currentData, packet, fonts), width) { Wp6 = source }.At(Place(box, box.Height * 72, doc.Page)));
                 }
 
             return null;
@@ -778,19 +781,18 @@ public static class Wp6Format
         var (w, h) = box is { Width: > 0, Height: > 0 } ? (box.Width * 72, box.Height * 72) : (picture.Width, picture.Height);
         var fit = Math.Min(1, room / w);
         // A picture anchored to its paragraph floats, with text beside it: its value says on which side it sits.
-        return new Element(CodeKind.Picture, box.ParagraphAnchored ? 1 + box.Alignment : 0, picture with
-        {
-            Width = w * fit,
-            Height = h * fit,
-            Wp6 = source,
-            FloatDrop = box.DownFrom == Wp6BoxTop.Paragraph ? Math.Max(0, box.Down * 72) : 0,
-            PageTop = box.DownFrom == Wp6BoxTop.Paragraph ? null
-                : box.DownFrom == Wp6BoxTop.Paper ? (box.Down - doc.Page.Top) * 72
-                : box.Down * 72 + (box.DownAlign == 0 ? 0 : (doc.Page.TextHeight * 72 - h * fit) / box.DownAlign),
-            // Centring takes no offset; one counted from the paper's edge has the margin in it.
-            FloatOffset = box.Alignment == 1 || (box.FromPage && box.Offset == 0) ? 0 : (box.Offset - (box.FromPage ? doc.Page.Left : 0)) * 72,
-        });
+        var place = Place(box, h * fit, doc.Page);
+        return new Element(CodeKind.Picture, place.Side, picture.At(place) with { Width = w * fit, Height = h * fit, Wp6 = source });
     }
+
+    private static FloatPlace Place(Wp6Box box, double height, PageSetup page) => new(
+        box.ParagraphAnchored ? 1 + box.Alignment : 0,
+        // Centring takes no offset; one counted from the paper's edge has the margin in it.
+        box.Alignment == 1 || (box.FromPage && box.Offset == 0) ? 0 : (box.Offset - (box.FromPage ? page.Left : 0)) * 72,
+        box.DownFrom == Wp6BoxTop.Paragraph ? Math.Max(0, box.Down * 72) : 0,
+        box.DownFrom == Wp6BoxTop.Paragraph ? null
+            : box.DownFrom == Wp6BoxTop.Paper ? (box.Down - page.Top) * 72
+            : box.Down * 72 + (box.DownAlign == 0 ? 0 : (page.TextHeight * 72 - height) / box.DownAlign));
 
     /// <summary>
     /// Gets whether <see cref="Write"/> keeps a picture, text box or horizontal line: one read from this document's file is
@@ -1295,7 +1297,8 @@ public static class Wp6Format
                 var width = (int)Math.Clamp(Math.Round(picture.Width / 72 * 1200), 1, ushort.MaxValue);
                 var height = (int)Math.Clamp(Math.Round(picture.Height / 72 * 1200), 1, ushort.MaxValue);
                 if (plan.AddPicture(picture, width, height, font.Decode) is not { } ids) break;
-                Group(o, BoxGroupId, 0x00, 0x80, ids, Wp6PictureWriter.BoxContents(width, height, Wp6PictureWriter.Image, 0));
+                var beside = e.Value is >= 1 and <= 3;
+                Group(o, BoxGroupId, Wp6PictureWriter.BoxKind(beside ? picture : null), 0x80, ids, Wp6PictureWriter.BoxContents(width, height, Wp6PictureWriter.Image, beside ? e.Value - 1 : 0, beside ? picture : null, font.TextWidth));
                 break;
             }
             case CodeKind.HorizontalLine:
@@ -1318,11 +1321,10 @@ public static class Wp6Format
                     else WriteChar(text, rune.Value);
                 }
 
-                var lines = box.Text.Count(c => c == '\n') + 1;
                 var width = (int)Math.Clamp(Math.Round(box.Width * 1200), 1, ushort.MaxValue);
-                var height = (int)Math.Clamp(240 + lines * 240, 1, ushort.MaxValue);
+                var height = (int)Math.Clamp(Math.Round(box.EstimateHeight(font.Size / 100.0) / 72 * 1200), 1, ushort.MaxValue);
                 if (plan.AddTextBox(text.ToArray(), width, height) is not { } ids) break;
-                Group(o, BoxGroupId, 0x00, 0x80, ids, Wp6PictureWriter.BoxContents(width, height, Wp6PictureWriter.Text, e.Value));
+                Group(o, BoxGroupId, Wp6PictureWriter.BoxKind(box.Floating ? box : null), 0x80, ids, Wp6PictureWriter.BoxContents(width, height, Wp6PictureWriter.Text, e.Value, box.Floating ? box : null, font.TextWidth));
                 break;
             }
             case CodeKind.FontSize:

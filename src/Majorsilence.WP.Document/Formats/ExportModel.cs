@@ -9,10 +9,11 @@ namespace Majorsilence.WP.Document.Formats;
 /// <param name="Picture">For an inline picture, the picture (and <paramref name="Text"/> is empty); otherwise null.</param>
 /// <param name="Equation">For an equation, its data; otherwise null.</param>
 /// <param name="Field">For a form field, its data; otherwise null.</param>
-/// <param name="Side">For a picture with text beside it, 1, 2 or 3 for the left, centre or right; otherwise 0.</param>
+/// <param name="Box">For a text box with text beside it, its data; otherwise null.</param>
+/// <param name="Side">For a picture or text box with text beside it, 1, 2 or 3 for the left, centre or right; otherwise 0.</param>
 /// <param name="Mark">For a mark, which shows nothing, its data; otherwise null.</param>
 /// <param name="Note">For a footnote reference, the note's text (and <paramref name="Text"/> is empty); otherwise null.</param>
-public sealed record ExportRun(string Text, TextState State, string? Note = null, PictureData? Picture = null, bool Endnote = false, MarkData? Mark = null, EquationData? Equation = null, FormFieldData? Field = null, int Side = 0);
+public sealed record ExportRun(string Text, TextState State, string? Note = null, PictureData? Picture = null, bool Endnote = false, MarkData? Mark = null, EquationData? Equation = null, FormFieldData? Field = null, int Side = 0, TextBoxData? Box = null);
 
 /// <summary>A paragraph as the office formats see it.</summary>
 public sealed class ExportParagraph
@@ -88,7 +89,9 @@ public sealed class ExportParagraph
 public static class ExportModel
 {
     /// <summary>Builds the paragraphs. A trailing empty paragraph (after the last [HRt]) is kept only if the document has no text at all.</summary>
-    public static List<ExportParagraph> Build(WpDocument doc)
+    /// <param name="doc">The document.</param>
+    /// <param name="floatBoxes">Whether text boxes that text runs beside become runs; otherwise every box is lines of its own.</param>
+    public static List<ExportParagraph> Build(WpDocument doc, bool floatBoxes = false)
     {
         var paragraphs = new List<ExportParagraph>();
         var state = new TextState(doc.InitialFontName, doc.InitialFontSize);
@@ -222,6 +225,10 @@ public static class ExportModel
                     // The office formats get the number as text, indented with tabs: they have no outline codes here.
                     FlushRun();
                     current.Runs.Add(new ExportRun(new string('\t', Math.Clamp(e.Value, 1, Outline.MaxLevel) - 1) + outline.Next(e.Value) + "\t", state.Clone()));
+                    break;
+                case CodeKind.TextBox when floatBoxes && !inTable && e.Data is TextBoxData { Floating: true } beside:
+                    FlushRun();
+                    current.Runs.Add(new ExportRun("", state.Clone(), Side: 1 + Math.Clamp(e.Value, 0, 2), Box: beside));
                     break;
                 case CodeKind.TextBox:
                 {

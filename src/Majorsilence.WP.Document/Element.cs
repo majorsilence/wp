@@ -47,7 +47,7 @@ public enum CodeKind : byte
     HorizontalLine,
     /// <summary>[Para Num] an outline number at the start of a paragraph; Value is the level (1 to 5). Layout works out the number.</summary>
     ParaNumber,
-    /// <summary>[Text Box] a bordered box of text on a line of its own; Value is the alignment (0 left, 1 centre, 2 right) and Data is a <see cref="TextBoxData"/>.</summary>
+    /// <summary>[Text Box] a bordered box of text, on a line of its own or with text beside it; Value is the alignment (0 left, 1 centre, 2 right) and Data is a <see cref="TextBoxData"/>.</summary>
     TextBox,
     /// <summary>[Center] centres the text that follows on its line.</summary>
     Center,
@@ -197,8 +197,26 @@ public sealed record ColumnSettings(IReadOnlyList<double> Widths, IReadOnlyList<
 public sealed record TabSettings(double Interval, IReadOnlyList<double> Stops, byte[]? Raw);
 
 /// <summary>The text of a text box and its width in inches.</summary>
-public sealed record TextBoxData(string Text, double Width)
+public sealed record TextBoxData(string Text, double Width) : IFloating
 {
+    /// <summary>Gets whether the paragraph's text runs beside the box; otherwise the box has a line of its own.</summary>
+    public bool Floating { get; init; }
+
+    /// <inheritdoc />
+    public double FloatOffset { get; init; }
+
+    /// <inheritdoc />
+    public double FloatDrop { get; init; }
+
+    /// <inheritdoc />
+    public double? PageTop { get; init; }
+
+    internal TextBoxData At(FloatPlace place) => this with { Floating = place.Side > 0, FloatOffset = place.Offset, FloatDrop = place.Drop, PageTop = place.PageTop };
+
+    // About how high the box is, in points, for files that want to know: only the layout can say how the lines break.
+    internal double EstimateHeight(double fontSize)
+        => 8 + 1.2 * fontSize * Text.Split('\n').Sum(line => Math.Max(1, Math.Ceiling(line.Length * fontSize * 0.5 / Math.Max(18, Width * 72 - 8))));
+
     // The box code this was read from in a WordPerfect 6 file; editing the box makes a new one without it.
     internal Wp6Source? Wp6 { get; init; }
 }

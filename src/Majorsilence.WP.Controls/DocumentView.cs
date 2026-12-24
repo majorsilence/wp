@@ -484,7 +484,7 @@ public class DocumentView : Control
         var pages = layout.Pages;
         var viewH = ClientSize.Height;
         var sel = Selection;
-        selectedPicture = sel.End == sel.Start + 1 ? document[sel.Start].Data as PictureData : null;
+        selectedObject = sel.End == sel.Start + 1 ? document[sel.Start].Data as IFloating : null;
         using var white = new SolidBrush(colors.Page);
         using var shadow = new SolidBrush(Color.FromArgb(70, 0, 0, 0));
         using var selBrush = new SolidBrush(colors.Selection);
@@ -1096,9 +1096,19 @@ public class DocumentView : Control
     /// <summary>Inserts a horizontal rule at the caret.</summary>
     public void InsertHorizontalLine() => TypeElements([new Element(CodeKind.HorizontalLine)]);
 
-    /// <summary>Inserts a text box at the caret: bordered text of the given width in inches, on a line of its own.</summary>
-    public void InsertTextBox(string text, double widthInches, Justification alignment)
-        => TypeElements([new Element(CodeKind.TextBox, alignment == Justification.Center ? 1 : alignment == Justification.Right ? 2 : 0, new TextBoxData(text.Replace("\r", "", StringComparison.Ordinal), Math.Clamp(widthInches, 0.5, 12)))]);
+    /// <summary>Raised when a text box is double-clicked; it is the selection then.</summary>
+    public event EventHandler? TextBoxActivated;
+
+    /// <summary>Inserts a text box at the caret: bordered text of the given width in inches, on a line of its own or with the paragraph's text beside it.</summary>
+    public void InsertTextBox(string text, double widthInches, Justification alignment, bool floating = false)
+        => TypeElements([MakeTextBox(new TextBoxData("", 1), text, widthInches, alignment, floating)]);
+
+    // Keeps the place of a box that goes on floating at the same side.
+    private static Element MakeTextBox(TextBoxData old, string text, double widthInches, Justification alignment, bool floating)
+        => new(CodeKind.TextBox, alignment == Justification.Center ? 1 : alignment == Justification.Right ? 2 : 0, new TextBoxData(text.Replace("\r", "", StringComparison.Ordinal), Math.Clamp(widthInches, 0.5, 12))
+        {
+            Floating = floating, FloatOffset = old.FloatOffset, FloatDrop = old.FloatDrop, PageTop = old.PageTop,
+        });
 
     /// <summary>Returns the index of the text box just before or after the caret, or -1.</summary>
     public int TextBoxNearCaret()
@@ -1109,11 +1119,14 @@ public class DocumentView : Control
         return -1;
     }
 
-    /// <summary>Changes the text, width and alignment of the text box at an element index.</summary>
-    public void EditTextBox(int index, string text, double widthInches, Justification alignment)
+    /// <summary>Changes the text, width, alignment and floating of the text box at an element index.</summary>
+    public void EditTextBox(int index, string text, double widthInches, Justification alignment, bool floating = false)
     {
         if (index < 0 || index >= document.Count || document[index].Kind != CodeKind.TextBox) return;
-        document.Replace(index, 1, [new Element(CodeKind.TextBox, alignment == Justification.Center ? 1 : alignment == Justification.Right ? 2 : 0, new TextBoxData(text.Replace("\r", "", StringComparison.Ordinal), Math.Clamp(widthInches, 0.5, 12)))], "Text box", false);
+        var old = document[index].Data as TextBoxData ?? new TextBoxData("", 1);
+        var box = MakeTextBox(old, text, widthInches, alignment, floating);
+        if (!floating || !old.Floating || box.Value != document[index].Value) box = MakeTextBox(new TextBoxData("", 1), text, widthInches, alignment, floating);
+        document.Replace(index, 1, [box], "Text box", false);
     }
 
     /// <summary>Inserts a footnote reference at the caret.</summary>
@@ -1181,8 +1194,21 @@ public class DocumentView : Control
         return line.Left + last.X + last.Width;
     }
 
-    // The picture that is selected by itself, which gets a frame.
-    private PictureData? selectedPicture;
+    // The picture or text box that is selected by itself, which gets a frame.
+    private IFloating? selectedObject;
+
+    private void PaintSelected(Graphics g, object? item, RectangleF at)
+    {
+        if (item is null || !ReferenceEquals(selectedObject, item)) return;
+        using var frame = new Pen(Color.FromArgb(0x00, 0x78, 0xD4), 2);
+        g.DrawRectangle(frame, at.X, at.Y, at.Width, at.Height);
+    }
+
+    private void PaintTextBox(Graphics g, Atom box, double x, double y)
+    {
+        TextBoxPainter.Draw(g, box, x, y, PxPerPoint, colors.Ink);
+        PaintSelected(g, box.Start < document.Count ? document[box.Start].Data : null, new RectangleF((float)x, (float)y, (float)(box.BoxWidth * PxPerPoint), (float)(box.PictureHeight * PxPerPoint)));
+    }
 
     private void PaintPicture(Graphics g, PictureData picture, RectangleF at)
     {
@@ -1193,15 +1219,22 @@ public class DocumentView : Control
         else if (PictureImage(picture) is { } img) g.DrawImage(img, at);
         else
             using (var missing = new Pen(Color.Gray, 1)) g.DrawRectangle(missing, at.X, at.Y, at.Width, at.Height);
-        if (!ReferenceEquals(selectedPicture, picture)) return;
-        using var frame = new Pen(Color.FromArgb(0x00, 0x78, 0xD4), 2);
-        g.DrawRectangle(frame, at.X, at.Y, at.Width, at.Height);
+        PaintSelected(g, picture, at);
     }
 
     private void PaintLine(Graphics g, Line line, double tl, double ly)
     {
         foreach (var f in line.Floats)
-            PaintPicture(g, f.Picture, new RectangleF((float)(tl + (line.BlockX + f.X) * PxPerPoint), (float)(ly + f.Drop * PxPerPoint), (float)(f.Width * PxPerPoint), (float)(f.Height * PxPerPoint)));
+        {
+            var at = new RectangleF((float)(tl + (line.BlockX + f.X) * PxPerPoint), (float)(ly + f.Drop * PxPerPoint), (float)(f.Width * PxPerPoint), (float)(f.Height * PxPerPoint));
+            if (f.Item is PictureData picture) PaintPicture(g, picture, at);
+            else if (f.Box is { } text)
+            {
+                TextBoxPainter.Draw(g, text, at.X, at.Y, PxPerPoint, colors.Ink);
+                PaintSelected(g, f.Item, at);
+            }
+        }
+
         foreach (var a in line.Atoms)
         {
             if (a.Kind == AtomKind.Gap) continue;
@@ -1219,14 +1252,7 @@ public class DocumentView : Control
 
             if (a.Kind == AtomKind.Box)
             {
-                var bx = (float)(x + a.BoxOffset * PxPerPoint);
-                var bh = (float)(a.PictureHeight * PxPerPoint);
-                var by = (float)(baseline - bh);
-                using (var boxPen = new Pen(colors.Ink, 1)) g.DrawRectangle(boxPen, bx, by, (float)(a.BoxWidth * PxPerPoint), bh);
-                using var boxBrush = new SolidBrush(colors.Ink);
-                var lh = a.Font.Size * 1.2;
-                for (var k = 0; k < a.BoxLines!.Count; k++)
-                    ExactText.Draw(g, a.BoxLines[k], a.Font.Name, FontStyle.Regular, a.Font.Size * PxPerPoint, boxBrush, bx + Atom.BoxPad * PxPerPoint, by + (Atom.BoxPad + k * lh + a.Font.Size) * PxPerPoint);
+                PaintTextBox(g, a, x + a.BoxOffset * PxPerPoint, baseline - a.PictureHeight * PxPerPoint);
                 continue;
             }
 
@@ -1959,10 +1985,11 @@ public class DocumentView : Control
         Focus();
         if (e.Button != MouseButtons.Left || KeyboardOnly) return;
         var (page, x, y) = ToPage(e.X, e.Y);
-        if ((ModifierKeys & Keys.Shift) == 0 && layout.PictureAt(page, x, y) is >= 0 and var picture)
+        if ((ModifierKeys & Keys.Shift) == 0 && layout.ObjectAt(page, x, y) is >= 0 and var at)
         {
             Block = false;
-            Select(picture, picture + 1);
+            Select(at, at + 1);
+            if (e.Clicks == 2 && document[at].Kind == CodeKind.TextBox) TextBoxActivated?.Invoke(this, EventArgs.Empty);
             return;
         }
 

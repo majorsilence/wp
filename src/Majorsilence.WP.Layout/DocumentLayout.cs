@@ -58,33 +58,56 @@ public sealed class DocumentLayout
         return WidthOfColumn(count, own, previous?.EndColumn ?? 0);
     }
 
-    // The paragraph's floating picture, when it leaves at least an inch beside it; text takes the wider side.
-    private FloatArea? FloatFor(int start, double width, List<FloatingPicture> floats)
+    // The paragraph's floating picture or text box, when it leaves at least an inch beside it; text takes the wider side.
+    private FloatArea? FloatFor(int start, double width, TextState startState, List<FloatingObject> floats)
     {
         const double gap = 9, narrowest = 72;
         for (var j = start; j < doc.Count; j++)
         {
             var e = doc[j];
             if (e.EndsParagraph || e.Kind == CodeKind.HardPage) break;
-            if (e.Kind != CodeKind.Picture || e.Value is < 1 or > 3 || e.Data is not PictureData { Width: > 0, Height: > 0 } picture) continue;
-            var x = (e.Value == 1 ? 0 : e.Value == 3 ? width - picture.Width : (width - picture.Width) / 2) + picture.FloatOffset;
-            x = Math.Clamp(x, 0, Math.Max(0, width - picture.Width));
+            var (side, w, h) = (e.Value, 0.0, 0.0);
+            Atom? box = null;
+            if (e.Kind == CodeKind.TextBox && e.Data is TextBoxData { Floating: true } text)
+            {
+                var state = startState.Clone();
+                for (var k = start; k < j; k++) state.Apply(doc[k]);
+                box = BoxAtom(j, text, width, 0, state);
+                (side, w, h) = (1 + Math.Clamp(e.Value, 0, 2), box.BoxWidth, box.PictureHeight);
+            }
+            else if (e.Kind == CodeKind.Picture && e.Data is PictureData picture) (w, h) = (picture.Width, picture.Height);
+            if (side is < 1 or > 3 || w <= 0 || h <= 0 || e.Data is not IFloating item) continue;
+            var x = (side == 1 ? 0 : side == 3 ? width - w : (width - w) / 2) + item.FloatOffset;
+            x = Math.Clamp(x, 0, Math.Max(0, width - w));
             var before = x - gap;
-            var after = width - (x + picture.Width) - gap;
-            if (picture.Width > width || Math.Max(before, after) < narrowest) return null;
-            var (drop, takesRoom) = picture.PageTop is null ? (Math.Max(0, picture.FloatDrop), true) : placed.TryGetValue(picture, out var known) ? known : (0, false);
-            floats.Add(new FloatingPicture(picture, x, picture.Width, picture.Height, drop, takesRoom));
-            if (picture.Height + drop <= 0.5) return null;   // wholly above
-            return before >= after ? new FloatArea(0, before, picture.Height + drop, Math.Max(0, drop)) : new FloatArea(width - after, width, picture.Height + drop, Math.Max(0, drop));
+            var after = width - (x + w) - gap;
+            if (w > width || Math.Max(before, after) < narrowest) return null;
+            var (drop, takesRoom) = item.PageTop is null ? (Math.Max(0, item.FloatDrop), true) : placed.TryGetValue(item, out var known) ? known : (0, false);
+            floats.Add(new FloatingObject(item, x, w, h, drop, takesRoom, box));
+            if (h + drop <= 0.5) return null;   // wholly above
+            return before >= after ? new FloatArea(0, before, h + drop, Math.Max(0, drop)) : new FloatArea(width - after, width, h + drop, Math.Max(0, drop));
         }
 
         return null;
     }
 
-    // How far from their lines pictures placed on the page are, and whether they need room below the line.
-    private readonly Dictionary<PictureData, (double Drop, bool TakesRoom)> placed = new(ReferenceEqualityComparer.Instance);
+    // A text box as wide as asked for, or as there is room.
+    private Atom BoxAtom(int at, TextBoxData data, double room, int alignment, TextState state)
+    {
+        var width = Math.Clamp(data.Width * 72, 36, Math.Max(36, room));
+        var font = FontOf(state);
+        var lines = WrapText(data.Text, width - 2 * Atom.BoxPad, font);
+        return new Atom
+        {
+            Start = at, Count = 1, Kind = AtomKind.Box, Font = font, State = state.Clone(), Width = room, BoxWidth = width, BoxOffset = alignment == 2 ? room - width : alignment == 1 ? (room - width) / 2 : 0,
+            BoxLines = lines, PictureHeight = lines.Count * font.Size * 1.2 + 2 * Atom.BoxPad,
+        };
+    }
 
-    // Moves the pictures that have a place on the page to it. Returns whether any moved.
+    // How far from their lines objects placed on the page are, and whether they need room below the line.
+    private readonly Dictionary<IFloating, (double Drop, bool TakesRoom)> placed = new(ReferenceEqualityComparer.Instance);
+
+    // Moves the objects that have a place on the page to it. Returns whether any moved.
     private bool PlaceOnPages()
     {
         var moved = new List<int>();
@@ -93,14 +116,14 @@ public sealed class DocumentLayout
             foreach (var line in page.Lines)
                 foreach (var f in line.Floats)
                 {
-                    if (f.Picture.PageTop is not { } top || (placed.TryGetValue(f.Picture, out var known) && known.TakesRoom)) continue;
+                    if (f.Item.PageTop is not { } top || (placed.TryGetValue(f.Item, out var known) && known.TakesRoom)) continue;
                     top = Math.Max(0, Math.Min(top, room - f.Height));
                     var drop = top - line.Top;
                     // Text above has been set at full width: the picture may only reach up over empty lines.
                     var covers = drop < 0 && page.Lines.Any(l => l.BlockX == line.BlockX && l.Top < line.Top && l.Top + l.Height > top + 1 && (l.Floats.Count > 0 || l.Atoms.Any(a => a.Kind is not (AtomKind.Gap or AtomKind.Space))));
                     if (covers) drop = 0;
                     if (Math.Abs(drop - f.Drop) < 0.5 && !covers) continue;
-                    placed[f.Picture] = (drop, covers);
+                    placed[f.Item] = (drop, covers);
                     moved.Add(ParagraphAt(0, line.Start));
                 }
 
@@ -114,8 +137,8 @@ public sealed class DocumentLayout
         return moved.Count > 0;
     }
 
-    /// <summary>Gets the index of the picture at a point of a page's text area (in points), or -1.</summary>
-    public int PictureAt(int page, double x, double y)
+    /// <summary>Gets the index of the picture or text box at a point of a page's text area (in points), or -1.</summary>
+    public int ObjectAt(int page, double x, double y)
     {
         if (page < 0 || page >= Pages.Count) return -1;
         foreach (var line in Pages[page].Lines)
@@ -123,16 +146,17 @@ public sealed class DocumentLayout
             foreach (var f in line.Floats)
                 if (x >= line.BlockX + f.X && x <= line.BlockX + f.X + f.Width && y >= line.Top + f.Drop && y <= line.Top + f.Drop + f.Height)
                     for (var i = line.Start; i < doc.Count; i++)
-                        if (ReferenceEquals(doc[i].Data, f.Picture)) return i;
+                        if (ReferenceEquals(doc[i].Data, f.Item)) return i;
             foreach (var a in line.Atoms)
                 if (a.Kind == AtomKind.Picture && x >= line.Left + a.X && x <= line.Left + a.X + a.Width && y <= line.Top + line.Baseline && y >= line.Top + line.Baseline - a.PictureHeight) return a.Start;
+                else if (a.Kind == AtomKind.Box && x >= line.Left + a.X + a.BoxOffset && x <= line.Left + a.X + a.BoxOffset + a.BoxWidth && y <= line.Top + line.Baseline && y >= line.Top + line.Baseline - a.PictureHeight) return a.Start;
         }
 
         return -1;
     }
 
-    private static bool IsFloating(Element e, List<FloatingPicture> floats, ParagraphLayout p)
-        => e.Data is PictureData picture && (floats.Any(f => ReferenceEquals(f.Picture, picture)) || p.Lines.Any(l => l.Floats.Any(f => ReferenceEquals(f.Picture, picture))));
+    private static bool IsFloating(Element e, List<FloatingObject> floats, ParagraphLayout p)
+        => e.Data is IFloating item && (floats.Any(f => ReferenceEquals(f.Item, item)) || p.Lines.Any(l => l.Floats.Any(f => ReferenceEquals(f.Item, item))));
 
     // Where each column starts and how wide it is, in points from the left margin.
     private (double X, double Width)[] ColumnBoxes(int columns, ColumnSettings? own)
@@ -369,11 +393,11 @@ public sealed class DocumentLayout
 
         // A floating picture narrows the lines beside it, here and in the paragraphs after until its height has passed.
         var fullWidth = avail;
-        var floats = new List<FloatingPicture>();
+        var floats = new List<FloatingObject>();
         p.StartFloat = previous?.EndFloat;
         // A picture at the left stays beside the text when the columns change; room measured at the right does not.
         var area = p.TableStart < 0 && previous is not null && !previous.PageBreakAfter && (previous.Columns == p.Columns || p.StartFloat is { Left: > 0 }) ? p.StartFloat : null;
-        if (p.TableStart < 0 && area is null) area = FloatFor(start, fullWidth, floats);
+        if (p.TableStart < 0 && area is null) area = FloatFor(start, fullWidth, startState, floats);
         // A line keeps clear of the picture as soon as it would reach down to it.
         bool Beside()
         {
@@ -554,6 +578,14 @@ public sealed class DocumentLayout
                     i++;
                     continue;
                 }
+                case CodeKind.Picture or CodeKind.TextBox when IsFloating(e, floats, p):
+                {
+                    // Drawn beside the text from the paragraph's first line; here it only keeps its place for the caret.
+                    CloseTokens(i);
+                    CommitPending();
+                    line.Atoms.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Gap, Font = FontOf(state), State = state.Clone(), X = x, Width = 0 });
+                    break;
+                }
                 case CodeKind.TextBox:
                 {
                     // A text box has a line to itself: bordered, with its text wrapped to the box's width.
@@ -563,17 +595,7 @@ public sealed class DocumentLayout
                     CommitPending();
                     if (line.Atoms.Count > 0) { Flush(false, false, i); StartNext(i); }
                     var room = Math.Max(36, avail - indent - rightIndent);
-                    var data = e.Data as TextBoxData ?? new TextBoxData("", 2);
-                    var boxWidth = Math.Clamp(data.Width * 72, 36, room);
-                    var font = FontOf(state);
-                    var lines = WrapText(data.Text, boxWidth - 2 * Atom.BoxPad, font);
-                    var lineHeight = font.Size * 1.2;
-                    var offset = e.Value == 2 ? room - boxWidth : e.Value == 1 ? (room - boxWidth) / 2 : 0;
-                    var box = new Atom
-                    {
-                        Start = i, Count = 1, Kind = AtomKind.Box, Font = font, State = state.Clone(), Width = room, BoxWidth = boxWidth, BoxOffset = offset,
-                        BoxLines = lines, PictureHeight = lines.Count * lineHeight + 2 * Atom.BoxPad,
-                    };
+                    var box = BoxAtom(i, e.Data as TextBoxData ?? new TextBoxData("", 2), room, e.Value, state);
                     pending.Add(box);
                     pendingWidth += box.Width;
                     CommitPending();
@@ -581,14 +603,6 @@ public sealed class DocumentLayout
                     Flush(false, false, i);
                     StartNext(i);
                     continue;
-                }
-                case CodeKind.Picture when IsFloating(e, floats, p):
-                {
-                    // Drawn beside the text from the paragraph's first line; here it only keeps its place for the caret.
-                    CloseTokens(i);
-                    CommitPending();
-                    line.Atoms.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Gap, Font = FontOf(state), State = state.Clone(), X = x, Width = 0 });
-                    break;
                 }
                 case CodeKind.Picture or CodeKind.HorizontalLine:
                 {
