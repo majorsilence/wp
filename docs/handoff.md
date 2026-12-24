@@ -14,7 +14,7 @@ Majorsilence.WP, a WordPerfect 2021-style word processor on Majorsilence.Forms, 
 LGPL-2.1-or-later. No Corel names, icons, artwork or templates. `README.md` says what works; `feature-matrix.md` says
 what each feature leaves out; `forms-gaps.md` lists framework changes.
 
-The core scope is built. What is left is in `backlog-plan.md`.
+The core scope is built. What is left is in `backlog-plan.md`. The plan the project started from is in `original-plan.md`.
 
 ## Code map
 
