@@ -94,5 +94,9 @@ neither read nor written: that needs samples.
 ## Still open inside the core scope
 
 Smaller than most of the above, and worth doing first if file fidelity matters more than features: parallel
-columns (needs a sample); named styles in `.wpd`; moving the editor from its own WP6 reader to the libwpd port, or
-deciding not to. Nothing written as `.wpd` has been opened in real WordPerfect.
+columns (needs a sample); named styles in `.wpd`. Nothing written as `.wpd` has been opened in real WordPerfect.
+
+Decided on 24 December 2026: the editor keeps its own WP6 reader (`Formats/Wp6Format.cs`) and does not move to the
+libwpd port. Its reader keeps every code of the file, also those it does not understand, so saving loses nothing; the
+port only reports what libwpd understands. The port goes on reading the older formats, and decodes the boxes and
+pictures of WP6 files for the editor's reader.

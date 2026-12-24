@@ -31,7 +31,7 @@ Things that are easy to break:
 
 - WP6 files round-trip byte for byte. Codes keep their original bytes (`Element.Original`), and `WpDocument.Preserved`
   holds everything before the document body.
-- The editor reads WP6 with `Formats/Wp6Format.cs`, not with the libwpd port. The port reads the older formats.
+- The editor reads WP6 with `Formats/Wp6Format.cs`, not with the libwpd port, and stays that way (decided 24 December 2026, see `backlog-plan.md`). The port reads the older formats.
 - Layout carries state from paragraph to paragraph and resynchronises after an edit; new state must be part of that
   comparison.
 
