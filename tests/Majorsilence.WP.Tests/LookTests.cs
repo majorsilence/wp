@@ -201,6 +201,8 @@ public sealed class LookTests : IDisposable
         // What the menus do is the command itself.
         bar.Items.Single(i => i.Name == "Line spacing").Menu!().Items.OfType<ToolStripMenuItem>().Last().PerformClick();
         Assert.Equal(2, LastLetter(form).LineSpacing);
+        Assert.True(bar.Items.Single(i => i.Name == "Undo").Enabled);
+        Assert.Equal("", ((ComboBox)bar.Items.Single(i => i.Name == "Style").Host!).Text);
         Shot(form, "look-light.png").Dispose();
     }
 

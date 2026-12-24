@@ -27,6 +27,7 @@ public sealed partial class MainForm
         if (!commands.TryGetValue(name, out var command)) return false;
         if (recorder is { } writer && !name.StartsWith("Macro.", StringComparison.Ordinal) && name is not ("View.SearchCommands" or "View.NextArea")) RunRecorded(writer, name, command);
         else command.Run();
+        if (!IsDisposed) UpdateBars();   // a change to the text does not have to move the caret
         return true;
     }
 
