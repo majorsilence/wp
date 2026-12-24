@@ -227,20 +227,38 @@ internal static class FileOperations
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Majorsilence.WP", "autosave");
 
     /// <summary>Writes a recovery copy of a document. It is a WordPerfect 6 file named after <paramref name="id"/>; the original is not touched.</summary>
-    public static void WriteAutosave(string id, WpDocument doc)
+    public static void WriteAutosave(string id, WpDocument doc, string title = "")
     {
         Directory.CreateDirectory(AutosaveDirectory);
         var path = Path.Combine(AutosaveDirectory, id + ".wpd");
         var temp = path + ".tmp";
         File.WriteAllBytes(temp, Wp6Format.Write(doc, DrawingRenderer.ToRaster, EquationPainter.ToPicture, FormFieldPainter.ToPicture));
         File.Move(temp, path, true);
+        File.WriteAllText(Path.ChangeExtension(path, ".title"), title);
+    }
+
+    /// <summary>Gets what the document of a recovery copy was called, or "a document".</summary>
+    public static string AutosaveTitle(string file)
+    {
+        try
+        {
+            var title = File.ReadAllText(Path.ChangeExtension(file, ".title")).Trim();
+            if (title.Length > 0) return title.Length > 80 ? title[..80] : title;
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return "a document";
     }
 
     /// <summary>Deletes a document's recovery copy, if it has one.</summary>
     public static void DeleteAutosave(string id)
     {
         var path = Path.Combine(AutosaveDirectory, id + ".wpd");
-        try { File.Delete(path); }
+        try
+        {
+            File.Delete(path);
+            File.Delete(Path.ChangeExtension(path, ".title"));
+        }
         catch (IOException) { /* a recovery copy that cannot be deleted is offered again next time */ }
         catch (UnauthorizedAccessException) { }
     }

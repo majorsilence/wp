@@ -22,6 +22,7 @@ public sealed partial class MainForm
         reveal.Palette = statusLine.Palette = classic ? Palette.Blue : palette;
         view.Colors = classic ? ViewColors.BlueScreen : palette.View(settings.DarkPage);
         strip.Palette = palette;
+        start.Palette = palette;
         panel.ApplyPalette(classic ? Palette.Blue : palette, classic);
         split.BackColor = classic ? Palette.Blue.Line : palette.Line;
         Invalidate(true);

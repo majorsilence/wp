@@ -4,6 +4,9 @@ using Majorsilence.WP.Document;
 
 namespace Majorsilence.WP;
 
+/// <summary>A file opened or saved, and when.</summary>
+internal sealed record RecentFile(string Path, DateTime Opened);
+
 /// <summary>The few options kept between runs, stored as JSON in the user's application data folder.</summary>
 internal sealed class AppSettings
 {
@@ -44,10 +47,17 @@ internal sealed class AppSettings
     /// <summary>Gets or sets whether the server may be another computer, which is then sent the text of the document.</summary>
     public bool GrammarAllowRemote { get; set; }
 
+    /// <summary>Gets or sets whether the start page is shown when the program starts and when the last document is closed.</summary>
+    public bool StartPage { get; set; } = true;
+
+    /// <summary>Gets or sets the files opened or saved last, newest first.</summary>
+    public List<RecentFile> RecentFiles { get; set; } = [];
+
     /// <summary>Returns a copy with out-of-range values brought back into range.</summary>
     public AppSettings Normalised()
     {
         AutosaveSeconds = Math.Clamp(AutosaveSeconds, 10, 3600);
+        RecentFiles = [.. (RecentFiles ?? []).Where(f => !string.IsNullOrWhiteSpace(f?.Path)).Take(10)];
         if (!Enum.IsDefined(View)) View = ViewMode.Page;
         if (!Enum.IsDefined(Theme)) Theme = ThemeChoice.System;
         if (!Enum.IsDefined(Workspace)) Workspace = Workspace.Standard;

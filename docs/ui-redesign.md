@@ -244,11 +244,12 @@ Steps 1 to 3 already remove most of the dated look. A macro that names a command
 
 ## Built so far
 
-Steps 1 to 7. What differs from the design for now:
+Steps 1 to 8. What differs from the design for now:
 
 - the outline commands are only in the menu and in Search commands, not beside Numbering
 - the style list is empty when the text looks like none of the styles, because a document keeps the formatting of a style and not its name
 - when there are too many tabs, those without room are in a list at the end; a dot marks a document with changes that are not saved
+- the start page restores or discards all unsaved documents together; recent files that are no longer there are left out, and the list cannot be cleared from the window
 - with nothing selected, Properties has Text, Page, Columns and Tabs; back in ordinary text it shows the one of these used last
 - the Columns and Tabs pages set the document's columns and tabs; a column or tab code in the text is still not edited, in Reveal Codes either
 - header and footer text, and page numbers, stay dialogs and are not undone, as before

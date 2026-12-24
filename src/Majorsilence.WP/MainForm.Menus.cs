@@ -139,7 +139,8 @@ public sealed partial class MainForm
             Sep(),
             SubMenu("T&heme", [.. themeItems, Sep(), darkPageItem]),
             panelItem = Item("View.SidePanel", "Side Pa&nel", TogglePanel),
-            Item("View.SearchCommands", "Search Co&mmands...", OpenSearch)));
+            Item("View.SearchCommands", "Search Co&mmands...", OpenSearch),
+            Item("View.StartPage", "Start Pa&ge", ShowStartPage)));
 
         menu.Items.Add(SubMenu("&Insert",
             Item("Insert.Date", "&Date/Time", InsertDate),

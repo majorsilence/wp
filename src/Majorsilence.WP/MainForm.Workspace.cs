@@ -26,6 +26,9 @@ public sealed partial class MainForm
     {
         if (!commands.TryGetValue(name, out var command)) return false;
         panel.CommitTyped();
+        if (start.Visible && !StayOnStartPage.Contains(name) && !name.StartsWith("Workspace.", StringComparison.Ordinal)
+            && !name.StartsWith("Theme.", StringComparison.Ordinal) && !name.StartsWith("Help.", StringComparison.Ordinal))
+            HideStartPage();
         if (recorder is { } writer && !name.StartsWith("Macro.", StringComparison.Ordinal) && name is not ("View.SearchCommands" or "View.NextArea")) RunRecorded(writer, name, command);
         else command.Run();
         if (!IsDisposed) UpdateBars();   // a change to the text does not have to move the caret
@@ -35,6 +38,13 @@ public sealed partial class MainForm
     /// <summary>Handles the workspace's keys before the menus and the control with the focus see them.</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (!search.Visible && start.Visible && start.ContainsFocus)
+        {
+            if (keyData == Keys.Escape) { HideStartPage(); return true; }
+            if (keys.TryGetValue(keyData, out var chosen) && !ForThePageOnly(chosen) && RunCommand(chosen)) return true;
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         // Text typed in the search or in a list of the command bar has its own copy, paste and undo.
         if (!search.Visible && panel.ContainsFocus)
         {
@@ -98,6 +108,7 @@ public sealed partial class MainForm
             button.Tip = keys.FirstOrDefault(k => k.Value == name) is { Value: not null } k ? tip + " (" + KeyMap.Describe(k.Key) + ")" : tip;
 
         var classic = workspace == Workspace.Classic;
+        if (classic) HideStartPage();
         if (classic != barsHidden)
         {
             // Without bars the ruler goes too, and comes back only if it was there.

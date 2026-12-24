@@ -17,7 +17,10 @@ internal sealed class SettingsDialog : Form
     private readonly TextBox language = new() { Left = 200, Top = 222, Width = 90 };
     private readonly CheckBox remote = new() { Left = 12, Top = 252, Width = 380, Text = "The server may be another computer" };
 
-    // Chosen in the View menu; kept as they are.
+    private readonly CheckBox start = new() { Left = 12, Top = 300, Width = 380, Text = "Show the start page" };
+
+    // Chosen in the View menu, or a list the program keeps; kept as they are.
+    private readonly List<RecentFile> recent;
     private readonly ThemeChoice theme;
     private readonly bool darkPage;
 
@@ -25,9 +28,12 @@ internal sealed class SettingsDialog : Form
     {
         theme = settings.Theme;
         darkPage = settings.DarkPage;
+        recent = settings.RecentFiles;
+        start.Checked = settings.StartPage;
+        Controls.Add(start);
         Text = "Settings";
         Width = 418;
-        Height = 375;
+        Height = 405;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -57,8 +63,8 @@ internal sealed class SettingsDialog : Form
         Controls.Add(language);
         Controls.Add(remote);
         Controls.Add(new Label { Text = "That computer is then sent the text of the documents you check.", Left = 30, Top = 276, Width = 365 });
-        var ok = new Button { Text = "OK", Left = 242, Top = 302, Width = 70, DialogResult = DialogResult.OK };
-        var cancel = new Button { Text = "Cancel", Left = 320, Top = 302, Width = 70, DialogResult = DialogResult.Cancel };
+        var ok = new Button { Text = "OK", Left = 242, Top = 332, Width = 70, DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Cancel", Left = 320, Top = 332, Width = 70, DialogResult = DialogResult.Cancel };
         Controls.Add(ok);
         Controls.Add(cancel);
         AcceptButton = ok;
@@ -75,6 +81,8 @@ internal sealed class SettingsDialog : Form
         Workspace = (Workspace)Math.Max(0, workspace.SelectedIndex),
         Theme = theme,
         DarkPage = darkPage,
+        StartPage = start.Checked,
+        RecentFiles = recent,
         GrammarCheck = grammar.Checked,
         GrammarAddress = address.Text.Trim(),
         GrammarLanguage = language.Text.Trim(),

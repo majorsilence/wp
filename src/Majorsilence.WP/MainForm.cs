@@ -69,6 +69,9 @@ public sealed partial class MainForm : Form
         Controls.Add(search);
         ConnectSearch();
         ConnectPanel();
+        Controls.Add(start);
+        ConnectStartPage();
+        ConfirmDiscardRecovery = question => MessageBox.Show(this, question, "Recover documents", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
 
         current = new OpenDocument(new WpDocument(), NextUntitled());
         documents.Add(current);
@@ -113,7 +116,7 @@ public sealed partial class MainForm : Form
         foreach (var d in documents)
         {
             if (!d.Document.Modified) continue;
-            try { FileOperations.WriteAutosave(d.AutosaveId, d.Document); }
+            try { FileOperations.WriteAutosave(d.AutosaveId, d.Document, d.Title); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* try again next time */ }
         }
     }
@@ -121,26 +124,13 @@ public sealed partial class MainForm : Form
     /// <summary>Offers to open recovery copies left by a session that did not end cleanly, and removes them.</summary>
     public void OfferRecovery()
     {
-        var files = FileOperations.FindAutosaves();
-        if (files.Length == 0) return;
-        var answer = MessageBox.Show(this, $"{files.Length} unsaved document(s) from an earlier session were found. Recover them?", "Recover documents", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-        foreach (var file in files)
-        {
-            if (answer == DialogResult.Yes)
-            {
-                try
-                {
-                    var doc = FileOperations.Load(file);
-                    doc.Modified = true;
-                    OpenDocument(doc, "Recovered " + NextUntitled());
-                }
-                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { continue; }
-            }
-
-            try { File.Delete(file); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
+        var files = Unsaved();
+        if (files.Count == 0) return;
+        var answer = MessageBox.Show(this, $"{files.Count} unsaved document(s) from an earlier session were found. Recover them?", "Recover documents", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (answer == DialogResult.Yes) Restore(files);
+        else
+            foreach (var each in files) FileOperations.DeleteAutosave(Path.GetFileNameWithoutExtension(each.File));
+        unsaved = [];
     }
 
     /// <summary>Gets the document view (for tests and automation).</summary>
@@ -155,6 +145,7 @@ public sealed partial class MainForm : Form
 
     private void ShowDocument(OpenDocument doc)
     {
+        HideStartPage();
         current.Caret = view.CaretIndex;
         current = doc;
         doc.Document.Changed -= OnDocumentChanged;
@@ -171,13 +162,14 @@ public sealed partial class MainForm : Form
     // This can come before the view has seen the change, so only what does not ask the view anything happens here.
     private void OnDocumentChanged(DocumentChange change)
     {
+        HideStartPage();
         panel.DocumentEdited(change);
         ShowTitle();
     }
 
     private void ShowTitle()
     {
-        Text = $"{(current.Document.Modified ? "*" : "")}{current.Title} - Majorsilence.WP";
+        Text = start.Visible ? "Majorsilence.WP" : $"{(current.Document.Modified ? "*" : "")}{current.Title} - Majorsilence.WP";
         UpdateTabs();
     }
 
@@ -241,6 +233,7 @@ public sealed partial class MainForm : Form
             documents.Add(fresh);
             current = fresh;
             ShowDocument(fresh);
+            if (settings.StartPage && settings.Workspace != Workspace.Classic) ShowStartPage();
         }
         else ShowDocument(shown != closing ? shown : documents[Math.Min(at, documents.Count - 1)]);   // the one that takes its place
     }
@@ -258,12 +251,13 @@ public sealed partial class MainForm : Form
     public bool OpenPath(string path)
     {
         var existing = documents.FirstOrDefault(d => string.Equals(d.Document.FilePath, path, StringComparison.Ordinal));
-        if (existing is not null) { ShowDocument(existing); return true; }
+        if (existing is not null) { ShowDocument(existing); Remember(path); return true; }
         try
         {
             var name = Path.GetFileName(path);
             string? note = null;
             OpenDocument(FileOperations.Load(path, () => Prompt.Ask(this, "Open " + name, "Password:", secret: true), text => note = text), name);
+            Remember(path);
             if (note is not null) MessageBox.Show(this, note, "Open PDF", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return true;
         }
@@ -299,6 +293,7 @@ public sealed partial class MainForm : Form
             FileOperations.Save(current.Document, path);
             FileOperations.DeleteAutosave(current.AutosaveId);
             current.Title = Path.GetFileName(path);
+            Remember(path);
             UpdateTitle();
             RebuildWindowMenu();
             return true;
