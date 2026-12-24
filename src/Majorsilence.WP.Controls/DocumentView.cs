@@ -28,11 +28,14 @@ public enum ViewMode
 /// <param name="Desk">Around the pages.</param>
 public sealed record ViewColors(Color Page, Color Ink, Color Selection, Color Desk)
 {
+    /// <summary>Gets the colour of the frame of a selected object.</summary>
+    public Color Frame { get; init; } = Palette.Light.Accent;
+
     /// <summary>Black on white.</summary>
-    public static ViewColors Paper { get; } = new(Color.White, Color.Black, Color.FromArgb(0xB4, 0xD5, 0xFF), Color.FromArgb(0x8A, 0x8F, 0x99));
+    public static ViewColors Paper { get; } = new(Palette.Light.Page, Palette.Light.Ink, Palette.Light.Selection, Palette.Light.Desk);
 
     /// <summary>White on blue.</summary>
-    public static ViewColors BlueScreen { get; } = new(Color.FromArgb(0, 0, 0xA8), Color.White, Color.FromArgb(0, 0x80, 0x90), Color.FromArgb(0, 0, 0xA8));
+    public static ViewColors BlueScreen { get; } = new(Palette.Blue.Page, Palette.Blue.Ink, Palette.Blue.Selection, Palette.Blue.Desk) { Frame = Palette.Blue.Accent };
 
     internal bool Dark => Brightness(Page) < 0.5;
 
@@ -489,7 +492,7 @@ public class DocumentView : Control
         using var shadow = new SolidBrush(Color.FromArgb(70, 0, 0, 0));
         using var selBrush = new SolidBrush(colors.Selection);
         using var edge = new Pen(Color.FromArgb(0x55, 0x55, 0x55));
-        using var marginPen = new Pen(Color.FromArgb(0xD8, 0xD8, 0xD8));
+        using var marginPen = new Pen(colors.Dark ? Color.FromArgb(0x5D, 0x6A, 0x6F) : Color.FromArgb(0xD8, 0xD8, 0xD8));
 
         for (var pi = 0; pi < pages.Count; pi++)
         {
@@ -1200,7 +1203,7 @@ public class DocumentView : Control
     private void PaintSelected(Graphics g, object? item, RectangleF at)
     {
         if (item is null || !ReferenceEquals(selectedObject, item)) return;
-        using var frame = new Pen(Color.FromArgb(0x00, 0x78, 0xD4), 2);
+        using var frame = new Pen(colors.Frame, 2);
         g.DrawRectangle(frame, at.X, at.Y, at.Width, at.Height);
     }
 

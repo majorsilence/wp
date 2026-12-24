@@ -11,7 +11,7 @@ public sealed partial class MainForm
 
     private readonly Dictionary<string, Command> commands = new(StringComparer.Ordinal);
     private readonly Dictionary<Keys, string> keys = [];
-    private readonly List<(ToolStripButton Button, string Tip, string Command)> hints = [];
+    private readonly List<(CommandBarItem Button, string Tip, string Command)> hints = [];
     private bool rulerWanted = true;
     private bool barsHidden;
 
@@ -25,14 +25,19 @@ public sealed partial class MainForm
     internal bool RunCommand(string name)
     {
         if (!commands.TryGetValue(name, out var command)) return false;
-        if (recorder is { } writer && !name.StartsWith("Macro.", StringComparison.Ordinal)) RunRecorded(writer, name, command);
+        if (recorder is { } writer && !name.StartsWith("Macro.", StringComparison.Ordinal) && name is not ("View.SearchCommands" or "View.NextArea")) RunRecorded(writer, name, command);
         else command.Run();
         return true;
     }
 
     /// <summary>Handles the workspace's keys before the menus and the control with the focus see them.</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-        => (keys.TryGetValue(keyData, out var name) && RunCommand(name)) || base.ProcessCmdKey(ref msg, keyData);
+    {
+        // Text typed in the search or in a list of the command bar has its own copy, paste and undo.
+        var elsewhere = search.Visible || (bar.ContainsFocus && !bar.Focused);
+        if (keys.TryGetValue(keyData, out var name) && !(elsewhere && (search.Visible || name.StartsWith("Edit.", StringComparison.Ordinal))) && RunCommand(name)) return true;
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
 
     // Commands that have keys but no place in the menus.
     private void AddKeyCommands()
@@ -41,6 +46,7 @@ public sealed partial class MainForm
         commands.Add("Edit.Cancel", new("Cancel the block", () => { view.Block = false; view.Select(view.CaretIndex, view.CaretIndex); }, null));
         commands.Add("Edit.Replace", new("Replace", ShowFind, null, true));
         commands.Add("Window.Next", new("Next document", () => ShowDocument(documents[(documents.IndexOf(current) + 1) % documents.Count]), null));
+        commands.Add("View.NextArea", new("Go to the command bar or back to the page", () => { if (bar.Visible && !bar.ContainsFocus) bar.EnterBar(); else view.Focus(); }, null));
         commands.Add("View.MenuBar", new("Show or hide the menus", () => { if (settings.Workspace == Workspace.Classic) menu.Visible = !menu.Visible; }, null));
     }
 
@@ -79,19 +85,20 @@ public sealed partial class MainForm
         }
 
         foreach (var (button, tip, name) in hints)
-            button.ToolTipText = keys.FirstOrDefault(k => k.Value == name) is { Value: not null } k ? tip + " (" + KeyMap.Describe(k.Key) + ")" : tip;
+            button.Tip = keys.FirstOrDefault(k => k.Value == name) is { Value: not null } k ? tip + " (" + KeyMap.Describe(k.Key) + ")" : tip;
 
         var classic = workspace == Workspace.Classic;
         if (classic != barsHidden)
         {
             // Without bars the ruler goes too, and comes back only if it was there.
             if (classic) rulerWanted = ruler.Visible;
-            menu.Visible = toolbar.Visible = propertyBar.Visible = !classic;
+            menu.Visible = bar.Visible = !classic;
             ruler.Visible = !classic && rulerWanted;
             barsHidden = classic;
         }
 
-        view.Colors = classic ? ViewColors.BlueScreen : ViewColors.Paper;
+        ApplyColors();
+        PlaceSearch();
         if (!classic) view.Block = false;
     }
 

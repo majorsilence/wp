@@ -17,12 +17,13 @@ public enum RevealCodesPosition
     Right,
 }
 
-/// <summary>The application window: menu bar, toolbar, property bar, ruler, document window, Reveal Codes and application bar.</summary>
+/// <summary>The application window: menu bar, command bar, ruler, document window, Reveal Codes and application bar.</summary>
 public sealed partial class MainForm : Form
 {
     private readonly MenuStrip menu = new();
-    private readonly ToolStrip toolbar = new();
-    private readonly ToolStrip propertyBar = new();
+    private readonly CommandBar bar = new() { Dock = DockStyle.Top };
+    private readonly CommandSearch search;
+    private readonly CommandSearchButton searchButton = new();
     private readonly StatusStrip appBar = new();
     private readonly SplitContainer split = new() { Dock = DockStyle.Fill };
     private readonly DocumentView view = new();
@@ -39,7 +40,7 @@ public sealed partial class MainForm : Form
     public MainForm()
     {
         Text = "Majorsilence.WP";
-        Width = 1100;
+        Width = 1200;
         Height = 780;
         reveal = new RevealCodesView(view) { Dock = DockStyle.Fill };
         ruler = new RulerControl(view) { Dock = DockStyle.Top };
@@ -47,19 +48,21 @@ public sealed partial class MainForm : Form
 
         view.EditingShortcuts = false;   // the workspace has them
 
+        search = new CommandSearch(SearchableCommands);
         BuildMenus();
         AddKeyCommands();
-        BuildToolbar();
-        BuildPropertyBar();
+        BuildBar();
         BuildAppBar();
 
         Controls.Add(ruler);
-        Controls.Add(propertyBar);
-        Controls.Add(toolbar);
+        Controls.Add(bar);
         Controls.Add(menu);
         Controls.Add(appBar);
         MainMenuStrip = menu;
         ApplyRevealLayout(false);   // adds the document view
+        Controls.Add(searchButton);
+        Controls.Add(search);
+        ConnectSearch();
 
         current = new OpenDocument(new WpDocument(), NextUntitled());
         documents.Add(current);

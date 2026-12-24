@@ -126,7 +126,21 @@ public static class Formatting
             var after = doc.StateAt(end);
             // The state at the end of the selection is what to restore, in case a code inside changes it.
             if (start != end) doc.Insert(end, restore(after));
-            doc.Insert(start, make(before));
+            var wanted = make(before);
+            for (var i = end - 1; i >= start; i--)
+            {
+                // A code of the same kind inside the selection would win over the new one. A font code can carry a size as well.
+                var inside = doc[i];
+                if (inside.Kind == wanted.Kind)
+                {
+                    if (inside is { Kind: CodeKind.Font, Value: > 0 }) doc.Replace(i, 1, [new Element(CodeKind.FontSize, inside.Value)], label);
+                    else doc.Delete(i, 1);
+                }
+                else if (wanted.Kind == CodeKind.FontSize && inside is { Kind: CodeKind.Font, Value: > 0 })
+                    doc.Replace(i, 1, [new Element(CodeKind.Font, 0, (inside.Data as RawCode)?.Label ?? inside.Data)], label);
+            }
+
+            doc.Insert(start, wanted);
         }
         finally { doc.EndGroup(); }
     }

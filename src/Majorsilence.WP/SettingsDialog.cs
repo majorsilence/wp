@@ -17,8 +17,14 @@ internal sealed class SettingsDialog : Form
     private readonly TextBox language = new() { Left = 200, Top = 222, Width = 90 };
     private readonly CheckBox remote = new() { Left = 12, Top = 252, Width = 380, Text = "The server may be another computer" };
 
+    // Chosen in the View menu; kept as they are.
+    private readonly ThemeChoice theme;
+    private readonly bool darkPage;
+
     public SettingsDialog(AppSettings settings)
     {
+        theme = settings.Theme;
+        darkPage = settings.DarkPage;
         Text = "Settings";
         Width = 418;
         Height = 375;
@@ -67,6 +73,8 @@ internal sealed class SettingsDialog : Form
         QuickCorrect = quick.Checked,
         View = view.SelectedIndex switch { 0 => ViewMode.Draft, 2 => ViewMode.TwoPages, _ => ViewMode.Page },
         Workspace = (Workspace)Math.Max(0, workspace.SelectedIndex),
+        Theme = theme,
+        DarkPage = darkPage,
         GrammarCheck = grammar.Checked,
         GrammarAddress = address.Text.Trim(),
         GrammarLanguage = language.Text.Trim(),

@@ -25,6 +25,20 @@ public class RevealCodesView : Control
 
     private readonly record struct Hit(int Index, float X, int Row, float Width);
 
+    private Palette palette = Palette.Light;
+
+    /// <summary>Gets or sets the colours.</summary>
+    public Palette Palette
+    {
+        get => palette;
+        set
+        {
+            palette = value;
+            BackColor = value.Bar;
+            Invalidate();
+        }
+    }
+
     /// <summary>Raised when a code is double-clicked, with the index of the code.</summary>
     public event EventHandler<int>? CodeActivated;
 
@@ -32,7 +46,7 @@ public class RevealCodesView : Control
     public RevealCodesView(DocumentView documentView)
     {
         view = documentView;
-        BackColor = Color.White;
+        BackColor = palette.Bar;
         TabStop = false;
         view.SelectionChanged += (_, _) => Invalidate();
         view.TextLayout.LayoutChanged += Invalidate;
@@ -49,7 +63,7 @@ public class RevealCodesView : Control
     {
         base.OnPaint(e);
         var g = e.Graphics;
-        g.Clear(Color.White);
+        g.Clear(palette.Bar);
         var doc = view.Document;
         hits.Clear();
         var caret = view.CaretIndex;
@@ -57,13 +71,14 @@ public class RevealCodesView : Control
         var w = ClientSize.Width - Pad;
         float x = Pad;
         var row = 0;
-        using var black = new SolidBrush(Color.Black);
-        using var codeBg = new SolidBrush(Color.FromArgb(0xE4, 0xE4, 0xEA));
-        using var codeBgPaired = new SolidBrush(Color.FromArgb(0xD2, 0xE0, 0xF4));
-        using var codeText = new SolidBrush(Color.FromArgb(0x20, 0x20, 0x60));
-        using var codeEdge = new Pen(Color.FromArgb(0x70, 0x70, 0x90));
-        using var selBrush = new SolidBrush(Color.FromArgb(0xB4, 0xD5, 0xFF));
-        using var red = new SolidBrush(Color.FromArgb(0xD0, 0x20, 0x20));
+        using var ink = new SolidBrush(palette.Text);
+        using var dots = new SolidBrush(palette.Mark);
+        using var codeBg = new SolidBrush(palette.Hover);
+        using var codeBgPaired = new SolidBrush(palette.AccentSoft);
+        using var codeText = new SolidBrush(palette.Text);
+        using var codeEdge = new Pen(palette.Mark);
+        using var selBrush = new SolidBrush(palette.Selection);
+        using var red = new SolidBrush(palette.Dark ? Color.FromArgb(0xFF, 0x60, 0x60) : Color.FromArgb(0xD0, 0x20, 0x20));
 
         // First pass: place everything, so the caret row is known and the view can follow it.
         var placed = new List<(int Index, float X, int Row, float W, bool IsCode, string Text)>();
@@ -124,8 +139,8 @@ public class RevealCodesView : Control
                 else
                 {
                     if (selected) g.FillRectangle(selBrush, px, y + 2, pw, RowHeight - 6);
-                    if (el.Value == ' ') g.DrawRun("·", textFont, new SolidBrush(Color.FromArgb(0xA0, 0xA0, 0xA0)), px, y + RowHeight - 9);
-                    else g.DrawRun(text, textFont, black, px, y + RowHeight - 9);
+                    if (el.Value == ' ') g.DrawRun("·", textFont, dots, px, y + RowHeight - 9);
+                    else g.DrawRun(text, textFont, ink, px, y + RowHeight - 9);
                 }
             }
 

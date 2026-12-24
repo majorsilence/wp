@@ -1,6 +1,6 @@
 # A new user interface
 
-A design to decide on. Nothing in the app has changed. The pictures are mockups. The page, the menu bar, the title bar and the scroll bars in them are the app's real controls, and the rest is drawn for the picture.
+A design, being built step by step: see "Built so far" at the end. The pictures are mockups. The page, the menu bar, the title bar and the scroll bars in them are the app's real controls, and the rest is drawn for the picture.
 
 ## The design in short
 
@@ -129,7 +129,7 @@ Classic keeps the empty blue screen, its keys and `Alt+=` for the menus. It gets
 
 Text on its background has a contrast of at least 5 to 1 in both themes, and edges of fields at least 3 to 1 (calculated).
 
-**The dark page** changes only what is on the screen. Print, PDF and saved files stay as they are. View > Theme has "Dark page" so that people who judge colours can keep the page white.
+**The dark page** changes only what is on the screen. Print, PDF and saved files stay as they are. It is off until View > Theme > Dark Page turns it on.
 
 **Icons.** About 45 line icons, drawn in wp as paths on a 20 × 20 grid. They stay sharp at any screen scale, take the theme's colour, and are the project's own artwork. The ones in the mockups are already drawn this way.
 
@@ -234,10 +234,18 @@ Each step leaves the app working with all tests passing, and can be released by 
 
 Steps 1 to 3 already remove most of the dated look. A macro that names a command whose dialog moves to the panel must be tested in steps 5 to 7: today such a command waits for the dialog, and a panel does not.
 
-## Questions to decide
+## Decided on 24 December 2026
 
-1. **Menu bar.** Keep it always visible, as designed, or hide it by default and show it with Alt? Recommended: visible.
-2. **Dark page.** Should the page turn dark with the dark theme, as in the picture, or stay white? Recommended: dark, with the switch.
-3. **Panel at first start.** Closed, as in the first picture, or open? Recommended: closed.
-4. **Start page.** Show it, or go on opening an empty page? Recommended: show it.
-5. **Accent colour.** Is the teal right, or does Majorsilence have a colour of its own to use?
+1. **Menu bar:** always visible, except in Classic, which keeps its empty screen and `Alt+=`.
+2. **Page in the dark:** stays white. View > Theme > Dark Page makes it dark too. The dark pictures above show it with that option on.
+3. **Panel at first start:** closed.
+4. **Start page:** shown, with a setting to turn it off.
+5. **Accent colour:** the teal.
+
+## Built so far
+
+Steps 1 to 3. What differs from the design for now:
+
+- zoom is a menu on the percentage at the right of the status bar, without a slider (step 4)
+- the outline commands are only in the menu and in Search commands, not beside Numbering
+- the style list is empty when the text looks like none of the styles, because a document keeps the formatting of a style and not its name

@@ -28,6 +28,7 @@ internal static class KeyMap
     [
         (Ctrl | Keys.Z, "Edit.Undo"), (Ctrl | Keys.X, "Edit.Cut"), (Ctrl | Keys.C, "Edit.Copy"), (Ctrl | Keys.V, "Edit.Paste"), (Ctrl | Keys.A, "Edit.SelectAll"),
         (Ctrl | Keys.B, "Font.Bold"), (Ctrl | Keys.I, "Font.Italic"), (Ctrl | Keys.U, "Font.Underline"),
+        (Ctrl | Shift | Keys.P, "View.SearchCommands"),
     ];
 
     private static readonly (Keys Key, string Command)[] Windows =
@@ -35,6 +36,7 @@ internal static class KeyMap
         (Ctrl | Keys.N, "File.New"), (Ctrl | Keys.O, "File.Open"), (Ctrl | Keys.S, "File.Save"), (Ctrl | Keys.P, "File.Print"), (Alt | Keys.F4, "File.Exit"),
         (Ctrl | Keys.F, "Edit.Find"), (Ctrl | Keys.G, "Edit.GoTo"),
         (Ctrl | Keys.L, "Justify.Left"), (Ctrl | Keys.E, "Justify.Center"), (Ctrl | Keys.R, "Justify.Right"), (Ctrl | Keys.J, "Justify.Full"),
+        (Keys.F6, "View.NextArea"),
     ];
 
     private static readonly (Keys Key, string Command)[] StandardKeys =

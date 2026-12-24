@@ -14,12 +14,26 @@ public class RulerControl : Control
     private int dragging;   // 0 none, 1 left margin, 2 right margin, 3 a tab stop
     private int dragStop;   // the index in the page's tab stops of the stop being dragged
 
+    private Palette palette = Palette.Light;
+
+    /// <summary>Gets or sets the colours.</summary>
+    public Palette Palette
+    {
+        get => palette;
+        set
+        {
+            palette = value;
+            BackColor = value.Window;
+            Invalidate();
+        }
+    }
+
     /// <summary>Creates a ruler for a document view.</summary>
     public RulerControl(DocumentView documentView)
     {
         view = documentView;
         Height = 24;
-        BackColor = Color.FromArgb(0xEE, 0xEE, 0xF2);
+        BackColor = palette.Window;
         view.SelectionChanged += (_, _) => Invalidate();
         view.ZoomChanged += (_, _) => Invalidate();
         view.TextLayout.LayoutChanged += Invalidate;
@@ -45,13 +59,13 @@ public class RulerControl : Control
         g.Clear(BackColor);
         var (pageLeft, ppi, l, r) = view.RulerMetrics();
         var page = view.Document.Page;
-        using var white = new SolidBrush(Color.White);
-        using var grey = new SolidBrush(Color.FromArgb(0xC6, 0xC6, 0xCC));
-        using var ink = new SolidBrush(Color.FromArgb(0x30, 0x30, 0x30));
-        using var pen = new Pen(Color.FromArgb(0x50, 0x50, 0x50));
-        using var marker = new SolidBrush(Color.FromArgb(0x2A, 0x5A, 0xA8));
-        g.FillRectangle(grey, 0, 4, ClientSize.Width, 16);
-        g.FillRectangle(white, (float)(pageLeft + l * ppi), 4, (float)((r - l) * ppi), 16);
+        using var text = new SolidBrush(palette.Field);
+        using var margins = new SolidBrush(palette.Desk);
+        using var ink = new SolidBrush(palette.Text);
+        using var pen = new Pen(palette.Muted);
+        using var marker = new SolidBrush(palette.Accent);
+        g.FillRectangle(margins, 0, 4, ClientSize.Width, 16);
+        g.FillRectangle(text, (float)(pageLeft + l * ppi), 4, (float)((r - l) * ppi), 16);
         var steps = (int)Math.Ceiling(page.Width * 8);
         for (var i = 0; i <= steps; i++)
         {

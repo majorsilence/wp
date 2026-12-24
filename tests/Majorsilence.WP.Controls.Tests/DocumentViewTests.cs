@@ -172,7 +172,7 @@ public class DocumentViewTests
         Assert.True(x + dx - inkRight is >= -2 and <= 6, $"ink ends at {inkRight}, caret at {x + dx}");
     }
 
-    private static bool IsBackground(System.Drawing.Color c) => c.R == 0x8A && c.G == 0x8F && c.B == 0x99;
+    private static bool IsBackground(System.Drawing.Color c) => ViewColors.Paper.Desk is var d && (c.R, c.G, c.B) == (d.R, d.G, d.B);
 
     [Fact]
     public void Long_documents_scroll_and_zoom_changes_the_page_size()

@@ -25,6 +25,8 @@ public sealed partial class MainForm
     private ToolStripMenuItem? redoItem;
     private readonly List<ToolStripMenuItem> revealPositionItems = [];
     private readonly List<ToolStripMenuItem> workspaceItems = [];
+    private readonly List<ToolStripMenuItem> themeItems = [];
+    private ToolStripMenuItem? darkPageItem;
 
     // A menu item for a command. The keys come from the workspace (KeyMap).
     private ToolStripMenuItem Item(string command, string text, Action handler)
@@ -34,9 +36,6 @@ public sealed partial class MainForm
         commands.Add(command, new(text.Replace("&", "", StringComparison.Ordinal).TrimEnd('.'), handler, item, text.EndsWith("...", StringComparison.Ordinal)));
         return item;
     }
-
-    // A feature that is not built yet: the item is shown disabled so the menu is complete but nothing pretends to work.
-    private static ToolStripMenuItem Unbuilt(string text) => new(text) { Enabled = false };
 
     private static ToolStripMenuItem SubMenu(string text, params ToolStripItem[] items)
     {
@@ -72,8 +71,6 @@ public sealed partial class MainForm
             Item("File.Print", "&Print...", PrintDocument),
             Item("File.PrintPreview", "Print Pre&view", PrintPreview),
             Sep(),
-            Unbuilt("Document &Properties..."),
-            Sep(),
             Item("File.Exit", "E&xit", Close)));
 
         menu.Items.Add(SubMenu("&Edit",
@@ -83,7 +80,6 @@ public sealed partial class MainForm
             Item("Edit.Cut", "Cu&t", () => view.Cut()),
             Item("Edit.Copy", "&Copy", () => view.Copy()),
             Item("Edit.Paste", "&Paste", () => view.Paste()),
-            Unbuilt("Paste &Special..."),
             Sep(),
             Item("Edit.SelectAll", "Select &All", () => view.SelectAll()),
             Sep(),
@@ -115,6 +111,11 @@ public sealed partial class MainForm
         workspaceItems.Add(Item("Workspace.WordLike", "&Word-like Keys", () => SetWorkspace(Workspace.WordLike)));
         workspaceItems.Add(Item("Workspace.Classic", "&Classic (blue screen)", () => SetWorkspace(Workspace.Classic)));
 
+        themeItems.Clear();
+        foreach (var (text, choice) in new[] { ("&System", ThemeChoice.System), ("&Light", ThemeChoice.Light), ("&Dark", ThemeChoice.Dark) })
+            themeItems.Add(Item("Theme." + choice, text, () => SetTheme(choice)));
+        darkPageItem = Item("View.DarkPage", "Dark &Page", () => SetDarkPage(!settings.DarkPage));
+
         menu.Items.Add(SubMenu("&View",
             draftItem,
             pageItem,
@@ -135,8 +136,9 @@ public sealed partial class MainForm
             rulerItem,
             guidelinesItem,
             shadowItem,
-            Unbuilt("&Toolbars..."),
-            Unbuilt("Show &Symbols")));
+            Sep(),
+            SubMenu("T&heme", [.. themeItems, Sep(), darkPageItem]),
+            Item("View.SearchCommands", "Search Co&mmands...", OpenSearch)));
 
         menu.Items.Add(SubMenu("&Insert",
             Item("Insert.Date", "&Date/Time", InsertDate),
@@ -235,11 +237,7 @@ public sealed partial class MainForm
             Sep(),
             Item("Tools.Settings", "Se&ttings...", ShowSettings)));
 
-        windowMenu = SubMenu("&Window",
-            Unbuilt("&Cascade"),
-            Unbuilt("Tile &Horizontally"),
-            Unbuilt("Tile &Vertically"),
-            Sep());
+        windowMenu = SubMenu("&Window");
         menu.Items.Add(windowMenu);
 
         menu.Items.Add(SubMenu("&Help",
@@ -250,7 +248,7 @@ public sealed partial class MainForm
     private void RebuildWindowMenu()
     {
         if (windowMenu is null) return;
-        while (windowMenu.DropDownItems.Count > 4) windowMenu.DropDownItems.RemoveAt(4);
+        while (windowMenu.DropDownItems.Count > 0) windowMenu.DropDownItems.RemoveAt(0);
         for (var i = 0; i < documents.Count; i++)
         {
             var doc = documents[i];

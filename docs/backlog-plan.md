@@ -91,6 +91,11 @@ neither read nor written: that needs samples.
 - Blocked until someone with WordPerfect supplies pairs of the same document saved with and without a password. Even
   then it may not succeed. Writing encrypted files should not be attempted without a way to open them in WordPerfect.
 
+## New user interface
+
+Designed in `ui-redesign.md`, with a plan of ten steps. Steps 1 to 3 (colours, command bar, Search commands) are built; next is step 4,
+tabs and the status bar.
+
 ## Still open inside the core scope
 
 Smaller than most of the above, and worth doing first if file fidelity matters more than features: parallel

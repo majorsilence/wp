@@ -26,6 +26,12 @@ internal sealed class AppSettings
     /// <summary>Gets or sets the keys and look of the window.</summary>
     public Workspace Workspace { get; set; } = Workspace.Standard;
 
+    /// <summary>Gets or sets whether the window is light or dark.</summary>
+    public ThemeChoice Theme { get; set; } = ThemeChoice.System;
+
+    /// <summary>Gets or sets whether the page is dark too when the window is. Only for the screen: printing and PDF are always on white.</summary>
+    public bool DarkPage { get; set; }
+
     /// <summary>Gets or sets whether Tools > Grammar Check may be used. It needs a LanguageTool server.</summary>
     public bool GrammarCheck { get; set; }
 
@@ -43,6 +49,7 @@ internal sealed class AppSettings
     {
         AutosaveSeconds = Math.Clamp(AutosaveSeconds, 10, 3600);
         if (!Enum.IsDefined(View)) View = ViewMode.Page;
+        if (!Enum.IsDefined(Theme)) Theme = ThemeChoice.System;
         if (!Enum.IsDefined(Workspace)) Workspace = Workspace.Standard;
         if (string.IsNullOrWhiteSpace(GrammarAddress)) GrammarAddress = GrammarClient.DefaultAddress;
         if (string.IsNullOrWhiteSpace(GrammarLanguage)) GrammarLanguage = GrammarClient.AutoLanguage;
