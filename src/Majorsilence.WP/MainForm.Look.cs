@@ -15,12 +15,8 @@ public sealed partial class MainForm
         var palette = WindowTheme.For(settings.Theme);
         var classic = settings.Workspace == Workspace.Classic;
         WindowTheme.Apply(palette);
-        if (current is not null)
-        {
-            // A new theme does not repaint the title bar (see docs/forms-gaps.md); a new title does.
-            Text += " ";
-            UpdateTitle();
-        }
+        // A new theme does not repaint the title bar, nor the buttons on it (see docs/forms-gaps.md).
+        TitleBar.Invalidate(true);
 
         bar.Palette = tabs.Palette = ruler.Palette = search.Palette = searchButton.Palette = palette;
         reveal.Palette = statusLine.Palette = classic ? Palette.Blue : palette;

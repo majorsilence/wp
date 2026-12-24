@@ -190,6 +190,21 @@ public sealed class TabsAndStatusTests : IDisposable
     }
 
     [Fact]
+    public void A_right_click_on_the_page_keeps_the_selection_and_offers_the_clipboard()
+    {
+        using var form = Open("One");
+        form.View.Select(4, 8);
+        Click(form.View, new Rectangle(300, 100, 10, 10), MouseButtons.Right);
+        Assert.Equal((4, 8), (form.View.Selection.Start, form.View.Selection.End));
+        var menu = form.PageMenu();
+        Assert.Equal(4, menu.Items.OfType<ToolStripMenuItem>().Count());
+        menu.Items.OfType<ToolStripMenuItem>().First().PerformClick();
+        Assert.Equal("The  of One", form.View.Document.GetText());
+        menu.Items.OfType<ToolStripMenuItem>().Last().PerformClick();
+        Assert.Equal((0, form.View.Document.Count), (form.View.Selection.Start, form.View.Selection.End));
+    }
+
+    [Fact]
     public void Classic_has_its_own_line_and_no_tabs()
     {
         using var form = Open("One", "Two");
@@ -207,6 +222,12 @@ public sealed class TabsAndStatusTests : IDisposable
         Shot(form, "tabs-dark.png");
         using var after = new Majorsilence.Forms.Drawing.Bitmap(new MemoryStream(HeadlessRenderer.CapturePng(form, form.Width, form.Height)));
         Assert.Equal(Palette.Night.Window.ToArgb(), after.GetPixel(300, 18).ToArgb());   // the title bar as well
+        for (var button = 0; button < 3; button++)
+        {
+            var left = form.Width - 1 - 46 * (button + 1);
+            Assert.Contains(Enumerable.Range(left, 46).SelectMany(x => Enumerable.Range(4, 26).Select(y => after.GetPixel(x, y))), c => c.R > 180 && c.G > 180 && c.B > 180);
+        }
+
         form.RunCommand("Theme.Light");
     }
 }

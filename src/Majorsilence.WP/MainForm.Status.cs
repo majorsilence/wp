@@ -15,6 +15,9 @@ public sealed partial class MainForm
     private StatusText savedText = null!;
     private (object? Document, long Version) counted;
 
+    /// <summary>Gets the menu of a right click on the page.</summary>
+    internal ContextMenuStrip PageMenu() => CommandMenu("Edit.Cut", "Edit.Copy", "Edit.Paste", null, "Edit.SelectAll");
+
     // ---- tabs ------------------------------------------------------------------------------------------------------
 
     private void BuildTabs()

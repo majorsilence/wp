@@ -79,7 +79,7 @@ public sealed partial class MainForm : Form
         view.ZoomChanged += (_, _) => UpdateBars();
         view.MouseUp += (_, e) =>
         {
-            if (e.Button == MouseButtons.Right) CommandMenu("Edit.Cut", "Edit.Copy", "Edit.Paste", null, "Edit.SelectAll").Show(view, e.Location);
+            if (e.Button == MouseButtons.Right) PageMenu().Show(view, e.Location);
         };
         reveal.CodeActivated += (_, index) => EditCode(index);
         FormClosing += OnFormClosing;
