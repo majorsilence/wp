@@ -76,7 +76,7 @@ public sealed partial class MainForm : Form
 
         view.SelectionChanged += (_, _) => UpdateBars();
         view.Performed += (name, values, counts) => recorder?.Add(name, values, counts);
-        view.TextBoxActivated += (_, _) => InsertTextBox();
+        view.TextBoxActivated += (_, _) => EditBoxText();
         view.EquationActivated += (_, _) => EditEquation();
         view.FormFieldActivated += (_, _) => EditFormField();
         view.ZoomChanged += (_, _) => UpdateBars();
@@ -217,6 +217,7 @@ public sealed partial class MainForm : Form
 
     private void OnFormClosing(object? sender, FormClosingEventArgs e)
     {
+        panel.CommitTyped();
         foreach (var d in documents.ToArray())
         {
             if (!ConfirmDiscard(d)) { e.Cancel = true; return; }
@@ -479,7 +480,7 @@ public sealed partial class MainForm : Form
                 break;
             }
             case CodeKind.Font or CodeKind.FontSize or CodeKind.Color or CodeKind.LineSpacing:
-                ShowFontDialog();
+                ShowProperties(panel.TextProperties.FontBox);
                 break;
             default:
                 MessageBox.Show(this, $"[{e.RevealName}] cannot be edited yet. Drag it out of Reveal Codes to delete it.", "Edit code", MessageBoxButtons.OK, MessageBoxIcon.Information);

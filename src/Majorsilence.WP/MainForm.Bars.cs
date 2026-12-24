@@ -21,9 +21,9 @@ public sealed partial class MainForm
     private static ComboBox List(int width) => new() { Width = width, Height = 28, TabStop = false, Font = new Majorsilence.Forms.Drawing.Font("Noto Sans", 13f, Majorsilence.Forms.Drawing.FontStyle.Regular, Majorsilence.Forms.Drawing.GraphicsUnit.Pixel) };
 
     // A button for a command; its tip says which key does the same in the current workspace.
-    private CommandBarItem Button(string icon, string name, string command, string? label = null, bool atRight = false, bool labelIfRoom = false)
+    private CommandBarItem Button(string icon, string name, string command, string? label = null, bool atRight = false, bool labelIfRoom = false, string? context = null)
     {
-        var item = bar.Add(new CommandBarItem { Icon = icon, Name = name, Label = label, AtRight = atRight, LabelIfRoom = labelIfRoom, Press = () => RunCommand(command) });
+        var item = bar.Add(new CommandBarItem { Icon = icon, Name = name, Label = label, AtRight = atRight, LabelIfRoom = labelIfRoom, Context = context, Press = () => RunCommand(command) });
         hints.Add((item, name, command));
         return item;
     }
@@ -47,11 +47,11 @@ public sealed partial class MainForm
         return result;
     }
 
-    private void Drop(string? icon, string name, string? label, params string?[] names)
-        => bar.Add(new CommandBarItem { Icon = icon, Name = name, Label = label, Tip = name, Menu = () => CommandMenu(names) });
+    private void Drop(string context, string? icon, string name, string? label, params string?[] names)
+        => bar.Add(new CommandBarItem { Icon = icon, Name = name, Label = label, Context = context, Tip = name, Menu = () => CommandMenu(names) });
 
     // Choosing from a list, or Enter after typing in it, puts it into effect; Esc goes back to the page.
-    private void AddList(ComboBox list, string name, Action<string> apply)
+    private void AddList(ComboBox list, string name, string context, Action<string> apply)
     {
         void Use(string? text)
         {
@@ -69,7 +69,7 @@ public sealed partial class MainForm
             else return;
             e.Handled = true;
         };
-        bar.Add(new CommandBarItem { Name = name, Host = list });
+        bar.Add(new CommandBarItem { Name = name, Host = list, Context = context });
     }
 
     // Shows a value in a list without choosing it. One that is not in the list leaves nothing chosen, so that any line can be.
@@ -80,6 +80,14 @@ public sealed partial class MainForm
         list.Text = text;
     }
 
+    // The order the buttons for justification and position come in, which is not the order of the values.
+    private static readonly Justification[] ButtonOrder = [Justification.Left, Justification.Center, Justification.Right, Justification.Full];
+
+    private readonly List<CommandBarItem> sideButtons = [];
+    private readonly List<CommandBarItem> ownLineButtons = [];
+    private readonly List<CommandBarItem> besideButtons = [];
+    private CommandBarItem tableBold = null!;
+
     private void BuildBar()
     {
         Button("save", "Save", "File.Save");
@@ -87,45 +95,103 @@ public sealed partial class MainForm
         redoButton = Button("redo", "Redo", "Edit.Redo");
         bar.AddLine();
 
-        AddList(styleBox, "Style", name => { if (view.Document.Styles.ContainsKey(name)) view.ApplyStyle(name); });
+        AddList(styleBox, "Style", "text", name => { if (view.Document.Styles.ContainsKey(name)) view.ApplyStyle(name); });
         foreach (var f in new[] { "Times New Roman", "Arial", "Courier New", "Liberation Serif", "Liberation Sans", "DejaVu Serif", "DejaVu Sans", "Georgia", "Verdana" }) fontBox.Items.Add(f);
-        AddList(fontBox, "Font", SetFont);
+        AddList(fontBox, "Font", "text", SetFont);
         foreach (var n in new[] { 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72 }) sizeBox.Items.Add(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        AddList(sizeBox, "Font size", text =>
+        AddList(sizeBox, "Font size", "text", text =>
         {
             if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var points) && points is >= 1 and <= 400) SetFontSize(points);
         });
-        bar.AddLine();
+        Line("text");
 
-        boldButton = Button("bold", "Bold", "Font.Bold");
-        italicButton = Button("italic", "Italic", "Font.Italic");
-        underlineButton = Button("underline", "Underline", "Font.Underline");
-        Drop(null, "More text formatting", "More", "Font.DoubleUnderline", "Font.Strikeout", "Font.Superscript", "Font.Subscript", "Font.SmallCaps", "Font.Redline", null, "Format.CopyFormat", "Format.ApplyFormat", null, "Format.Font");
-        bar.AddLine();
+        boldButton = Button("bold", "Bold", "Font.Bold", context: "text");
+        italicButton = Button("italic", "Italic", "Font.Italic", context: "text");
+        underlineButton = Button("underline", "Underline", "Font.Underline", context: "text");
+        Drop("text", null, "More text formatting", "More", "Font.DoubleUnderline", "Font.Strikeout", "Font.Superscript", "Font.Subscript", "Font.SmallCaps", "Font.Redline", null, "Format.CopyFormat", "Format.ApplyFormat", null, "Format.Font");
+        Line("text");
 
         foreach (var (icon, name, command) in new[]
                  {
                      ("left", "Left justification", "Justify.Left"), ("center", "Center", "Justify.Center"),
                      ("right", "Right justification", "Justify.Right"), ("full", "Full justification", "Justify.Full"),
                  })
-            justifyButtons.Add(Button(icon, name, command));
-        bar.AddLine();
+            justifyButtons.Add(Button(icon, name, command, context: "text"));
+        Line("text");
 
-        Button("bullets", "Bullets", "Insert.Bullets");
-        Button("numbers", "Numbering", "Insert.Numbering");
-        Drop("spacing", "Line spacing", null, "Spacing.Single", "Spacing.OneAndHalf", "Spacing.Double");
-        bar.AddLine();
-        Drop("plus", "Insert", "Insert", "Insert.Table", "Insert.Image", "Insert.TextBox", "Insert.Equation", "Insert.FormField", "Insert.HorizontalLine", "Insert.Symbol", null,
+        Button("bullets", "Bullets", "Insert.Bullets", context: "text");
+        Button("numbers", "Numbering", "Insert.Numbering", context: "text");
+        Drop("text", "spacing", "Line spacing", null, "Spacing.Single", "Spacing.OneAndHalf", "Spacing.Double");
+        Line("text");
+        Drop("text", "plus", "Insert", "Insert", "Insert.Table", "Insert.Image", "Insert.TextBox", "Insert.Equation", "Insert.FormField", "Insert.HorizontalLine", "Insert.Symbol", null,
             "Insert.Date", "Insert.PageBreak", "Insert.ColumnBreak", null, "Insert.Footnote", "Insert.Endnote", "Insert.PageNumber", "Insert.HeaderA", "Insert.FooterA");
 
+        BuildObjectBars();
         revealButton = Button("codes", "Reveal Codes", "View.RevealCodes", "Reveal Codes", true, true);
         bar.LeaveRequested += (_, _) => view.Focus();
     }
+
+    private void Line(string context) => bar.Add(new CommandBarItem { Context = context });
+
+    // What the bar holds for a table, a picture, a text box, an equation or a form field. It starts by saying which it is.
+    private void BuildObjectBars()
+    {
+        foreach (var (context, title) in new[] { ("table", "Table"), ("box", "Text box"), ("picture", "Picture"), ("equation", "Equation"), ("field", "Form field") })
+            bar.Add(new CommandBarItem { Name = title + " commands", Label = title, Context = context });
+
+        Button("rowadd", "Insert row", "Table.InsertRow", "Insert row", context: "table");
+        Button("join", "Join cell with the next", "Table.JoinCell", "Join", context: "table");
+        Button("split", "Split cell", "Table.SplitCell", "Split", context: "table");
+        Line("table");
+        Drop("table", "table", "Borders", "Borders", "TableBorders.Grid", "TableBorders.Outside", "TableBorders.None");
+        Drop("table", "fill", "Fill", "Fill", "TableFill.Blue", "TableFill.Sand", "TableFill.Grey", "TableFill.Rose", null, "TableFill.None");
+        Button("sum", "Formula", "Table.Formula", "Formula", context: "table");
+        Line("table");
+        foreach (var (icon, name, command) in new[] { ("left", "Left justification", "Justify.Left"), ("center", "Center", "Justify.Center"), ("right", "Right justification", "Justify.Right") })
+            justifyButtons.Add(Button(icon, name, command, context: "table"));
+        tableBold = Button("bold", "Bold", "Font.Bold", context: "table");
+        Line("table");
+        Button("trash", "Delete table", "Table.Delete", "Delete", context: "table");
+
+        foreach (var context in new[] { "box", "picture" })
+        {
+            Line(context);
+            foreach (var (icon, name, command) in new[] { ("bleft", "Left", "Object.Left"), ("bcenter", "Center", "Object.Center"), ("bright", "Right", "Object.Right") })
+                sideButtons.Add(Button(icon, name, command, context: context));
+            Line(context);
+            ownLineButtons.Add(Button("alone", "On a line of its own", "Object.OwnLine", context: context));
+            besideButtons.Add(Button("wrap", "Text beside it", "Object.Beside", context: context));
+            Line(context);
+            if (context == "box") Button("edit", "Edit text", "Object.Edit", "Edit text", context: context);
+            Button("trash", "Delete", "Object.Delete", "Delete", context: context);
+        }
+
+        foreach (var context in new[] { "equation", "field" })
+        {
+            Button("edit", "Edit", "Object.Edit", "Edit", context: context);
+            Button("trash", "Delete", "Object.Delete", "Delete", context: context);
+        }
+    }
+
+    // What is being worked on: a selected object, else the table the caret is in, else text.
+    private string WorkingOn()
+        => view.SelectedObject is >= 0 and var at
+            ? view.Document[at].Kind switch { CodeKind.TextBox => "box", CodeKind.Picture => "picture", CodeKind.Equation => "equation", _ => "field" }
+            : view.TableFormat() is not null ? "table" : "text";
 
     // The style whose formatting the text has, or nothing: documents keep the formatting of a style, not its name.
     private string StyleOf(TextState state)
         => view.Document.Styles.FirstOrDefault(s => s.Value is var f && f.FontName == state.FontName && Math.Abs(f.FontSize - state.FontSize) < 0.05 && f.Attributes == state.Attributes
             && f.Color == state.Color && f.Justification == state.Justification && Math.Abs(f.LineSpacing - state.LineSpacing) < 0.005).Key ?? "";
+
+    // With a selection, the formatting shown is that of its first character, after the codes in front of it.
+    private TextState CurrentState()
+    {
+        var (s, e) = view.Selection;
+        var at = s;
+        while (at < e && !view.Document[at].IsChar) at++;
+        return at < e ? view.Document.StateAt(at) : view.StateAtCaret;
+    }
 
     /// <summary>Brings the bars and menus in line with the caret and selection.</summary>
     private void UpdateBars()
@@ -134,12 +200,7 @@ public sealed partial class MainForm
         updatingBars = true;
         try
         {
-            var state = view.StateAtCaret;
-            var (s, e) = view.Selection;
-            // With a selection, the formatting shown is that of its first character, after the codes in front of it.
-            var at = s;
-            while (at < e && !view.Document[at].IsChar) at++;
-            if (at < e) state = view.Document.StateAt(at);
+            var state = CurrentState();
             boldButton.Checked = state.Has(Attr.Bold);
             italicButton.Checked = state.Has(Attr.Italic);
             underlineButton.Checked = state.Has(Attr.Underline);
@@ -155,8 +216,17 @@ public sealed partial class MainForm
             }
 
             Display(styleBox, StyleOf(state));
-            for (var i = 0; i < justifyButtons.Count; i++) justifyButtons[i].Checked = (int)state.Justification == i;
-            for (var i = 0; i < justifyItems.Count; i++) justifyItems[i].Checked = (int)state.Justification == (i == 4 ? 4 : i);
+            // The first four are for text, the last three for a table.
+            for (var i = 0; i < justifyButtons.Count; i++) justifyButtons[i].Checked = state.Justification == ButtonOrder[i < 4 ? i : i - 4];
+            tableBold.Checked = state.Has(Attr.Bold);
+            bar.Context = settings.Workspace == Workspace.Classic ? "text" : WorkingOn();
+            if (view.SelectedObject >= 0)
+            {
+                for (var i = 0; i < sideButtons.Count; i++) sideButtons[i].Checked = view.ObjectSide == ButtonOrder[i % 3];
+                foreach (var button in ownLineButtons) button.Checked = !view.ObjectBeside;
+                foreach (var button in besideButtons) button.Checked = view.ObjectBeside;
+            }
+            for (var i = 0; i < justifyItems.Count; i++) justifyItems[i].Checked = state.Justification == (i < 4 ? ButtonOrder[i] : Justification.FullAllLines);
             draftItem!.Checked = view.Mode == ViewMode.Draft;
             pageItem!.Checked = view.Mode == ViewMode.Page;
             quickCorrectItem!.Checked = view.QuickCorrectEnabled;

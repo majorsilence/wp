@@ -31,6 +31,9 @@ public sealed class CommandBarItem
     /// <summary>Gets the control shown in its place, such as a list of fonts.</summary>
     public Control? Host { get; init; }
 
+    /// <summary>Gets what has to be worked on for it to be there (see <see cref="CommandBar.Context"/>), or null for always.</summary>
+    public string? Context { get; init; }
+
     /// <summary>Gets whether it goes at the right end.</summary>
     public bool AtRight { get; init; }
 
@@ -45,7 +48,8 @@ public sealed class CommandBarItem
 
     internal string? ShownLabel { get; set; }
     internal bool IsButton => Press is not null || Menu is not null;
-    internal bool IsLine => !IsButton && Host is null;
+    internal bool IsTitle => !IsButton && Host is null && Label is not null;
+    internal bool IsLine => !IsButton && Host is null && Label is null;
 
     /// <summary>Gets where it is on the bar; empty when there is no room for it.</summary>
     public Rectangle Bounds { get; internal set; }
@@ -62,7 +66,9 @@ public class CommandBar : Control, IAutomationStateProvider
     private readonly Font font = new("Noto Sans", 13f, FontStyle.Regular, GraphicsUnit.Pixel);
     private readonly ToolTip tips = new();
     private readonly CommandBarItem more;
+    private readonly Font bold = new("Noto Sans", 13f, FontStyle.Bold, GraphicsUnit.Pixel);
     private Palette palette = Palette.Light;
+    private string context = "";
     private CommandBarItem? hover;
     private CommandBarItem? current;
     private CommandBarItem? tipped;
@@ -83,10 +89,25 @@ public class CommandBar : Control, IAutomationStateProvider
     public event EventHandler? LeaveRequested;
 
     /// <summary>Gets the items, in order.</summary>
-    public IReadOnlyList<CommandBarItem> Items => items;
+    public IReadOnlyList<CommandBarItem> Items => [.. items.Where(Belongs)];
+
+    /// <summary>Gets or sets what is being worked on; only the items for that and those for everything are shown.</summary>
+    public string Context
+    {
+        get => context;
+        set
+        {
+            if (context == value) return;
+            context = value;
+            hover = pressed = current = null;
+            Arrange();
+        }
+    }
+
+    private bool Belongs(CommandBarItem item) => item.Context is null || item.Context == context;
 
     /// <summary>Gets the items there was no room for.</summary>
-    public IReadOnlyList<CommandBarItem> Hidden => [.. items.Where(i => !i.IsLine && i.Bounds.IsEmpty)];
+    public IReadOnlyList<CommandBarItem> Hidden => [.. items.Where(i => Belongs(i) && !i.IsLine && !i.IsTitle && i.Bounds.IsEmpty)];
 
     /// <summary>Gets or sets the colours.</summary>
     public Palette Palette
@@ -129,6 +150,13 @@ public class CommandBar : Control, IAutomationStateProvider
     {
         if (item.Host is { } host) return host.Width + 4;
         if (item.IsLine) return 13;
+        if (item.IsTitle)
+        {
+            using var picture = new Bitmap(1, 1);
+            using var measure = Graphics.FromImage(picture);
+            return (int)Math.Ceiling(measure.MeasureRunWidth(item.Label!, bold)) + 14;
+        }
+
         using var bitmap = new Bitmap(1, 1);
         using var g = Graphics.FromImage(bitmap);
         var text = item.ShownLabel is { } label ? (int)Math.Ceiling(g.MeasureRunWidth(label, font)) + 4 : 0;
@@ -152,18 +180,25 @@ public class CommandBar : Control, IAutomationStateProvider
     private void Arrange()
     {
         if (more is null) return;   // the base class can lay out before the constructor is done
-        foreach (var item in items) item.ShownLabel = item.Label;
-        if (items.Sum(WidthOf) > Width - 2 * Edge)
-            foreach (var item in items.Where(i => i.LabelIfRoom)) item.ShownLabel = null;
+        var here = items.Where(Belongs).ToList();
+        foreach (var item in items.Where(i => !Belongs(i)))
+        {
+            item.Bounds = Rectangle.Empty;
+            item.Host?.Visible = false;
+        }
+
+        foreach (var item in here) item.ShownLabel = item.Label;
+        if (here.Sum(WidthOf) > Width - 2 * Edge)
+            foreach (var item in here.Where(i => i.LabelIfRoom)) item.ShownLabel = null;
         var right = Width - Edge;
-        foreach (var item in items.Where(i => i.AtRight).Reverse())
+        foreach (var item in here.Where(i => i.AtRight).Reverse())
         {
             var w = WidthOf(item);
             right -= w;
             Place(item, right, w);
         }
 
-        var left = items.Where(i => !i.AtRight).ToList();
+        var left = here.Where(i => !i.AtRight).ToList();
         var fits = left.Sum(WidthOf) <= right - Edge;
         var room = fits ? right : right - WidthOf(more);
         var x = Edge;
@@ -240,6 +275,13 @@ public class CommandBar : Control, IAutomationStateProvider
             {
                 using var ring = new Pen(palette.Accent, 2);
                 g.DrawRoundedRectangle(ring, b.X + 1, b.Y + 1, b.Width - 2, b.Height - 2, 4);
+            }
+
+            if (item.IsTitle)
+            {
+                using var accent = new SolidBrush(palette.Accent);
+                g.DrawRun(item.Label!, bold, accent, b.X + 4, b.Y + b.Height / 2f + 4.7f);
+                continue;
             }
 
             var color = !item.Enabled ? palette.Mark : item.Checked ? palette.Accent : palette.Text;
@@ -374,6 +416,7 @@ public class CommandBar : Control, IAutomationStateProvider
         if (disposing)
         {
             font.Dispose();
+            bold.Dispose();
             tips.Dispose();
         }
 

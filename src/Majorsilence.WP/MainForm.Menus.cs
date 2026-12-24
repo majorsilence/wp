@@ -179,7 +179,7 @@ public sealed partial class MainForm
         }
 
         menu.Items.Add(SubMenu("F&ormat",
-            Item("Format.Font", "&Font...", ShowFontDialog),
+            Item("Format.Font", "&Font...", () => ShowProperties(panel.TextProperties.FontBox)),
             SubMenu("&Text",
                 boldItem,
                 italicItem,
@@ -207,14 +207,32 @@ public sealed partial class MainForm
             Item("Format.DoubleIndent", "Dou&ble Indent", () => InsertCode(new Element(CodeKind.IndentBoth))),
             Item("Format.HangingIndent", "&Hanging Indent", () => { InsertCode(new Element(CodeKind.Indent)); InsertCode(new Element(CodeKind.BackTab)); }),
             Item("Format.CenterLine", "Ce&nter Line", () => InsertCode(new Element(CodeKind.Center))),
-            Item("Format.FlushRight", "Flus&h Right", () => InsertCode(new Element(CodeKind.FlushRight)))));
+            Item("Format.FlushRight", "Flus&h Right", () => InsertCode(new Element(CodeKind.FlushRight))),
+            SubMenu("&Object",
+                Item("Object.Left", "&Left", () => view.PlaceObject(Justification.Left, view.ObjectBeside)),
+                Item("Object.Center", "&Center", () => view.PlaceObject(Justification.Center, view.ObjectBeside)),
+                Item("Object.Right", "&Right", () => view.PlaceObject(Justification.Right, view.ObjectBeside)),
+                Item("Object.OwnLine", "On a Line of Its &Own", () => view.PlaceObject(view.ObjectSide, false)),
+                Item("Object.Beside", "Text &Beside It", () => view.PlaceObject(view.ObjectSide, true)),
+                Item("Object.Edit", "&Edit...", EditObject),
+                Item("Object.Delete", "&Delete", () => view.DeleteObject()))));
 
         menu.Items.Add(SubMenu("T&able",
             Item("Table.Create", "&Create...", CreateTable),
             Item("Table.InsertRow", "Insert &Row", () => view.InsertTableRow()),
             Item("Table.NextCell", "&Next Cell", () => view.MoveToCell(1)),
-            Item("Table.Format", "&Format...", ShowTableFormat),
-            Item("Table.Borders", "&Borders / Fill...", ShowTableFormat),
+            Item("Table.Format", "&Format...", () => ShowProperties(panel.TableProperties.WidthsBox)),
+            Item("Table.Borders", "&Borders / Fill...", () => ShowProperties(panel.TableProperties.BordersBox)),
+            SubMenu("Border &Lines",
+                Item("TableBorders.Grid", "&Every Cell", () => view.SetTableFormat(view.TableFormat()?.Widths, TableBorders.Grid)),
+                Item("TableBorders.Outside", "&Outside Only", () => view.SetTableFormat(view.TableFormat()?.Widths, TableBorders.Outside)),
+                Item("TableBorders.None", "&None", () => view.SetTableFormat(view.TableFormat()?.Widths, TableBorders.None))),
+            SubMenu("Cell F&ill",
+                Item("TableFill.Blue", "&Blue", () => view.SetTableFill(TableScope.Cell, 0xD6EAF0)),
+                Item("TableFill.Sand", "&Sand", () => view.SetTableFill(TableScope.Cell, 0xF5E6C4)),
+                Item("TableFill.Grey", "&Grey", () => view.SetTableFill(TableScope.Cell, 0xE0E4E4)),
+                Item("TableFill.Rose", "&Rose", () => view.SetTableFill(TableScope.Cell, 0xF5D5D0)),
+                Item("TableFill.None", "&No Fill", () => view.SetTableFill(TableScope.Cell, -1))),
             Item("Table.JoinCell", "&Join Cell Right", () => view.JoinCellRight()),
             Item("Table.SplitCell", "&Split Cell", () => view.SplitCell()),
             Item("Table.Delete", "&Delete Table", () => view.DeleteTable()),
@@ -334,18 +352,6 @@ public sealed partial class MainForm
         }
     }
 
-    private void InsertTextBox()
-    {
-        // With the caret next to a text box, the dialog changes that box.
-        var at = view.TextBoxNearCaret();
-        var existing = at >= 0 ? view.Document[at].Data as TextBoxData : null;
-        var alignment = at >= 0 ? view.Document[at].Value switch { 1 => Justification.Center, 2 => Justification.Right, _ => Justification.Left } : Justification.Left;
-        using var dialog = new TextBoxDialog(existing?.Text ?? "", existing?.Width ?? 3, alignment, existing?.Floating ?? false);
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        if (at >= 0) view.EditTextBox(at, dialog.BoxText, dialog.BoxWidth, dialog.Alignment, dialog.Floating);
-        else view.InsertTextBox(dialog.BoxText, dialog.BoxWidth, dialog.Alignment, dialog.Floating);
-    }
-
     private void AskPage()
     {
         var pages = view.TextLayout.Pages.Count;
@@ -360,21 +366,6 @@ public sealed partial class MainForm
         page = Math.Clamp(page, 1, view.TextLayout.Pages.Count);
         var first = view.TextLayout.Pages[page - 1].Lines.FirstOrDefault();
         view.CaretIndex = first?.Start ?? view.Document.Count;
-    }
-
-    private void ShowFontDialog()
-    {
-        using var dialog = new FontDialog();
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var f = dialog.Font;
-        var doc = view.Document;
-        doc.BeginGroup("Font");
-        try
-        {
-            SetFont(f.FamilyName);
-            SetFontSize(f.SizeInPoints);
-        }
-        finally { doc.EndGroup(); }
     }
 
     private void ShowSettings()
@@ -429,33 +420,6 @@ public sealed partial class MainForm
         {
             MessageBox.Show(this, "The picture could not be read: " + e.Message, "Insert Image", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
-    }
-
-    private void ShowTableFormat()
-    {
-        if (view.TableFormat() is not { } current)
-        {
-            MessageBox.Show(this, "Put the caret in a table first.", "Table Format");
-            return;
-        }
-
-        using var dialog = new TableFormatDialog(current.Widths, current.Borders, view.TableHeaderRows);
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        if (dialog.Widths is not { } widths)
-        {
-            MessageBox.Show(this, "Give one width for each column, between 0.2 and 20 inches.", "Table Format");
-            return;
-        }
-
-        if (dialog.FillInvalid)
-        {
-            MessageBox.Show(this, "Give the fill colour as six hex digits (RRGGBB), or 'none'.", "Table Format");
-            return;
-        }
-
-        view.SetTableFormat(widths, dialog.Borders);
-        view.SetHeaderRows(dialog.HeaderRows);
-        if (dialog.Fill is { } fill) view.SetTableFill(dialog.FillScope, fill);
     }
 
     private void ShowSort()

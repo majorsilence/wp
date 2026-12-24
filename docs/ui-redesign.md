@@ -244,14 +244,17 @@ Steps 1 to 3 already remove most of the dated look. A macro that names a command
 
 ## Built so far
 
-Steps 1 to 5. What differs from the design for now:
+Steps 1 to 6. What differs from the design for now:
 
 - the outline commands are only in the menu and in Search commands, not beside Numbering
 - the style list is empty when the text looks like none of the styles, because a document keeps the formatting of a style and not its name
 - when there are too many tabs, those without room are in a list at the end; a dot marks a document with changes that are not saved
-- the panel has the two sections that are built, Find and Review; the icons of the others come with their steps
+- the panel has the three sections that are built, Properties, Find and Review; the icons of the others come with their steps
 - Redaction is the fourth page of Review, called Redact so that the names fit
 - a click on the Grammar tab sends nothing to the grammar server; its Check button and the command do
 - F6 does not go to Reveal Codes, which does nothing with keys
 - what is replaced from the Spelling, Grammar and Thesaurus pages is not written into a macro being recorded, as with the dialogs before
-- the status line does not name the object the caret is in yet (step 6)
+- in Properties, positions are chosen from a list and fill colours from named buttons, column widths are still typed as one list, and a picture's height is not shown (it keeps its shape)
+- pictures and boxes have no handles to drag; their width is typed
+- the Fill button of the command bar fills the cell; a row, column or the whole table is filled from the panel
+- Page, Columns and Tabs are not in Properties yet (step 7)

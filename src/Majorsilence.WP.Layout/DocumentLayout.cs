@@ -313,7 +313,9 @@ public sealed class DocumentLayout
     public const double CellPad = 4;
 
     private static bool SameTable(ParagraphLayout old, ParagraphLayout ctx)
-        => old.TableStart == ctx.TableStart && old.TableCols == ctx.TableCols && old.TableRows == ctx.TableRows && old.Cell == ctx.Cell;
+        => old.TableStart == ctx.TableStart && old.TableCols == ctx.TableCols && old.TableRows == ctx.TableRows && old.Cell == ctx.Cell
+           // Its widths, borders, joins and fill reach every cell.
+           && ReferenceEquals(old.TableDef, ctx.TableDef) && old.TableBorders == ctx.TableBorders;
 
     // Works out which table cell a paragraph starting at `start` is in, from the paragraph before it. Returned as an empty ParagraphLayout carrying the context.
     // A table's column widths in points, shrunk to fit the text width; null when the table has none of its own.

@@ -55,7 +55,7 @@ public sealed record ViewColors(Color Page, Color Ink, Color Selection, Color De
 /// Shows and edits a <see cref="WpDocument"/>: pages, the text on them, a caret and a selection. The caret is an index into
 /// the document's element list, so it can sit between codes as well as between characters.
 /// </summary>
-public class DocumentView : Control
+public partial class DocumentView : Control
 #if FORMS_TEXT_INPUT
     , ITextInputControl
 #endif

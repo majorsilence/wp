@@ -25,6 +25,12 @@ public sealed record PictureData(byte[] Bytes, double Width, double Height) : IF
     /// <summary>Gets where a floating picture placed on the page sits, in points below the top margin, or null when it goes with its paragraph.</summary>
     public double? PageTop { get; init; }
 
+    /// <summary>
+    /// Gets the picture with another size, sitting where its side puts it. What was kept of the file's own code is dropped,
+    /// so that a saved file says the new size and place.
+    /// </summary>
+    public PictureData Changed(double width, double height) => this with { Width = width, Height = height, FloatOffset = 0, FloatDrop = 0, PageTop = null, Wp6 = null };
+
     internal PictureData At(FloatPlace place) => this with { FloatOffset = place.Offset, FloatDrop = place.Drop, PageTop = place.PageTop };
 
     // The box code a picture was read from in a WordPerfect 6 file, and that file's header and packets, which the code

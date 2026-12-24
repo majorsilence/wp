@@ -17,7 +17,70 @@ public sealed partial class MainForm
 
     private SidePanel MakePanel()
         => new(view, name => RunCommand(name),
-            () => settings.GrammarCheck ? new GrammarClient(settings.GrammarAddress, settings.GrammarLanguage, settings.GrammarAllowRemote) : null, SaveRedacted) { Dock = DockStyle.Right };
+            () => settings.GrammarCheck ? new GrammarClient(settings.GrammarAddress, settings.GrammarLanguage, settings.GrammarAllowRemote) : null, SaveRedacted,
+            new PropertyHost(name => RunCommand(name), CurrentState, SetFont, SetFontSize, Say))
+        { Dock = DockStyle.Right };
+
+    // Opens Properties at a field of the page that fits what is selected.
+    private void ShowProperties(Control field)
+    {
+        panel.Show(PanelSection.Properties, null, true);
+        if (field.Parent == panel.Page) field.Focus();
+    }
+
+    // Does what a macro statement says, and writes it down while a macro is recorded.
+    internal void Say(string statement, object[] values)
+    {
+        switch (statement)
+        {
+            case "ObjectWidth": view.SetObjectWidth((double)values[0]); break;
+            case "ObjectText": view.SetObjectText((string)values[0]); break;
+            case "HeaderRows": view.SetHeaderRows((int)(double)values[0]); break;
+            case "TableBorders": view.SetTableFormat(view.TableFormat()?.Widths, Enum.Parse<TableBorders>((string)values[0], true)); break;
+            case "TableColumnWidths":
+                if (view.TableFormat() is { } now && TablePropertiesPage.ParseWidths((string)values[0], now.Widths.Length) is { } widths) view.SetTableFormat(widths, now.Borders);
+                break;
+            case "TableFill":
+                view.SetTableFill(Enum.Parse<TableScope>((string)values[0], true), TablePropertiesPage.ParseColor((string)values[1]) ?? -1);
+                break;
+        }
+
+        recorder?.Add(statement, values);
+        UpdateBars();
+    }
+
+    // A text box near the caret is selected and its text is there to change; otherwise a new one is put in first.
+    private void InsertTextBox()
+    {
+        var at = view.TextBoxNearCaret();
+        if (at < 0)
+        {
+            view.InsertTextBox("Text", 3, Justification.Left);
+            at = view.TextBoxNearCaret();
+        }
+
+        if (at < 0) return;
+        view.Select(at, at + 1);
+        EditBoxText();
+    }
+
+    private void EditBoxText()
+    {
+        ShowProperties(panel.BoxProperties.TextField!);
+        panel.BoxProperties.TextField!.SelectAll();
+    }
+
+    private void EditObject()
+    {
+        if (view.SelectedObject is not (>= 0 and var at)) return;
+        switch (view.Document[at].Kind)
+        {
+            case CodeKind.TextBox: EditBoxText(); break;
+            case CodeKind.Equation: EditEquation(); break;
+            case CodeKind.FormField: EditFormField(); break;
+            default: ShowProperties(panel.PictureProperties.WidthBox); break;
+        }
+    }
 
     private void ConnectPanel()
     {

@@ -11,6 +11,8 @@ namespace Majorsilence.WP;
 /// <summary>What the side panel can show.</summary>
 internal enum PanelSection
 {
+    /// <summary>What is selected: text, a table, a picture or a text box.</summary>
+    Properties,
     /// <summary>Text and codes to find and replace.</summary>
     Find,
     /// <summary>Spelling, grammar, thesaurus and redaction.</summary>
@@ -26,14 +28,16 @@ internal sealed class SidePanel : Control
     private const int Head = 44, TabsHeight = 32;
     private readonly Font title = new("Noto Sans", 15f, FontStyle.Bold, GraphicsUnit.Pixel);
     private readonly PageTabs tabs = new();
+    private readonly DocumentView view;
     private readonly Dictionary<PanelSection, (string Tab, PanelPage Page)[]> sections;
     private readonly Dictionary<PanelSection, int> chosen = [];
     private PanelPage? page;
     private Palette palette = Palette.Light;
     private bool overClose;
 
-    public SidePanel(DocumentView view, Action<string> run, Func<GrammarClient?> grammar, Action<RedactionOptions> saveRedacted)
+    public SidePanel(DocumentView view, Action<string> run, Func<GrammarClient?> grammar, Action<RedactionOptions> saveRedacted, PropertyHost properties)
     {
+        this.view = view;
         Width = PanelWidth;
         Visible = false;
         TabStop = false;
@@ -44,8 +48,15 @@ internal sealed class SidePanel : Control
         Grammar = new GrammarPage(view, grammar);
         Thesaurus = new ThesaurusPage(view);
         Redaction = new RedactionPage(view, run, saveRedacted);
+        TextProperties = new TextPropertiesPage(view, properties);
+        TableProperties = new TablePropertiesPage(view, properties);
+        BoxProperties = new ObjectPropertiesPage(view, properties, true);
+        PictureProperties = new ObjectPropertiesPage(view, properties, false);
+        OtherProperties = new OtherPropertiesPage(view, properties);
         sections = new()
         {
+            // The one that fits what is selected is shown; there are no names to choose from.
+            [PanelSection.Properties] = [("Text", TextProperties), ("Table", TableProperties), ("Text box", BoxProperties), ("Picture", PictureProperties), ("Other", OtherProperties)],
             [PanelSection.Find] = [("Text", FindText), ("Codes", FindCodes)],
             [PanelSection.Review] = [("Spelling", Spelling), ("Grammar", Grammar), ("Thesaurus", Thesaurus), ("Redact", Redaction)],
         };
@@ -64,6 +75,16 @@ internal sealed class SidePanel : Control
 
     /// <summary>Raised when the page should have the focus again.</summary>
     public event Action? LeaveRequested;
+
+    public TextPropertiesPage TextProperties { get; }
+
+    public TablePropertiesPage TableProperties { get; }
+
+    public ObjectPropertiesPage BoxProperties { get; }
+
+    public ObjectPropertiesPage PictureProperties { get; }
+
+    public OtherPropertiesPage OtherProperties { get; }
 
     public FindTextPage FindText { get; }
 
@@ -95,9 +116,11 @@ internal sealed class SidePanel : Control
     /// <param name="section">The section.</param>
     /// <param name="tab">The page in it, or null for the one shown last.</param>
     /// <param name="byCommand">Whether a command asked for this page.</param>
-    public void Show(PanelSection section, int? tab, bool byCommand)
+    public void Show(PanelSection section, int? tab, bool byCommand) => Show(section, tab, byCommand, true);
+
+    private void Show(PanelSection section, int? tab, bool byCommand, bool focus)
     {
-        var index = tab ?? chosen.GetValueOrDefault(section);
+        var index = section == PanelSection.Properties ? Fitting : tab ?? chosen.GetValueOrDefault(section);
         Section = section;
         chosen[section] = index;
         var next = sections[section][index].Page;
@@ -105,13 +128,30 @@ internal sealed class SidePanel : Control
         page = next;
         AccessibleName = section + " panel";
         tabs.Show([.. sections[section].Select(s => s.Tab)], index);
+        tabs.Visible = section != PanelSection.Properties;
         foreach (var p in Pages) p.Visible = p == next;
         Visible = true;
         Arrange();
         Invalidate();
         Changed?.Invoke();
         next.Opened(byCommand);
-        next.First.Focus();
+        if (focus) next.First.Focus();
+    }
+
+    // Which page of Properties fits what is selected.
+    private int Fitting => view.SelectedObject is >= 0 and var at
+        ? view.Document[at].Kind switch { CodeKind.TextBox => 2, CodeKind.Picture => 3, _ => 4 }
+        : view.TableFormat() is not null ? 1 : 0;
+
+    private string Heading => page is PropertyPage properties ? properties.Title : Section.ToString();
+
+    /// <summary>Gets the title at the top.</summary>
+    internal string Title => Heading;
+
+    /// <summary>Puts in what has been typed in Properties and not yet entered.</summary>
+    public void CommitTyped()
+    {
+        if (Visible) (page as PropertyPage)?.CommitTyped();
     }
 
     /// <summary>Closes the panel and goes back to the page.</summary>
@@ -140,7 +180,16 @@ internal sealed class SidePanel : Control
 
     public void Sync()
     {
-        if (Visible) page?.Sync();
+        if (!Visible) return;
+        if (Section == PanelSection.Properties && page != sections[Section][Fitting].Page)
+        {
+            var focused = ContainsFocus;
+            Show(Section, null, false, false);
+            if (!focused) view.Focus();
+            return;
+        }
+
+        page?.Sync();
     }
 
     // ---- keys --------------------------------------------------------------------------------------------------------
@@ -173,7 +222,7 @@ internal sealed class SidePanel : Control
 
     // The controls the Tab key goes through, round and round: it does not leave the panel, Esc does.
     private IEnumerable<Control> Stops
-        => page is null ? [] : new Control[] { tabs }.Concat(page.Controls.Cast<Control>().Where(c => c is not Label && c.Enabled && c.Visible));
+        => page is null ? [] : new Control[] { tabs }.Where(t => t.Visible).Concat(page.Controls.Cast<Control>().Where(c => c is not Label && c.Enabled && c.Visible));
 
     // ---- look --------------------------------------------------------------------------------------------------------
 
@@ -200,7 +249,8 @@ internal sealed class SidePanel : Control
     {
         if (tabs is null) return;   // the base class can size itself before the constructor is done
         tabs.SetBounds(PanelPage.Edge, Head, PanelPage.Inside, TabsHeight);
-        page?.SetBounds(1, Head + TabsHeight, Width - 1, Math.Max(0, Height - Head - TabsHeight));
+        var top = Section == PanelSection.Properties ? Head : Head + TabsHeight;
+        page?.SetBounds(1, top, Width - 1, Math.Max(0, Height - top));
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -211,7 +261,7 @@ internal sealed class SidePanel : Control
         using var line = new Pen(palette.Line, 1);
         using var text = new SolidBrush(palette.Text);
         g.DrawLine(line, 0.5f, 0, 0.5f, Height);
-        g.DrawRun(Section.ToString(), title, text, PanelPage.Edge, 27);
+        g.DrawRun(Heading, title, text, PanelPage.Edge, 27);
         var close = CloseBounds;
         if (overClose)
         {
@@ -372,7 +422,7 @@ internal sealed class PageTabs : Control, IAutomationStateProvider
 /// <summary>The icons at the right edge of the window that open the panel.</summary>
 internal sealed class PanelStrip : Control, IAutomationStateProvider
 {
-    private static readonly (PanelSection Section, string Icon, string Tip)[] Items = [(PanelSection.Find, "find", "Find and replace"), (PanelSection.Review, "review", "Review: spelling, grammar, thesaurus, redaction")];
+    private static readonly (PanelSection Section, string Icon, string Tip)[] Items = [(PanelSection.Properties, "props", "Properties of what is selected"), (PanelSection.Find, "find", "Find and replace"), (PanelSection.Review, "review", "Review: spelling, grammar, thesaurus, redaction")];
     private readonly ToolTip tips = new();
     private Palette palette = Palette.Light;
     private PanelSection? open;

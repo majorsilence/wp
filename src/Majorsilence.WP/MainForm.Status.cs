@@ -1,3 +1,4 @@
+using Majorsilence.WP.Document;
 using Majorsilence.Forms;
 using Majorsilence.WP.Controls;
 
@@ -61,6 +62,18 @@ public sealed partial class MainForm
         UpdateBars();
     }
 
+    // What is selected or worked in, in place of the caret's position, or null in ordinary text.
+    private string? WorkingOnText()
+        => view.SelectedObject is >= 0 and var at
+            ? view.Document[at].Kind switch
+            {
+                CodeKind.TextBox => $"Text box {view.ObjectWidth:0.00}\" wide",
+                CodeKind.Picture => $"Picture {view.ObjectWidth:0.00}\" wide",
+                CodeKind.Equation => "Equation",
+                _ => "Form field",
+            }
+            : view.CaretCell is { } cell ? $"Table row {cell.Row}, column {cell.Column}" : null;
+
     private void UpdateStatus()
     {
         if (current is null || savedText is null) return;
@@ -70,7 +83,7 @@ public sealed partial class MainForm
         var line = page.Top + (at.Top + (at.Line?.Baseline ?? 0)) / 72.0;
         var across = page.Left + at.X / 72.0;
         documentText.Text = classic ? $"Doc {documents.IndexOf(current) + 1}  {current.Title}     F3 Keys   Alt+= Menu" : "";
-        positionText.Text = (classic ? $"Pg {at.Page + 1}" : $"Page {at.Page + 1} of {view.TextLayout.Pages.Count}") + $"   Ln {line:0.00}\"   Pos {across:0.00}\"";
+        positionText.Text = (classic ? $"Pg {at.Page + 1}" : $"Page {at.Page + 1} of {view.TextLayout.Pages.Count}") + "   " + ((classic ? null : WorkingOnText()) ?? $"Ln {line:0.00}\"   Pos {across:0.00}\"");
         modeText.Text = Recording ? "Recording" : view.Block ? "Block on" : view.Typeover ? "Typeover" : "Insert";
         savedText.Text = classic ? "" : current.Document.Modified ? "Not saved" : current.Document.FilePath is null ? "" : "Saved";
         if (classic) (wordText.Text, counted) = ("", default);

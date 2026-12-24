@@ -71,6 +71,14 @@ internal sealed class MacroPlayer : IMacroHost
         Do("InsertFootnote(\"text\")", 1, 1, v => View.InsertFootnote(Text(v[0])));
         Do("InsertEndnote(\"text\")", 1, 1, v => View.InsertFootnote(Text(v[0]), true));
 
+        // ---- tables, pictures and text boxes
+        Do("TableColumnWidths(\"2, 1.5\")", 1, 1, v => form.Say("TableColumnWidths", [Text(v[0])]));
+        Do("TableBorders(\"Grid\")", 1, 1, v => form.Say("TableBorders", [Named<TableBorders>(v[0])]));
+        Do("TableFill(\"Cell\", \"FFEE99\")", 2, 2, v => form.Say("TableFill", [Named<TableScope>(v[0]), Text(v[1])]));
+        Do("HeaderRows(1)", 1, 1, v => form.Say("HeaderRows", [(double)Whole(v[0], 0, 50)]));
+        Do("ObjectWidth(2.5)", 1, 1, v => form.Say("ObjectWidth", [Between(v[0], 0.1, 20)]));
+        Do("ObjectText(\"text\")", 1, 1, v => form.Say("ObjectText", [Text(v[0])]));
+
         // ---- asking and telling
         Do("Message(\"text\")", 1, 1, v => Dialog(() => { ShowMessage(MacroProgram.Text(v[0])); return true; }));
         Add("Ask(\"question\", \"first answer\")", 1, 2, v => Dialog(() => AskText(Text(v[0]), v.Length > 1 ? MacroProgram.Text(v[1]) : "")) ?? throw new MacroStopped());
@@ -179,6 +187,10 @@ internal sealed class MacroPlayer : IMacroHost
     // ---- values --------------------------------------------------------------------------------------------------------
 
     private static string Text(object value) => value as string ?? throw new MacroException(0, "A text is needed here, in quotation marks, not " + MacroProgram.Text(value) + ".");
+
+    private static string Named<T>(object value) where T : struct, Enum
+        => Enum.TryParse<T>(Text(value), true, out var found) && Enum.IsDefined(found) ? found.ToString()
+            : throw new MacroException(0, "One of " + string.Join(", ", Enum.GetNames<T>()) + " is needed here.");
 
     private static bool Truth(object value) => value is bool b ? b : throw new MacroException(0, "True or False is needed here.");
 

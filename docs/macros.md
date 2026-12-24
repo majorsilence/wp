@@ -42,6 +42,8 @@ matter in names. A line goes on to the next while a bracket is open.
 | `AttributeOn("Bold")`, `AttributeOff("Bold")` | also Italic, Underline, DoubleUnderline, Strikeout, Superscript, Subscript, SmallCaps, Redline |
 | `InsertTable(3, 2)`, `InsertFootnote("text")`, `InsertEndnote("text")` | rows and columns; notes |
 | `Message("text")` | shows a message |
+| `TableColumnWidths("2, 1.5")`, `TableBorders("Grid")`, `TableFill("Row", "FFEE99")`, `HeaderRows(1)` | the table at the caret; borders are Grid, Outside or None, fill goes to a Cell, Row, Column or Table, and "none" clears it |
+| `ObjectWidth(2.5)`, `ObjectText("...")` | the selected picture or text box; the width is in inches. `Object.Left`, `Object.Beside` and the like place it |
 | `Font.Bold`, `Insert.Date`, `File.Save` ... | any command of the menus; one with a dialog shows it and waits. Find, Find Code, Spell Check, Grammar Check, Thesaurus and Save Redacted Copy open the side panel, and the macro goes on at once |
 
 The keys take a number for how often: `PosCharNext(3)`. The list at the top of the macro editor has every statement and command.
