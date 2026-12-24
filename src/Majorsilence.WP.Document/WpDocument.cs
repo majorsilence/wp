@@ -58,7 +58,7 @@ public sealed class WpDocument
     public byte[]? Preserved { get; set; }
 
     /// <summary>Gets whether there is something to undo.</summary>
-    public bool CanUndo => undo.Count > 0;
+    public bool CanUndo => undo.Count > 0 || open is { Ops.Count: > 0 };
 
     /// <summary>Gets whether there is something to redo.</summary>
     public bool CanRedo => redo.Count > 0;

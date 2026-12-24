@@ -244,8 +244,9 @@ Steps 1 to 3 already remove most of the dated look. A macro that names a command
 
 ## Built so far
 
-Steps 1 to 3. What differs from the design for now:
+Steps 1 to 4. What differs from the design for now:
 
-- zoom is a menu on the percentage at the right of the status bar, without a slider (step 4)
 - the outline commands are only in the menu and in Search commands, not beside Numbering
 - the style list is empty when the text looks like none of the styles, because a document keeps the formatting of a style and not its name
+- when there are too many tabs, those without room are in a list at the end; a dot marks a document with changes that are not saved
+- the status line does not name the object the caret is in yet (step 6)

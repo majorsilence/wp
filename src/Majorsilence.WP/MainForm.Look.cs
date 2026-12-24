@@ -15,8 +15,15 @@ public sealed partial class MainForm
         var palette = WindowTheme.For(settings.Theme);
         var classic = settings.Workspace == Workspace.Classic;
         WindowTheme.Apply(palette);
-        bar.Palette = ruler.Palette = search.Palette = searchButton.Palette = palette;
-        reveal.Palette = classic ? Palette.Blue : palette;
+        if (current is not null)
+        {
+            // A new theme does not repaint the title bar (see docs/forms-gaps.md); a new title does.
+            Text += " ";
+            UpdateTitle();
+        }
+
+        bar.Palette = tabs.Palette = ruler.Palette = search.Palette = searchButton.Palette = palette;
+        reveal.Palette = statusLine.Palette = classic ? Palette.Blue : palette;
         view.Colors = classic ? ViewColors.BlueScreen : palette.View(settings.DarkPage);
         split.BackColor = classic ? Palette.Blue.Line : palette.Line;
         Invalidate(true);
@@ -50,7 +57,12 @@ public sealed partial class MainForm
     /// <inheritdoc />
     protected override void Dispose(bool disposing)
     {
-        if (disposing) SystemInformation.PrefersDarkColorSchemeChanged -= OnSystemColorsChanged;
+        if (disposing)
+        {
+            SystemInformation.PrefersDarkColorSchemeChanged -= OnSystemColorsChanged;
+            countTimer.Dispose();
+        }
+
         base.Dispose(disposing);
     }
 

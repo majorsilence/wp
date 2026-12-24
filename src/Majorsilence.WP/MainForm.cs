@@ -17,14 +17,15 @@ public enum RevealCodesPosition
     Right,
 }
 
-/// <summary>The application window: menu bar, command bar, ruler, document window, Reveal Codes and application bar.</summary>
+/// <summary>The application window: menu bar, command bar, ruler, document window, Reveal Codes and status line.</summary>
 public sealed partial class MainForm : Form
 {
     private readonly MenuStrip menu = new();
     private readonly CommandBar bar = new() { Dock = DockStyle.Top };
     private readonly CommandSearch search;
     private readonly CommandSearchButton searchButton = new();
-    private readonly StatusStrip appBar = new();
+    private readonly StatusLine statusLine = new() { Dock = DockStyle.Bottom };
+    private readonly DocumentTabs tabs = new() { Dock = DockStyle.Top, Visible = false };
     private readonly SplitContainer split = new() { Dock = DockStyle.Fill };
     private readonly DocumentView view = new();
     private readonly RevealCodesView reveal;
@@ -52,12 +53,14 @@ public sealed partial class MainForm : Form
         BuildMenus();
         AddKeyCommands();
         BuildBar();
-        BuildAppBar();
+        BuildStatusLine();
+        BuildTabs();
 
         Controls.Add(ruler);
+        Controls.Add(tabs);
         Controls.Add(bar);
         Controls.Add(menu);
-        Controls.Add(appBar);
+        Controls.Add(statusLine);
         MainMenuStrip = menu;
         ApplyRevealLayout(false);   // adds the document view
         Controls.Add(searchButton);
@@ -74,6 +77,10 @@ public sealed partial class MainForm : Form
         view.EquationActivated += (_, _) => EditEquation();
         view.FormFieldActivated += (_, _) => EditFormField();
         view.ZoomChanged += (_, _) => UpdateBars();
+        view.MouseUp += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right) CommandMenu("Edit.Cut", "Edit.Copy", "Edit.Paste", null, "Edit.SelectAll").Show(view, e.Location);
+        };
         reveal.CodeActivated += (_, index) => EditCode(index);
         FormClosing += OnFormClosing;
         autosaveTimer.Tick += (_, _) => AutosaveNow();
@@ -162,6 +169,8 @@ public sealed partial class MainForm : Form
     private void UpdateTitle()
     {
         Text = $"{(current.Document.Modified ? "*" : "")}{current.Title} - Majorsilence.WP";
+        UpdateTabs();
+        UpdateStatus();
     }
 
     /// <summary>Opens a document in a new window of the application and shows it.</summary>
@@ -202,10 +211,12 @@ public sealed partial class MainForm : Form
         foreach (var d in documents) FileOperations.DeleteAutosave(d.AutosaveId);
     }
 
-    private void CloseCurrent()
+    private void CloseCurrent() => CloseDocument(current);
+
+    private void CloseDocument(OpenDocument closing)
     {
-        if (!ConfirmDiscard(current)) return;
-        var closing = current;
+        var (shown, at) = (current, documents.IndexOf(closing));
+        if (!ConfirmDiscard(closing)) return;
         FileOperations.DeleteAutosave(closing.AutosaveId);
         closing.Document.Changed -= OnDocumentChanged;
         documents.Remove(closing);
@@ -216,7 +227,7 @@ public sealed partial class MainForm : Form
             current = fresh;
             ShowDocument(fresh);
         }
-        else ShowDocument(documents[^1]);
+        else ShowDocument(shown != closing ? shown : documents[Math.Min(at, documents.Count - 1)]);   // the one that takes its place
     }
 
     private void NewDocument() => OpenDocument(new WpDocument(), NextUntitled());

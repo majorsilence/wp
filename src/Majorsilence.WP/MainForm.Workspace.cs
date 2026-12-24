@@ -47,6 +47,7 @@ public sealed partial class MainForm
         commands.Add("Edit.Cancel", new("Cancel the block", () => { view.Block = false; view.Select(view.CaretIndex, view.CaretIndex); }, null));
         commands.Add("Edit.Replace", new("Replace", ShowFind, null, true));
         commands.Add("Window.Next", new("Next document", () => ShowDocument(documents[(documents.IndexOf(current) + 1) % documents.Count]), null));
+        commands.Add("Window.Previous", new("Previous document", () => ShowDocument(documents[(documents.IndexOf(current) + documents.Count - 1) % documents.Count]), null));
         commands.Add("View.NextArea", new("Go to the command bar or back to the page", () => { if (bar.Visible && !bar.ContainsFocus) bar.EnterBar(); else view.Focus(); }, null));
         commands.Add("View.MenuBar", new("Show or hide the menus", () => { if (settings.Workspace == Workspace.Classic) menu.Visible = !menu.Visible; }, null));
     }
@@ -100,6 +101,7 @@ public sealed partial class MainForm
 
         ApplyColors();
         PlaceSearch();
+        UpdateTabs();
         if (!classic) view.Block = false;
     }
 

@@ -36,7 +36,7 @@ internal static class KeyMap
         (Ctrl | Keys.N, "File.New"), (Ctrl | Keys.O, "File.Open"), (Ctrl | Keys.S, "File.Save"), (Ctrl | Keys.P, "File.Print"), (Alt | Keys.F4, "File.Exit"),
         (Ctrl | Keys.F, "Edit.Find"), (Ctrl | Keys.G, "Edit.GoTo"),
         (Ctrl | Keys.L, "Justify.Left"), (Ctrl | Keys.E, "Justify.Center"), (Ctrl | Keys.R, "Justify.Right"), (Ctrl | Keys.J, "Justify.Full"),
-        (Keys.F6, "View.NextArea"),
+        (Keys.F6, "View.NextArea"), (Ctrl | Keys.Tab, "Window.Next"), (Ctrl | Shift | Keys.Tab, "Window.Previous"),
     ];
 
     private static readonly (Keys Key, string Command)[] StandardKeys =

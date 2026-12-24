@@ -15,5 +15,6 @@ Gaps found and **not** changed:
 - A font sized in pixels comes out 100/96 larger on a printed page (`Graphics.FontScale`: a page has 100 units to the inch), while lines, pictures and positions are at their true size. The app measures the difference and divides it out (`ExactText.Ratio`).
 - The clipboard carries text and images only. RTF and HTML copy and paste are not available.
 - Some `ToolStrip` members (`CanOverflow`, `GripStyle`, `LayoutStyle`) are stubs; the app's bars are plain strips.
-- `StatusStripRenderer` draws label text in the theme colour and ignores `ForeColor` of the label and the strip, so the Classic workspace keeps the status line in its usual colours instead of white on blue.
+- `StatusStripRenderer` draws label text in the theme colour and ignores `ForeColor` of the label and the strip. The app draws its own status line now.
+- Applying a theme does not repaint the title bar a window draws for itself: `Form.OnThemeChanged` goes through `Controls`, which does not have it, so it keeps the old colours until something else repaints it. The app changes the title and back.
 - `CapturePng` includes the window chrome and `ChromeOffset` reports 0; tests find the client origin by scanning for the background colour.

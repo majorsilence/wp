@@ -678,7 +678,7 @@ public sealed partial class MainForm
     private void ShowWordCount()
     {
         var text = view.Document.GetText();
-        var words = text.Split([' ', '\n', '\t', '\f'], StringSplitOptions.RemoveEmptyEntries).Length;
+        var words = WordsIn(text);
         var chars = text.Count(c => !char.IsWhiteSpace(c));
         var paragraphs = text.Split('\n').Count(p => p.Trim().Length > 0);
         MessageBox.Show(this, $"Pages: {view.TextLayout.Pages.Count}\nWords: {words}\nCharacters (without spaces): {chars}\nParagraphs: {paragraphs}",

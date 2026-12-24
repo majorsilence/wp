@@ -17,10 +17,6 @@ public sealed partial class MainForm
     private CommandBarItem redoButton = null!;
     private CommandBarItem revealButton = null!;
     private readonly List<CommandBarItem> justifyButtons = [];
-    private ToolStripStatusLabel documentLabel = null!;
-    private ToolStripStatusLabel modeLabel = null!;
-    private ToolStripStatusLabel positionLabel = null!;
-    private ToolStripStatusLabel zoomLabel = null!;
 
     private static ComboBox List(int width) => new() { Width = width, Height = 28, TabStop = false, Font = new Majorsilence.Forms.Drawing.Font("Noto Sans", 13f, Majorsilence.Forms.Drawing.FontStyle.Regular, Majorsilence.Forms.Drawing.GraphicsUnit.Pixel) };
 
@@ -131,25 +127,10 @@ public sealed partial class MainForm
         => view.Document.Styles.FirstOrDefault(s => s.Value is var f && f.FontName == state.FontName && Math.Abs(f.FontSize - state.FontSize) < 0.05 && f.Attributes == state.Attributes
             && f.Color == state.Color && f.Justification == state.Justification && Math.Abs(f.LineSpacing - state.LineSpacing) < 0.005).Key ?? "";
 
-    private void BuildAppBar()
-    {
-        documentLabel = new ToolStripStatusLabel("Document1") { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
-        modeLabel = new ToolStripStatusLabel("Insert") { AutoSize = false, Width = 70 };
-        positionLabel = new ToolStripStatusLabel("Pg 1 Ln 1.00\" Pos 1.00\"") { AutoSize = false, Width = 210, TextAlign = ContentAlignment.MiddleRight };
-        zoomLabel = new ToolStripStatusLabel("100%") { AutoSize = false, Width = 60, TextAlign = ContentAlignment.MiddleRight, ToolTipText = "Zoom" };
-        zoomLabel.Click += (_, _) => ZoomMenu().Show(appBar, new Point(Math.Max(0, appBar.Width - 170), 0));
-        appBar.Items.Add(documentLabel);
-        appBar.Items.Add(modeLabel);
-        appBar.Items.Add(positionLabel);
-        appBar.Items.Add(zoomLabel);
-    }
-
-    private ContextMenuStrip ZoomMenu() => CommandMenu("Zoom.50", "Zoom.75", "Zoom.100", "Zoom.150", "Zoom.200", null, "Zoom.PageWidth", "Zoom.FullPage");
-
-    /// <summary>Brings the toolbars, menus and application bar in line with the caret and selection.</summary>
+    /// <summary>Brings the bars and menus in line with the caret and selection.</summary>
     private void UpdateBars()
     {
-        if (view is null || positionLabel is null) return;
+        if (view is null || undoItem is null) return;
         updatingBars = true;
         try
         {
@@ -176,8 +157,6 @@ public sealed partial class MainForm
             Display(styleBox, StyleOf(state));
             for (var i = 0; i < justifyButtons.Count; i++) justifyButtons[i].Checked = (int)state.Justification == i;
             for (var i = 0; i < justifyItems.Count; i++) justifyItems[i].Checked = (int)state.Justification == (i == 4 ? 4 : i);
-            zoomLabel.Text = Math.Round(view.Zoom * 100).ToString(System.Globalization.CultureInfo.InvariantCulture) + "%";
-
             draftItem!.Checked = view.Mode == ViewMode.Draft;
             pageItem!.Checked = view.Mode == ViewMode.Page;
             quickCorrectItem!.Checked = view.QuickCorrectEnabled;
@@ -197,14 +176,8 @@ public sealed partial class MainForm
             darkPageItem!.Checked = settings.DarkPage;
             bar.Invalidate();
 
-            var c = view.TextLayout.Locate(view.CaretIndex);
-            var page = view.Document.Page;
-            var lineInches = page.Top + (c.Top + (c.Line?.Baseline ?? 0) - 0) / 72.0;
-            var posInches = page.Left + c.X / 72.0;
-            positionLabel.Text = $"Pg {c.Page + 1} Ln {lineInches:0.00}\" Pos {posInches:0.00}\"";
-            modeLabel.Text = Recording ? "Recording" : view.Block ? "Block on" : view.Typeover ? "Typeover" : "Insert";
             for (var i = 0; i < workspaceItems.Count; i++) workspaceItems[i].Checked = (int)settings.Workspace == i;
-            documentLabel.Text = settings.Workspace == Workspace.Classic ? $"Doc {documents.IndexOf(current) + 1}  {current.Title}     F3 Keys   Alt+= Menu" : string.Join("   ", documents.Select(d => (d == current ? "[" + d.Title + "]" : d.Title)));
+            UpdateStatus();
         }
         finally { updatingBars = false; }
     }
