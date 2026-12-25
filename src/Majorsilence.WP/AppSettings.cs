@@ -1,8 +1,13 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Majorsilence.WP.Controls;
 using Majorsilence.WP.Document;
 
 namespace Majorsilence.WP;
+
+// Written out at build time: a Native AOT build has no reflection to find the properties with.
+[JsonSerializable(typeof(AppSettings))]
+internal sealed partial class SettingsJson : JsonSerializerContext;
 
 /// <summary>A file opened or saved, and when.</summary>
 internal sealed record RecentFile(string Path, DateTime Opened);
@@ -71,7 +76,7 @@ internal sealed class AppSettings
     {
         try
         {
-            if (File.Exists(FilePath)) return (JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings()).Normalised();
+            if (File.Exists(FilePath)) return (JsonSerializer.Deserialize(File.ReadAllText(FilePath), SettingsJson.Default.AppSettings) ?? new AppSettings()).Normalised();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -88,7 +93,7 @@ internal sealed class AppSettings
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
             var temp = FilePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(Normalised()));
+            File.WriteAllText(temp, JsonSerializer.Serialize(Normalised(), SettingsJson.Default.AppSettings));
             File.Move(temp, FilePath, true);
             return true;
         }

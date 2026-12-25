@@ -5,11 +5,19 @@ on:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout cannot fetch a repository with SHA-256 object names; git itself can.
+      - name: Check out
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh repo clone "$GITHUB_REPOSITORY" . -- --depth 1
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
       # No sibling Majorsilence.Forms checkout in CI, so this builds against the NuGet packages.

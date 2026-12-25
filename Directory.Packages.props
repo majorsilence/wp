@@ -4,9 +4,9 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Used only when UseLocalForms is false (see Directory.Build.props). -->
-    <PackageVersion Include="Majorsilence.Forms" Version="26.11.15" />
-    <PackageVersion Include="Majorsilence.Forms.Avalonia" Version="26.11.15" />
-    <PackageVersion Include="Majorsilence.Forms.Headless" Version="26.11.15" />
+    <PackageVersion Include="Majorsilence.Forms" Version="26.12.1" />
+    <PackageVersion Include="Majorsilence.Forms.Avalonia" Version="26.12.1" />
+    <PackageVersion Include="Majorsilence.Forms.Headless" Version="26.12.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.3.0" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />

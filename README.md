@@ -47,9 +47,16 @@ dotnet run --project src/Majorsilence.WP
 ```
 
 Majorsilence.Forms is referenced from `../Majorsilence.Forms` when that checkout exists, otherwise from NuGet. Force
-either with `-p:UseLocalForms=true|false`. Input methods need a Majorsilence.Forms checkout with `ITextInputControl` (pull request 843; the editor builds without it). This project also needs `Graphics.DrawRun` and `MeasureRunMetrics`, merged (PR #827) after the 26.12.0 release,
-so the local checkout must be at or after that commit, and `-p:UseLocalForms=false` does not build until a Forms release after 26.12.0 is published. See
+either with `-p:UseLocalForms=true|false`. The package build has no support for input methods yet: they need
+`ITextInputControl`, which is in Majorsilence.Forms but not in the 26.12.1 package (the editor builds without it). See
 `docs/forms-gaps.md`.
+
+## Releases
+
+The `release` workflow compiles the app ahead of time (Native AOT) for Windows x64, Linux x64 and macOS (Apple silicon
+and Intel), always against the Majorsilence.Forms packages. Pushing a tag such as `v0.1.0` makes a draft release with
+the archives and their checksums; "Run workflow" only builds them. The programs are not signed or notarised, so Windows
+and macOS warn before running them.
 
 ## Regression documents
 

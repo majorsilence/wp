@@ -4,6 +4,8 @@
     <UsesForms>true</UsesForms>
     <UsesFormsAvalonia>true</UsesFormsAvalonia>
     <AssemblyName>majorsilence-wp</AssemblyName>
+    <!-- Releases are compiled ahead of time. Set here, not only on the command line, so that an ordinary build warns of what that cannot do. -->
+    <PublishAot>true</PublishAot>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Majorsilence.WP.Tests" />

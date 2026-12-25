@@ -1,0 +1,77 @@
+# Native AOT builds of the app for Windows, Linux and macOS.
+# A tag such as v0.1.0 makes a draft release with the packages; "Run workflow" only builds them.
+name: release
+on:
+  push: { tags: ["v*"] }
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Linux runner, so that the program also starts where the system libraries are older.
+          - { os: ubuntu-22.04, rid: linux-x64 }
+          - { os: windows-latest, rid: win-x64 }
+          - { os: macos-latest, rid: osx-arm64 }
+          - { os: macos-15-intel, rid: osx-x64 }
+    name: ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      # actions/checkout cannot fetch a repository with SHA-256 object names; git itself can.
+      - name: Check out
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh repo clone "$GITHUB_REPOSITORY" . -- --depth 1
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Install what the native compiler needs
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Publish
+        shell: bash
+        run: |
+          version=""
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="${GITHUB_REF_NAME#v}"; fi
+          name="majorsilence-wp-${version:-dev}-${{ matrix.rid }}"
+          dotnet publish src/Majorsilence.WP -c Release -r ${{ matrix.rid }} -p:UseLocalForms=false \
+            ${version:+-p:Version="$version"} -o "out/$name"
+          # Debug symbols are not part of a release.
+          rm -rf "out/$name"/*.pdb "out/$name"/*.dbg "out/$name"/*.dSYM "out/$name"/*.xml
+          cp COPYING.LESSER NOTICE README.md "out/$name/"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+      - name: Package
+        shell: bash
+        run: |
+          mkdir dist
+          if [[ "$RUNNER_OS" == Windows ]]; then (cd out && 7z a -bso0 "../dist/$NAME.zip" "$NAME")
+          else tar -czf "dist/$NAME.tar.gz" -C out "$NAME"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      # A draft: it is published by hand, once somebody has looked at it.
+      - name: Make a draft release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd dist
+          sha256sum -- * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME" -- *
