@@ -244,7 +244,7 @@ Steps 1 to 3 already remove most of the dated look. A macro that names a command
 
 ## Built so far
 
-Steps 1 to 9. What differs from the design for now:
+All ten steps. What differs from the design for now:
 
 - the outline commands are only in the menu and in Search commands, not beside Numbering
 - the style list is empty when the text looks like none of the styles, because a document keeps the formatting of a style and not its name
@@ -261,3 +261,10 @@ Steps 1 to 9. What differs from the design for now:
 - in Properties, positions are chosen from a list and fill colours from named buttons, column widths are still typed as one list, and a picture's height is not shown (it keeps its shape)
 - pictures and boxes have no handles to drag; their width is typed
 - the Fill button of the command bar fills the cell; a row, column or the whole table is filled from the panel
+
+### What step 10 checked
+
+- **Screen reader:** a test walks the automation tree of the window, every panel page and most dialogs, and fails on anything a user can act on that has no name. Parts the framework builds inside a named control (scroll bars, up and down buttons, the title bar's buttons) are left out. **No real screen reader hears any of this yet**: see `forms-gaps.md`.
+- **Keyboard:** tests show that each dialog starts in a field, Tab reaches every control, Escape cancels, and Tab reaches everything on each panel page and the start page. Not tried by hand with a real window.
+- **150% and 200%:** the app's tests pass with `MF_HEADLESS_SCALE=1.5` and `2`, and the pictures were looked at. Not tried on a real high-resolution display.
+- **Workspaces:** looked at in pictures; the existing tests cover their keys.

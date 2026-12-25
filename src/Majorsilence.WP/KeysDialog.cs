@@ -11,6 +11,7 @@ internal sealed class KeysDialog : DialogForm
         : base("Keys", 380)
     {
         foreach (var line in lines) list.Items.Add(line);
+        list.AccessibleName = "Keys";
         AddWide(list, 380);
         var close = new Button { Text = "Close", DialogResult = DialogResult.Cancel };
         SetButtons(close, close, [close]);

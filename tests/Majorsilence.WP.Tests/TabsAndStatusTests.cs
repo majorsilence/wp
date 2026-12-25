@@ -51,8 +51,7 @@ public sealed class TabsAndStatusTests : IDisposable
     {
         Assert.False(place.IsEmpty);
         var form = control.FindForm()!;
-        var at = control.PointToScreen(new Point(place.X + place.Width / 2, place.Y + place.Height / 2));
-        HeadlessRenderer.Click(form, at.X - form.Left, at.Y - form.Top, button);
+        Pointer.Click(form, control, new Point(place.X + place.Width / 2, place.Y + place.Height / 2), button);
     }
 
     [Fact]
@@ -221,11 +220,13 @@ public sealed class TabsAndStatusTests : IDisposable
         form.RunCommand("Theme.Dark");
         Shot(form, "tabs-dark.png");
         using var after = new Majorsilence.Forms.Drawing.Bitmap(new MemoryStream(HeadlessRenderer.CapturePng(form, form.Width, form.Height)));
-        Assert.Equal(Palette.Night.Window.ToArgb(), after.GetPixel(300, 18).ToArgb());   // the title bar as well
+        Assert.Equal(Palette.Night.Window.ToArgb(), after.Pixel(form, 300, 18).ToArgb());   // the title bar as well
         for (var button = 0; button < 3; button++)
         {
             var left = form.Width - 1 - 46 * (button + 1);
-            Assert.Contains(Enumerable.Range(left, 46).SelectMany(x => Enumerable.Range(4, 26).Select(y => after.GetPixel(x, y))), c => c.R > 180 && c.G > 180 && c.B > 180);
+            // Every device pixel: the marks on the buttons are one of them wide at any scale.
+            int Device(int logical) => (int)(logical * form.Scaling);
+            Assert.Contains(Enumerable.Range(Device(left), Device(46)).SelectMany(x => Enumerable.Range(Device(4), Device(26)).Select(y => after.GetPixel(x, y))), c => c.R > 180 && c.G > 180 && c.B > 180);
         }
 
         form.RunCommand("Theme.Light");

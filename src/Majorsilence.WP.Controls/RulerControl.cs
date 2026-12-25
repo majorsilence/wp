@@ -32,6 +32,7 @@ public class RulerControl : Control
     public RulerControl(DocumentView documentView)
     {
         view = documentView;
+        AccessibleName = "Ruler";
         Height = 24;
         BackColor = palette.Window;
         view.SelectionChanged += (_, _) => Invalidate();

@@ -9,8 +9,8 @@ internal sealed class BatesDialog : DialogForm
 {
     private static readonly Justification[] Positions = [Justification.Left, Justification.Center, Justification.Right];
     private readonly TextBox prefix = new() { };
-    private readonly NumericUpDown start = new() { Minimum = 0, Maximum = 999_999_999_999 };
-    private readonly NumericUpDown digits = new() { Minimum = 1, Maximum = 12 };
+    private readonly NumberBox start = new() { Minimum = 0, Maximum = 999_999_999_999 };
+    private readonly NumberBox digits = new() { Minimum = 1, Maximum = 12 };
     private readonly ComboBox position = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly Label sample = new() { };
     private readonly int pages;

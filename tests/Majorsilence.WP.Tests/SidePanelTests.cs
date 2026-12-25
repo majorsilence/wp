@@ -44,8 +44,7 @@ public sealed class SidePanelTests : IDisposable
     private static void Click(Control control, Rectangle place)
     {
         var form = control.FindForm()!;
-        var at = control.PointToScreen(new Point(place.X + place.Width / 2, place.Y + place.Height / 2));
-        HeadlessRenderer.Click(form, at.X - form.Left, at.Y - form.Top, MouseButtons.Left);
+        Pointer.Click(form, control, new Point(place.X + place.Width / 2, place.Y + place.Height / 2));
     }
 
     private static PanelStrip Strip(MainForm form) => form.Controls.OfType<PanelStrip>().Single();

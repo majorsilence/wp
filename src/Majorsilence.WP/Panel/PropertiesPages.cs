@@ -193,7 +193,7 @@ internal sealed class TablePropertiesPage : PropertyPage
 
     public TablePropertiesPage(DocumentView view, PropertyHost host) : base(view, host)
     {
-        widths = Typed("Column widths in inches, separated by commas", SetWidths);
+        widths = Typed("Column widths in inches, with commas", SetWidths);
         borders = Choice("Borders", i => Host.Say("TableBorders", [((TableBorders)i).ToString()]), "Every cell", "Outside only", "None");
         scope = Choice("Fill applies to");
         scope.Items.AddRange(["Cell", "Row", "Column", "Table"]);

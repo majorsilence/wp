@@ -45,8 +45,7 @@ public sealed class StartPageTests : IDisposable
     private static void Click(MainForm form, string text)
     {
         var item = Item(form, text);
-        var at = item.PointToScreen(new System.Drawing.Point(item.Width / 2, item.Height / 2));
-        HeadlessRenderer.Click(form, at.X - form.Left, at.Y - form.Top);
+        Pointer.Click(form, item, new System.Drawing.Point(item.Width / 2, item.Height / 2));
     }
 
     private string Saved(string name, string text)

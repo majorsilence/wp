@@ -1,5 +1,6 @@
 using System.Drawing;
 using Majorsilence.Forms;
+using Majorsilence.Forms.Automation;
 using Majorsilence.Forms.Drawing;
 using Majorsilence.WP.Document;
 using Majorsilence.WP.Document.Formats;
@@ -55,7 +56,7 @@ public sealed record ViewColors(Color Page, Color Ink, Color Selection, Color De
 /// Shows and edits a <see cref="WpDocument"/>: pages, the text on them, a caret and a selection. The caret is an index into
 /// the document's element list, so it can sit between codes as well as between characters.
 /// </summary>
-public partial class DocumentView : Control
+public partial class DocumentView : Control, IAutomationStateProvider
 #if FORMS_TEXT_INPUT
     , ITextInputControl
 #endif
@@ -107,10 +108,24 @@ public partial class DocumentView : Control
     /// <summary>Creates a view of an empty document.</summary>
     public DocumentView() : this(new WpDocument()) { }
 
+    /// <summary>What a screen reader is given to read: the paragraph the caret is in.</summary>
+    string? IAutomationStateProvider.AutomationValue
+    {
+        get
+        {
+            var start = document.ParagraphStart(CaretIndex);
+            return document.GetText(start, document.ParagraphEnd(CaretIndex) - start);
+        }
+    }
+
+    IReadOnlyDictionary<string, string> IAutomationStateProvider.AutomationState
+        => new Dictionary<string, string> { ["selected"] = SelectedText };
+
     /// <summary>Creates a view of a document.</summary>
     public DocumentView(WpDocument doc)
     {
         Cursor = Cursors.IBeam;
+        AccessibleName = "Document";
         BackColor = colors.Desk;
         TabStop = true;
         Controls.Add(vscroll);

@@ -9,8 +9,8 @@ internal sealed class FormFieldDialog : DialogForm
 {
     private readonly ComboBox kind = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly TextBox name = new() { };
-    private readonly NumericUpDown width = new() { DecimalPlaces = 2, Increment = 0.25m, Minimum = 0.3m, Maximum = 12 };
-    private readonly NumericUpDown lines = new() { Minimum = 1, Maximum = 40 };
+    private readonly NumberBox width = new() { DecimalPlaces = 2, Increment = 0.25m, Minimum = 0.3m, Maximum = 12 };
+    private readonly NumberBox lines = new() { Minimum = 1, Maximum = 40 };
     private readonly TextBox value = new() { Multiline = true };
     private readonly CheckBox isChecked = new() { Text = "Checked at first" };
     private readonly TextBox choices = new() { Multiline = true };

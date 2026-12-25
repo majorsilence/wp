@@ -5,7 +5,7 @@ namespace Majorsilence.WP;
 /// <summary>Asks how many pages the document should fit in.</summary>
 internal sealed class MakeItFitDialog : DialogForm
 {
-    private readonly NumericUpDown pages = new() { Minimum = 1, Maximum = 9999, Value = 1 };
+    private readonly NumberBox pages = new() { Minimum = 1, Maximum = 9999, Value = 1 };
 
     public MakeItFitDialog(int current)
         : base("Make It Fit", 240)

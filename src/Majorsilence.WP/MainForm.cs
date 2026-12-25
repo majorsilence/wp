@@ -61,6 +61,7 @@ public sealed partial class MainForm : Form
         Controls.Add(strip);
         Controls.Add(tabs);
         Controls.Add(bar);
+        menu.AccessibleName = "Menu bar";
         Controls.Add(menu);
         Controls.Add(statusLine);
         MainMenuStrip = menu;

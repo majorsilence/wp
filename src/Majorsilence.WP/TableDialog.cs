@@ -5,8 +5,8 @@ namespace Majorsilence.WP;
 /// <summary>Asks for the size of a new table.</summary>
 internal sealed class TableDialog : DialogForm
 {
-    private readonly NumericUpDown cols = new() { Minimum = 1, Maximum = 12, Value = 3 };
-    private readonly NumericUpDown rows = new() { Minimum = 1, Maximum = 200, Value = 3 };
+    private readonly NumberBox cols = new() { Minimum = 1, Maximum = 12, Value = 3 };
+    private readonly NumberBox rows = new() { Minimum = 1, Maximum = 200, Value = 3 };
 
     public TableDialog()
         : base("Create Table", 240)

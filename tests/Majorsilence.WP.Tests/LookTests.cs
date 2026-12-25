@@ -70,8 +70,8 @@ public sealed class LookTests : IDisposable
         Assert.Equal(Palette.Night.Desk, form.View.Colors.Desk);
         using (var shot = Shot(form, "look-dark.png"))
         {
-            Assert.Equal(255, shot.GetPixel(600, 500).R);
-            Assert.True(shot.GetPixel(500, 60).R < 60);
+            Assert.Equal(255, shot.Pixel(form, 600, 500).R);
+            Assert.True(shot.Pixel(form, 500, 60).R < 60);
         }
 
         form.RunCommand("View.DarkPage");
@@ -185,8 +185,7 @@ public sealed class LookTests : IDisposable
         void Click(string name)
         {
             var b = bar.Items.Single(i => i.Name == name).Bounds;
-            var at = bar.PointToScreen(new System.Drawing.Point(b.X + b.Width / 2, b.Y + b.Height / 2));
-            HeadlessRenderer.Click(form, at.X - form.Left, at.Y - form.Top);   // the window draws its own title bar
+            Pointer.Click(form, bar, new System.Drawing.Point(b.X + b.Width / 2, b.Y + b.Height / 2));
         }
 
         form.View.SelectAll();

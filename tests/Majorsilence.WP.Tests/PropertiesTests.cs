@@ -209,8 +209,7 @@ public sealed class PropertiesTests : IDisposable
 
     private static void Click(MainForm form, Control control, int x, int y)
     {
-        var at = control.PointToScreen(new System.Drawing.Point(x, y));
-        HeadlessRenderer.Click(form, at.X - form.Left, at.Y - form.Top);
+        Pointer.Click(form, control, new System.Drawing.Point(x, y));
     }
 
     [Fact]

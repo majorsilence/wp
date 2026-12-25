@@ -20,7 +20,7 @@ internal sealed class EquationDialog : DialogForm
     private readonly TextBox source = new() { Multiline = true };
     private readonly ComboBox templates = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly CheckBox display = new() { Text = "Large (on a line of its own)" };
-    private readonly Preview preview = new() { };
+    private readonly Preview preview = new() { AccessibleName = "Preview" };
     private readonly Label status = new() { };
     private readonly Button ok = new() { Text = "OK", DialogResult = DialogResult.OK };
 

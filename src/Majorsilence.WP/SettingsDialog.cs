@@ -7,7 +7,7 @@ namespace Majorsilence.WP;
 /// <summary>Edits <see cref="AppSettings"/>.</summary>
 internal sealed class SettingsDialog : DialogForm
 {
-    private readonly NumericUpDown seconds = new() { Minimum = 10, Maximum = 3600 };
+    private readonly NumberBox seconds = new() { Minimum = 10, Maximum = 3600 };
     private readonly CheckBox spell = new() { Text = "Spell check as you type" };
     private readonly CheckBox quick = new() { Text = "QuickCorrect as you type" };
     private readonly ComboBox view = new() { DropDownStyle = ComboBoxStyle.DropDownList };

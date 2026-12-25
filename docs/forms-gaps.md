@@ -17,4 +17,6 @@ Gaps found and **not** changed:
 - Some `ToolStrip` members (`CanOverflow`, `GripStyle`, `LayoutStyle`) are stubs; the app's bars are plain strips.
 - `StatusStripRenderer` draws label text in the theme colour and ignores `ForeColor` of the label and the strip. The app draws its own status line now.
 - Applying a theme does not repaint the title bar a window draws for itself: `Form.OnThemeChanged` goes through `Controls`, which does not have it, so it and its buttons keep the old colours until something else repaints them. The app calls `TitleBar.Invalidate(true)`. Fixed in Majorsilence.Forms pull request #855, not merged yet.
+- **No screen reader reaches the app.** The framework's only bridge is `Majorsilence.Forms.WindowsUIAutomation`, Windows only, which the app does not reference. It is built on the Windows desktop (WPF) libraries, which Native AOT does not support as a rule; not tried here. There is nothing for Linux or macOS.
+- `NumericUpDown` cannot be reached with Tab: it is a `ContainerControl` with `TabStop` off that does not have the `Selectable` style. The app uses its own `NumberBox`, which sets both.
 - `CapturePng` includes the window chrome and `ChromeOffset` reports 0; tests find the client origin by scanning for the background colour.
