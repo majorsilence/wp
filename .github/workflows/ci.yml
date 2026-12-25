@@ -20,6 +20,9 @@ jobs:
           git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
+      # The tests read the PDFs the program writes with poppler's pdftotext.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
       # No sibling Majorsilence.Forms checkout in CI, so this builds against the NuGet packages.
       - run: dotnet build -c Release
       - run: dotnet test -c Release --no-build

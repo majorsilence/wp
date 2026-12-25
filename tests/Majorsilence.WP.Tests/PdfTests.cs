@@ -126,7 +126,9 @@ public class PdfImportTests
         doc.Page.Width = 8.27;
         doc.Page.Height = 11.69;
         var back = Again(doc);
-        Assert.Equal(("Arial", 11.0, 8.27, 11.69), (back.InitialFontName, back.InitialFontSize, back.Page.Width, back.Page.Height));
+        // Without Arial the PDF holds the font that stands in for it, which has the same measures.
+        Assert.True(back.InitialFontName is "Arial" or "Liberation Sans", back.InitialFontName);
+        Assert.Equal((11.0, 8.27, 11.69), (back.InitialFontSize, back.Page.Width, back.Page.Height));
         var bold = "";
         var on = false;
         for (var i = 0; i < back.Count; i++)

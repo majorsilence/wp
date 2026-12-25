@@ -87,7 +87,7 @@ public class ThesaurusTests
         var path = Path.Combine(Path.GetTempPath(), "wp-thes-" + Guid.NewGuid().ToString("N") + ".gz");
         try
         {
-            using (var gz = new GZipStream(File.Create(path), CompressionLevel.Fastest)) gz.Write(Encoding.UTF8.GetBytes(Fixture.Replace("\n", "\r\n", StringComparison.Ordinal)));
+            using (var gz = new GZipStream(File.Create(path), CompressionLevel.Fastest)) gz.Write(Encoding.UTF8.GetBytes(Fixture.ReplaceLineEndings("\r\n")));
             Assert.Equal("town", Thesaurus.Load(path).LookUp("city")!.Meanings[0].Words[0].Text);
         }
         finally { File.Delete(path); }

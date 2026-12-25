@@ -345,8 +345,8 @@ internal sealed class SidePanel : Control
 /// <summary>The names of the pages of a section, with a line under the one shown.</summary>
 internal sealed class PageTabs : Control, IAutomationStateProvider
 {
-    private readonly Font font = new("Noto Sans", 13f, FontStyle.Regular, GraphicsUnit.Pixel);
-    private readonly Font bold = new("Noto Sans", 13f, FontStyle.Bold, GraphicsUnit.Pixel);
+    private Font font = new("Noto Sans", 13f, FontStyle.Regular, GraphicsUnit.Pixel);
+    private Font bold = new("Noto Sans", 13f, FontStyle.Bold, GraphicsUnit.Pixel);
     private readonly List<Rectangle> places = [];
     private string[] names = [];
     private int selected;
@@ -382,14 +382,33 @@ internal sealed class PageTabs : Control, IAutomationStateProvider
         }
     }
 
+    private void SetSize(float size)
+    {
+        if (font.Size == size) return;
+        font.Dispose();
+        bold.Dispose();
+        font = new Font("Noto Sans", size, FontStyle.Regular, GraphicsUnit.Pixel);
+        bold = new Font("Noto Sans", size, FontStyle.Bold, GraphicsUnit.Pixel);
+    }
+
     public void Show(string[] pages, int shown)
     {
         (names, selected) = (pages, shown);
         places.Clear();
         using var bitmap = new Bitmap(1, 1);
         using var g = Graphics.FromImage(bitmap);
-        // As wide as the bold name, so that choosing one does not move the others.
-        var widths = names.Select(n => (int)Math.Ceiling(g.MeasureRunWidth(n, bold))).ToArray();
+        // As wide as the bold name, so that choosing one does not move the others. Where the font the system puts in
+        // place of this one is wider, the names get smaller until they fit.
+        int[] widths;
+        var size = 13f;
+        while (true)
+        {
+            SetSize(size);
+            widths = [.. names.Select(n => (int)Math.Ceiling(g.MeasureRunWidth(n, bold)))];
+            if (size <= 9f || widths.Sum() + 4 * (names.Length - 1) <= PanelPage.Inside) break;
+            size -= 0.5f;
+        }
+
         var gap = names.Length < 2 ? 0 : Math.Clamp((PanelPage.Inside - widths.Sum()) / (names.Length - 1), 4, 20);
         var x = 0;
         foreach (var width in widths)
