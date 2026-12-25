@@ -4,33 +4,23 @@ using Majorsilence.WP.Document;
 namespace Majorsilence.WP;
 
 /// <summary>Chooses where the page number goes: in the header or the footer, and left, centred or right.</summary>
-internal sealed class PageNumberDialog : Form
+internal sealed class PageNumberDialog : DialogForm
 {
-    private readonly ComboBox place = new() { Left = 90, Top = 12, Width = 150, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ComboBox align = new() { Left = 90, Top = 44, Width = 150, DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox place = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox align = new() { DropDownStyle = ComboBoxStyle.DropDownList };
 
     public PageNumberDialog()
+        : base("Page Numbering", 260)
     {
-        Text = "Page Numbering";
-        Width = 270;
-        Height = 160;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
         place.Items.AddRange(["Bottom of page", "Top of page", "None (remove)"]);
         place.SelectedIndex = 0;
         align.Items.AddRange(["Left", "Center", "Right"]);
         align.SelectedIndex = 1;
-        Controls.Add(new Label { Text = "Position:", Left = 12, Top = 15, Width = 75 });
-        Controls.Add(place);
-        Controls.Add(new Label { Text = "Alignment:", Left = 12, Top = 47, Width = 75 });
-        Controls.Add(align);
-        var ok = new Button { Text = "OK", Left = 90, Top = 80, Width = 70, DialogResult = DialogResult.OK };
-        var cancel = new Button { Text = "Cancel", Left = 168, Top = 80, Width = 70, DialogResult = DialogResult.Cancel };
-        Controls.Add(ok);
-        Controls.Add(cancel);
-        AcceptButton = ok;
-        CancelButton = cancel;
+        AddField("Position", place);
+        AddField("Alignment", align);
+        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
+        SetButtons(ok, cancel, [ok, cancel]);
     }
 
     /// <summary>

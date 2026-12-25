@@ -4,45 +4,33 @@ using Majorsilence.WP.Document.Formats;
 namespace Majorsilence.WP;
 
 /// <summary>Asks for the title, author, language and cover of an eBook.</summary>
-internal sealed class EpubDialog : Form
+internal sealed class EpubDialog : DialogForm
 {
-    private readonly TextBox title = new() { Left = 110, Top = 12, Width = 290 };
-    private readonly TextBox author = new() { Left = 110, Top = 44, Width = 290 };
-    private readonly TextBox language = new() { Left = 110, Top = 76, Width = 80 };
-    private readonly TextBox cover = new() { Left = 110, Top = 108, Width = 200 };
+    private readonly TextBox title = new() { };
+    private readonly TextBox author = new() { };
+    private readonly TextBox language = new() { };
+    private readonly TextBox cover = new() { };
 
     public EpubDialog(string initialTitle)
+        : base("Publish to eBook", 388)
     {
-        Text = "Publish to eBook";
-        Width = 428;
-        Height = 250;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
         title.Text = initialTitle;
         var culture = System.Globalization.CultureInfo.CurrentCulture.Name;
         language.Text = EpubFormat.IsLanguage(culture) ? culture : "en";
-        foreach (var (text, box, y) in new[] { ("Title:", title, 15), ("Author:", author, 47), ("Language:", language, 79), ("Cover picture:", cover, 111) })
-        {
-            Controls.Add(new Label { Text = text, Left = 12, Top = y, Width = 96 });
-            Controls.Add(box);
-        }
-
-        Controls.Add(new Label { Text = "such as en or fr-CA", Left = 200, Top = 79, Width = 200 });
-        var browse = new Button { Text = "Browse...", Left = 318, Top = 107, Width = 82 };
+        AddField("Title", title);
+        AddField("Author", author);
+        AddField("Language, such as en or fr-CA", language, width: 120);
+        var browse = new Button { Text = "Browse..." };
         browse.Click += (_, _) =>
         {
             using var dialog = new OpenFileDialog { Filter = "Pictures (*.png;*.jpg;*.jpeg;*.gif)|*.png;*.jpg;*.jpeg;*.gif", Title = "Cover picture" };
             if (dialog.ShowDialog(this) == DialogResult.OK) cover.Text = dialog.FileName;
         };
-        Controls.Add(browse);
-        Controls.Add(new Label { Text = "Chapters start at text in the Heading 1 style.", Left = 12, Top = 142, Width = 388 });
-        var ok = new Button { Text = "Save...", Left = 224, Top = 172, Width = 84, DialogResult = DialogResult.OK };
-        var cancel = new Button { Text = "Cancel", Left = 316, Top = 172, Width = 84, DialogResult = DialogResult.Cancel };
-        Controls.Add(ok);
-        Controls.Add(cancel);
-        AcceptButton = ok;
-        CancelButton = cancel;
+        AddWithButton("Cover picture", cover, browse);
+        AddNote("Chapters start at text in the Heading 1 style.");
+        var ok = new Button { Text = "Save...", DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
+        SetButtons(ok, cancel, [ok, cancel]);
     }
 
     internal TextBox LanguageBox => language;

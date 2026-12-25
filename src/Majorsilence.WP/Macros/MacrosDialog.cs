@@ -3,28 +3,22 @@ using Majorsilence.Forms;
 namespace Majorsilence.WP.Macros;
 
 /// <summary>Lists the macros, to play, edit or delete one.</summary>
-internal sealed class MacrosDialog : Form
+internal sealed class MacrosDialog : DialogForm
 {
-    private readonly ListBox list = new() { Left = 12, Top = 12, Width = 240, Height = 236 };
-    private readonly Button play = new() { Text = "Play", Left = 264, Top = 12, Width = 90 };
-    private readonly Button edit = new() { Text = "Edit...", Left = 264, Top = 46, Width = 90 };
-    private readonly Button delete = new() { Text = "Delete", Left = 264, Top = 114, Width = 90 };
+    private readonly ListBox list = new() { };
+    private readonly Button play = new() { Text = "Play" };
+    private readonly Button edit = new() { Text = "Edit..." };
+    private readonly Button delete = new() { Text = "Delete" };
     private readonly MacroPlayer player;
 
     public MacrosDialog(MacroPlayer player, string? selected)
+        : base("Macros", 460)
     {
         this.player = player;
-        Text = "Macros";
-        Width = 382;
-        Height = 300;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        var fresh = new Button { Text = "New...", Left = 264, Top = 80, Width = 90 };
-        var close = new Button { Text = "Close", Left = 264, Top = 218, Width = 90, DialogResult = DialogResult.Cancel };
-        Controls.AddRange([list, play, edit, fresh, delete, close]);
-        CancelButton = close;
-        AcceptButton = play;
+        AddField("Macro", list, 220);
+        var fresh = new Button { Text = "New..." };
+        var close = new Button { Text = "Close", DialogResult = DialogResult.Cancel };
+        SetButtons(play, close, [fresh, edit, play, close], delete);
         play.Click += (_, _) => Choose();
         list.DoubleClick += (_, _) => Choose();
         edit.Click += (_, _) => { if (Selected is { } name) Edit(name); };
@@ -85,26 +79,24 @@ internal sealed class MacrosDialog : Form
 }
 
 /// <summary>Changes the text of a macro. The first mistake is shown as it is typed.</summary>
-internal sealed class MacroEditDialog : Form
+internal sealed class MacroEditDialog : DialogForm
 {
-    private readonly TextBox source = new() { Left = 12, Top = 42, Width = 556, Height = 320, Multiline = true, AcceptsReturn = true };
-    private readonly ComboBox shapes = new() { Left = 70, Top = 10, Width = 300, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly Label status = new() { Left = 12, Top = 370, Width = 390, Height = 40 };
+    private readonly TextBox source = new() { Multiline = true, AcceptsReturn = true };
+    private readonly ComboBox shapes = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly Label status = new() { };
     private readonly MacroPlayer player;
 
     public MacroEditDialog(string name, string text, MacroPlayer player)
+        : base("Macro: " + name, 556)
     {
         this.player = player;
-        Text = "Macro: " + name;
-        Width = 594;
-        Height = 452;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        var save = new Button { Text = "Save", Left = 414, Top = 374, Width = 74, DialogResult = DialogResult.OK };
-        var cancel = new Button { Text = "Cancel", Left = 494, Top = 374, Width = 74, DialogResult = DialogResult.Cancel };
-        Controls.AddRange([new Label { Text = "Insert:", Left = 12, Top = 13, Width = 54 }, shapes, source, status, save, cancel]);
-        CancelButton = cancel;
+        AddField("Insert", shapes, width: 320);
+        AddField("Macro", source, 300);
+        AddWide(status, 36);
+        var save = new Button { Text = "Save", DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
+        // Enter is a new line here.
+        SetButtons(null, cancel, [save, cancel]);
         foreach (var shape in player.Shapes) shapes.Items.Add(shape);
         source.Text = text.Replace("\r\n", "\n", StringComparison.Ordinal);
         source.TextChanged += (_, _) => Check();

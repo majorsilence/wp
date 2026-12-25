@@ -7,7 +7,7 @@ using Majorsilence.WP.Layout;
 namespace Majorsilence.WP;
 
 /// <summary>Asks for an equation, typed in a notation like LaTeX's, and shows what it looks like.</summary>
-internal sealed class EquationDialog : Form
+internal sealed class EquationDialog : DialogForm
 {
     private static readonly (string Name, string Text)[] Templates =
     [
@@ -17,33 +17,25 @@ internal sealed class EquationDialog : Form
         ("Signs", @"\pm \times \cdot \le \ge \ne \approx \in \to \infty \partial \nabla "),
     ];
 
-    private readonly TextBox source = new() { Left = 12, Top = 42, Width = 476, Height = 90, Multiline = true };
-    private readonly ComboBox templates = new() { Left = 90, Top = 10, Width = 170, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly CheckBox display = new() { Left = 280, Top = 11, Width = 208, Text = "Large (on a line of its own)" };
-    private readonly Preview preview = new() { Left = 12, Top = 140, Width = 476, Height = 150 };
-    private readonly Label status = new() { Left = 12, Top = 298, Width = 300, Height = 36 };
-    private readonly Button ok = new() { Text = "OK", Left = 330, Top = 300, Width = 74, DialogResult = DialogResult.OK };
+    private readonly TextBox source = new() { Multiline = true };
+    private readonly ComboBox templates = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly CheckBox display = new() { Text = "Large (on a line of its own)" };
+    private readonly Preview preview = new() { };
+    private readonly Label status = new() { };
+    private readonly Button ok = new() { Text = "OK", DialogResult = DialogResult.OK };
 
     public EquationDialog(EquationData? equation, TextState state)
+        : base(equation is null ? "Insert Equation" : "Edit Equation", 476)
     {
-        Text = equation is null ? "Insert Equation" : "Edit Equation";
-        Width = 514;
-        Height = 376;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
         preview.State = state;
-        Controls.Add(new Label { Text = "Insert:", Left = 12, Top = 13, Width = 74 });
         foreach (var (name, _) in Templates) templates.Items.Add(name);
-        Controls.Add(templates);
-        Controls.Add(display);
-        Controls.Add(source);
-        Controls.Add(preview);
-        Controls.Add(status);
-        var cancel = new Button { Text = "Cancel", Left = 414, Top = 300, Width = 74, DialogResult = DialogResult.Cancel };
-        Controls.Add(ok);
-        Controls.Add(cancel);
-        CancelButton = cancel;
+        AddField("Insert", templates, width: 220);
+        AddField("Equation", source, 90);
+        AddWide(display);
+        AddWide(preview, 150);
+        AddWide(status, 36);
+        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
+        SetButtons(ok, cancel, [ok, cancel]);
         source.Text = equation?.Source ?? "";
         display.Checked = equation?.Display ?? true;
         source.TextChanged += (_, _) => ShowEquation();

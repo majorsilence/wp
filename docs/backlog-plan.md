@@ -93,10 +93,10 @@ neither read nor written: that needs samples.
 
 ## New user interface
 
-Designed in `ui-redesign.md`, with a plan of ten steps. Steps 1 to 8 (colours, command bar, Search commands,
+Designed in `ui-redesign.md`, with a plan of ten steps. Steps 1 to 9 (colours, command bar, Search commands,
 tabs and status line, the panel with Find and Review, properties in the panel with a command bar that follows the
-selection, styles, symbols and page settings in the panel, start page with recent files and recovery) are built;
-next is step 9, one layout for the remaining dialogs.
+selection, styles, symbols and page settings in the panel, start page with recent files and recovery, one layout
+for the remaining dialogs) are built; next is step 10, checking screen reader, keyboard, scaling and workspaces.
 
 ## Still open inside the core scope
 

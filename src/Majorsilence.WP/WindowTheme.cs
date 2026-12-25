@@ -24,8 +24,15 @@ internal static class WindowTheme
 
     private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
+    /// <summary>Gets the colours in effect.</summary>
+    public static Palette Current { get; private set; } = Palette.Light;
+
     /// <summary>Puts the colours into effect, for every window of the program.</summary>
-    public static void Apply(Palette p) => Theme.LoadFromCss(Css(p));
+    public static void Apply(Palette p)
+    {
+        Current = p;
+        Theme.LoadFromCss(Css(p));
+    }
 
     /// <summary>Makes a theme of the colours for one part of a window.</summary>
     public static ThemeScope Scope(Palette p)

@@ -3,24 +3,17 @@ using Majorsilence.Forms;
 namespace Majorsilence.WP;
 
 /// <summary>Lists the keys of the current workspace.</summary>
-internal sealed class KeysDialog : Form
+internal sealed class KeysDialog : DialogForm
 {
-    private readonly ListBox list = new() { Left = 12, Top = 12, Width = 380, Height = 380 };
+    private readonly ListBox list = new() { };
 
     public KeysDialog(IEnumerable<string> lines)
+        : base("Keys", 380)
     {
-        Text = "Keys";
-        Width = 418;
-        Height = 480;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
         foreach (var line in lines) list.Items.Add(line);
-        Controls.Add(list);
-        var close = new Button { Text = "Close", Left = 312, Top = 404, Width = 80, DialogResult = DialogResult.Cancel };
-        Controls.Add(close);
-        AcceptButton = close;
-        CancelButton = close;
+        AddWide(list, 380);
+        var close = new Button { Text = "Close", DialogResult = DialogResult.Cancel };
+        SetButtons(close, close, [close]);
     }
 
     internal ListBox List => list;

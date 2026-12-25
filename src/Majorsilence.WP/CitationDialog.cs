@@ -5,41 +5,31 @@ using Majorsilence.WP.Document;
 namespace Majorsilence.WP;
 
 /// <summary>Marks a citation for the table of authorities: here, or everywhere it stands.</summary>
-internal sealed class CitationDialog : Form
+internal sealed class CitationDialog : DialogForm
 {
     private readonly DocumentView view;
-    private readonly TextBox full = new() { Left = 110, Top = 12, Width = 330 };
-    private readonly TextBox brief = new() { Left = 110, Top = 44, Width = 330 };
-    private readonly ComboBox category = new() { Left = 110, Top = 76, Width = 200, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly Label status = new() { Left = 12, Top = 112, Width = 430, Height = 36, Text = "Mark All finds both forms in the body text." };
+    private readonly TextBox full = new() { };
+    private readonly TextBox brief = new() { };
+    private readonly ComboBox category = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly Label status = new() { Text = "Mark All finds both forms in the body text." };
 
     public CitationDialog(DocumentView view)
+        : base("Mark Citation", 420)
     {
         this.view = view;
-        Text = "Mark Citation";
-        Width = 466;
-        Height = 232;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        foreach (var (text, y) in new[] { ("Long form:", 15), ("Short form:", 47), ("Category:", 79) }) Controls.Add(new Label { Text = text, Left = 12, Top = y, Width = 96 });
         foreach (var name in Marks.Categories) category.Items.Add(name);
         category.SelectedIndex = 0;
         full.Text = Marks.Tidy(view.SelectedText);
-        Controls.Add(full);
-        Controls.Add(brief);
-        Controls.Add(category);
-        Controls.Add(status);
-        var mark = new Button { Text = "Mark", Left = 176, Top = 154, Width = 80 };
+        AddField("Long form", full);
+        AddField("Short form", brief);
+        AddField("Category", category);
+        AddWide(status, 36);
+        var mark = new Button { Text = "Mark" };
         mark.Click += (_, _) => MarkHere();
-        var all = new Button { Text = "Mark All", Left = 264, Top = 154, Width = 80 };
+        var all = new Button { Text = "Mark All" };
         all.Click += (_, _) => MarkAll();
-        var close = new Button { Text = "Close", Left = 360, Top = 154, Width = 80, DialogResult = DialogResult.Cancel };
-        Controls.Add(mark);
-        Controls.Add(all);
-        Controls.Add(close);
-        AcceptButton = all;
-        CancelButton = close;
+        var close = new Button { Text = "Close", DialogResult = DialogResult.Cancel };
+        SetButtons(all, close, [mark, all, close]);
     }
 
     internal TextBox LongBox => full;

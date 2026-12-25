@@ -5,40 +5,36 @@ using Majorsilence.WP.Pdf;
 namespace Majorsilence.WP;
 
 /// <summary>Asks for a form field.</summary>
-internal sealed class FormFieldDialog : Form
+internal sealed class FormFieldDialog : DialogForm
 {
-    private readonly ComboBox kind = new() { Left = 120, Top = 12, Width = 160, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly TextBox name = new() { Left = 120, Top = 44, Width = 280 };
-    private readonly NumericUpDown width = new() { Left = 120, Top = 76, Width = 80, DecimalPlaces = 2, Increment = 0.25m, Minimum = 0.3m, Maximum = 12 };
-    private readonly NumericUpDown lines = new() { Left = 320, Top = 76, Width = 80, Minimum = 1, Maximum = 40 };
-    private readonly TextBox value = new() { Left = 120, Top = 108, Width = 280, Height = 60, Multiline = true };
-    private readonly CheckBox isChecked = new() { Left = 120, Top = 108, Width = 280, Text = "Checked at first" };
-    private readonly TextBox choices = new() { Left = 120, Top = 176, Width = 280, Height = 90, Multiline = true };
-    private readonly CheckBox required = new() { Left = 120, Top = 274, Width = 280, Text = "Must be filled in" };
-    private readonly Label status = new() { Left = 12, Top = 306, Width = 220, Height = 36 };
-    private readonly Button ok = new() { Text = "OK", Left = 242, Top = 308, Width = 74, DialogResult = DialogResult.OK };
-    private readonly Label widthLabel = new() { Text = "Width (inches):", Left = 12, Top = 79, Width = 104 };
-    private readonly Label linesLabel = new() { Text = "Lines:", Left = 250, Top = 79, Width = 66 };
-    private readonly Label valueLabel = new() { Text = "Text at first:", Left = 12, Top = 111, Width = 104 };
-    private readonly Label choicesLabel = new() { Text = "Choices, one\nto a line:", Left = 12, Top = 179, Width = 104, Height = 36 };
+    private readonly ComboBox kind = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly TextBox name = new() { };
+    private readonly NumericUpDown width = new() { DecimalPlaces = 2, Increment = 0.25m, Minimum = 0.3m, Maximum = 12 };
+    private readonly NumericUpDown lines = new() { Minimum = 1, Maximum = 40 };
+    private readonly TextBox value = new() { Multiline = true };
+    private readonly CheckBox isChecked = new() { Text = "Checked at first" };
+    private readonly TextBox choices = new() { Multiline = true };
+    private readonly CheckBox required = new() { Text = "Must be filled in" };
+    private readonly Label status = new() { };
+    private readonly Button ok = new() { Text = "OK", DialogResult = DialogResult.OK };
     private readonly IReadOnlySet<string> taken;
 
     /// <param name="field">The field to change, or null for a new one.</param>
     /// <param name="taken">The names of the other fields.</param>
     public FormFieldDialog(FormFieldData? field, IReadOnlySet<string> taken)
+        : base(field is null ? "Insert Form Field" : "Edit Form Field", 360)
     {
         this.taken = taken;
-        Text = field is null ? "Insert Form Field" : "Edit Form Field";
-        Width = 426;
-        Height = 384;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        Controls.Add(new Label { Text = "Kind:", Left = 12, Top = 15, Width = 104 });
-        Controls.Add(new Label { Text = "Name:", Left = 12, Top = 47, Width = 104 });
-        var cancel = new Button { Text = "Cancel", Left = 326, Top = 308, Width = 74, DialogResult = DialogResult.Cancel };
-        Controls.AddRange([kind, name, widthLabel, width, linesLabel, lines, valueLabel, value, isChecked, choicesLabel, choices, required, status, ok, cancel]);
-        CancelButton = cancel;
+        AddField("Kind", kind, width: 200);
+        AddField("Name", name);
+        AddFields(("Width in inches", width), ("Lines", lines));
+        AddField("Text at first", value, 60);
+        AddWide(isChecked);
+        AddField("Choices, one to a line", choices, 90);
+        AddWide(required);
+        AddWide(status, 36);
+        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
+        SetButtons(ok, cancel, [ok, cancel]);
         kind.Items.AddRange(["Text", "Check box", "List of choices"]);
         var n = 1;
         while (taken.Contains("Field " + n)) n++;
@@ -79,11 +75,13 @@ internal sealed class FormFieldDialog : Form
     private void ShowParts()
     {
         var box = Kind == FormFieldKind.CheckBox;
-        widthLabel.Visible = width.Visible = valueLabel.Visible = value.Visible = !box;
-        isChecked.Visible = box;
-        linesLabel.Visible = lines.Visible = Kind == FormFieldKind.Text;
-        choicesLabel.Visible = choices.Visible = Kind == FormFieldKind.List;
-        valueLabel.Text = Kind == FormFieldKind.List ? "Chosen at first:" : "Text at first:";
+        ShowPart(width, !box);
+        ShowPart(value, !box);
+        ShowPart(isChecked, box);
+        ShowPart(lines, Kind == FormFieldKind.Text);
+        ShowPart(choices, Kind == FormFieldKind.List);
+        LabelOf(value).Text = value.AccessibleName = Kind == FormFieldKind.List ? "Chosen at first" : "Text at first";
+        Arrange();
         Check();
     }
 
