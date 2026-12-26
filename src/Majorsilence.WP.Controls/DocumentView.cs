@@ -255,7 +255,7 @@ public partial class DocumentView : Control, IAutomationStateProvider
     private double DraftPageHeightPx(int page)
     {
         var lines = layout.Pages[page].Lines;
-        return lines.Count == 0 ? 20 : (lines[^1].Top + lines[^1].Height) * PxPerPoint + 4;
+        return lines.Count == 0 ? 20 : lines.Max(l => l.Top + l.Height) * PxPerPoint + 4;
     }
 
     private double TextLeft(int page) => PageLeft(page) + (Mode == ViewMode.Draft ? 0 : document.Page.Left * 72 * PxPerPoint);
@@ -795,13 +795,18 @@ public partial class DocumentView : Control, IAutomationStateProvider
     public bool InsertTableRow()
     {
         if (layout.CellAt(caret) is not { } c) return false;
-        var end = layout.CellEnd(c.Start, c.Row * c.Cols + c.Cols - 1);
+        var def = document[c.Start].TableDef;
+        // Below the row, or below the whole of a joined cell at the caret.
+        var row = c.Row;
+        var lead = def.LeadOf(c.Cell, c.Cols);
+        row = Math.Max(row, (lead / c.Cols) + def.RowSpanOf(lead) - 1);
+        var end = layout.CellEnd(c.Start, row * c.Cols + c.Cols - 1);
         if (end < 0) return false;
         document.BeginGroup("Insert row");
         try
         {
             document.Insert(end, Enumerable.Range(0, c.Cols).Select(_ => new Element(CodeKind.Cell)).ToArray());
-            document.Replace(c.Start, 1, [document[c.Start].WithTable(t => t with { Rows = c.Rows + 1, Spans = Extend(t.Spans, c.Cols, 1), Fill = Extend(t.Fill, c.Cols, -1) })], "Table", false);
+            document.Replace(c.Start, 1, [document[c.Start].WithTable(t => WithRow(t, c.Cols, row + 1))], "Table", false);
         }
         finally { document.EndGroup(); }
         return true;
@@ -812,6 +817,8 @@ public partial class DocumentView : Control, IAutomationStateProvider
     {
         if (layout.CellAt(caret) is not { } c) return;
         var target = c.Cell + Math.Sign(direction);
+        var table = document[c.Start].TableDef;
+        while (target > 0 && target < c.Cols * c.Rows && table.IsCovered(target)) target += Math.Sign(direction);
         if (target >= c.Cols * c.Rows)
         {
             if (!InsertTableRow()) return;
@@ -844,7 +851,26 @@ public partial class DocumentView : Control, IAutomationStateProvider
         return true;
     }
 
-    private static int[]? Extend(int[]? values, int count, int fill) => values is null ? null : [.. values, .. Enumerable.Repeat(fill, count)];
+    // A new plain row at a row number; a cell joined across that place grows by one row instead.
+    private static TableData WithRow(TableData t, int cols, int at)
+    {
+        var cells = cols * t.Rows;
+        int[]? Insert(int[]? values, int fill) => values is null || values.Length != cells ? null : [.. values[..(at * cols)], .. Enumerable.Repeat(fill, cols), .. values[(at * cols)..]];
+        var spans = Insert(t.Spans, 1);
+        var rowSpans = Insert(t.RowSpans, 1);
+        if (rowSpans is not null && spans is not null && at < t.Rows)
+            for (var col = 0; col < cols; col++)
+            {
+                var cell = (at * cols) + col;
+                if (t.RowSpanOf(cell) != 0) continue;
+                var lead = t.LeadOf(cell, cols);
+                if (col == lead % cols) rowSpans[lead]++;
+                spans[cell] = t.SpanOf(cell);
+                rowSpans[cell] = 0;
+            }
+
+        return t with { Rows = t.Rows + 1, Spans = spans, Fill = Insert(t.Fill, -1), RowSpans = rowSpans };
+    }
 
     private void ChangeTable(TableCell c, string name, Func<TableData, TableData> change)
         => document.Replace(c.Start, 1, [document[c.Start].WithTable(change)], name, false);
@@ -890,6 +916,8 @@ public partial class DocumentView : Control, IAutomationStateProvider
         while (lead > c.Cell - col && def.SpanOf(lead) == 0) lead--;
         var next = lead + Math.Max(1, def.SpanOf(lead));
         if (next / c.Cols != lead / c.Cols || next >= c.Cols * c.Rows) return false;
+        // Cells joined down the rows stay as they are.
+        if (def.RowSpanOf(lead) != 1 || def.RowSpanOf(next) != 1) return false;
         var leadEnd = layout.CellEnd(c.Start, lead);
         var nextStart = layout.CellStart(c.Start, next);
         var nextEnd = layout.CellEnd(c.Start, next);
@@ -918,15 +946,17 @@ public partial class DocumentView : Control, IAutomationStateProvider
     {
         if (layout.CellAt(caret) is not { } c) return false;
         var def = document[c.Start].TableDef;
-        var lead = c.Cell;
-        while (lead > c.Cell - c.Cell % c.Cols && def.SpanOf(lead) == 0) lead--;
-        var span = def.SpanOf(lead);
-        if (span < 2) return false;
+        var lead = def.LeadOf(c.Cell, c.Cols);
+        var span = Math.Max(1, def.SpanOf(lead));
+        var rows = Math.Max(1, def.RowSpanOf(lead));
+        if (span < 2 && rows < 2) return false;
         ChangeTable(c, "Split cell", t =>
         {
-            var spans = t.Spans!.ToArray();
-            for (var k = 0; k < span; k++) spans[lead + k] = 1;
-            return t with { Spans = spans.All(x => x == 1) ? null : spans };
+            var spans = t.Spans is { } s && s.Length == c.Cols * c.Rows ? [.. s] : Enumerable.Repeat(1, c.Cols * c.Rows).ToArray();
+            var rowSpans = t.RowSpans is { } r && r.Length == c.Cols * c.Rows ? [.. r] : Enumerable.Repeat(1, c.Cols * c.Rows).ToArray();
+            for (var down = 0; down < rows && (lead / c.Cols) + down < c.Rows; down++)
+                for (var k = 0; k < span; k++) spans[lead + (down * c.Cols) + k] = rowSpans[lead + (down * c.Cols) + k] = 1;
+            return t with { Spans = spans.All(x => x == 1) ? null : spans, RowSpans = rowSpans.All(x => x == 1) ? null : rowSpans };
         });
         return true;
     }
@@ -973,7 +1003,7 @@ public partial class DocumentView : Control, IAutomationStateProvider
         var numbers = new List<double>();
         foreach (var cell in cells)
         {
-            if (cell == c.Cell) continue;
+            if (cell == c.Cell || document[c.Start].TableDef.IsCovered(cell)) continue;
             if (TryNumber(CellText(c, cell), out var n)) numbers.Add(n);
             else if (arg is "ABOVE" or "LEFT") break;   // a run of numbers stops at the first cell that is not one
         }
@@ -1044,12 +1074,12 @@ public partial class DocumentView : Control, IAutomationStateProvider
                     }
 
             if (r.Borders == TableBorders.None) continue;
-            var x0 = (float)(tl + r.X * scale);
-            var x1 = (float)(tl + r.ColumnX(r.Cols) * scale);
             var y0 = (float)(tt + r.Top * scale);
             var y1 = (float)(tt + (r.Top + r.Height) * scale);
-            if (r.HasLineAbove) g.DrawLine(pen, x0, y0, x1, y0);
-            if (r.HasLineBelow) g.DrawLine(pen, x0, y1, x1, y1);
+            if (r.HasLineAbove)
+                foreach (var (left, right) in r.LineSegments(above: true)) g.DrawLine(pen, (float)(tl + left * scale), y0, (float)(tl + right * scale), y0);
+            if (r.HasLineBelow)
+                foreach (var (left, right) in r.LineSegments(above: false)) g.DrawLine(pen, (float)(tl + left * scale), y1, (float)(tl + right * scale), y1);
             for (var c = 0; c <= r.Cols; c++)
             {
                 if (c != 0 && c != r.Cols && !r.HasLineBefore(c)) continue;
@@ -1532,13 +1562,23 @@ public partial class DocumentView : Control, IAutomationStateProvider
     /// <summary>Gets or sets whether typing is corrected as it goes (typos, sentence capitals, curly quotes).</summary>
     public bool QuickCorrectEnabled { get; set; } = true;
 
+    // An empty cell that a joined one covers has nowhere of its own on the page: the caret goes on to the next one.
+    private int PastCovered(int index, int step)
+    {
+        index = Math.Clamp(index, 0, document.Count);
+        while (index > 0 && index < document.Count && document[index].Kind == CodeKind.Cell
+            && layout.CellAt(index) is { } c && document[c.Start].TableDef.IsCovered(c.Cell))
+            index += step;
+        return index;
+    }
+
     /// <summary>Deletes the selection, or the character before the caret.</summary>
     public void Backspace()
     {
         var (s, e) = Selection;
         if (e > s) { DeleteSpan(s, e); MoveCaret(s, false); return; }
         if (s == 0) return;
-        if (document[s - 1].Kind is CodeKind.Cell or CodeKind.TableStart) { MoveCaret(s - 1, false); return; }
+        if (document[s - 1].Kind is CodeKind.Cell or CodeKind.TableStart) { MoveCaret(PastCovered(s - 1, -1), false); return; }
         // A deleted code takes its partner with it, as in WordPerfect.
         if (document[s - 1].Kind is CodeKind.AttrOn or CodeKind.AttrOff) { document.DeleteCode(s - 1); MoveCaret(Math.Min(s - 1, document.Count), false); return; }
         document.Delete(s - 1, 1);
@@ -1551,7 +1591,7 @@ public partial class DocumentView : Control, IAutomationStateProvider
         var (s, e) = Selection;
         if (e > s) { DeleteSpan(s, e); MoveCaret(s, false); return; }
         if (s >= document.Count) return;
-        if (document[s].Kind is CodeKind.Cell or CodeKind.TableStart) { MoveCaret(s + 1, false); return; }
+        if (document[s].Kind is CodeKind.Cell or CodeKind.TableStart) { MoveCaret(PastCovered(s + 1, 1), false); return; }
         if (document[s].Kind is CodeKind.AttrOn or CodeKind.AttrOff) { document.DeleteCode(s); MoveCaret(Math.Min(s, document.Count), false); return; }
         document.Delete(s, 1);
         MoveCaret(s, false);
@@ -1883,8 +1923,8 @@ public partial class DocumentView : Control, IAutomationStateProvider
         else if (ctrl && !EditingShortcuts && key is >= Keys.A and <= Keys.Z) return false;
         switch (key)
         {
-            case Keys.Left: MoveCaret(ctrl ? WordLeft(caret) : caret - 1, shift); return true;
-            case Keys.Right: MoveCaret(ctrl ? WordRight(caret) : caret + 1, shift); return true;
+            case Keys.Left: MoveCaret(PastCovered(ctrl ? WordLeft(caret) : caret - 1, -1), shift); return true;
+            case Keys.Right: MoveCaret(PastCovered(ctrl ? WordRight(caret) : caret + 1, 1), shift); return true;
             case Keys.Up when ctrl: MoveCaret(document.ParagraphStart(caret > 0 && document.ParagraphStart(caret) == caret ? caret - 1 : caret), shift); return true;
             case Keys.Down when ctrl: MoveCaret(Math.Min(document.Count, document.ParagraphEnd(caret) + 1), shift); return true;
             case Keys.Up: MoveVertical(-1, shift); return true;

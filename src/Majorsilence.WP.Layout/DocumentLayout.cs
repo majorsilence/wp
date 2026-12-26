@@ -329,6 +329,19 @@ public sealed class DocumentLayout
     }
 
     // The width in points of a table cell, counting the columns a joined cell spans.
+    // A cell joined down the rows whose lines are still being placed: where it starts, its last row and where the next line goes.
+    private sealed class JoinedCell(int column0, int cell, int lastRow, Queue<Line> lines)
+    {
+        public int Column0 { get; } = column0;
+        public int Cell { get; } = cell;
+        public int LastRow { get; } = lastRow;
+        public Queue<Line> Lines { get; } = lines;
+        public List<Line> Placed { get; } = [];
+        public PageLayout? Page { get; set; }
+        public int Column { get; set; }
+        public double Y { get; set; }
+    }
+
     private static double SpanWidth(ParagraphLayout p, int cell, double textWidth)
     {
         var col = cell % p.TableCols;
@@ -988,6 +1001,8 @@ public sealed class DocumentLayout
         var endnotes = new List<string>();
         var outline = new Outline();
         var headers = new Dictionary<int, List<(List<(Line Line, double Top, double X)> Lines, double Height, TableRowBox Box)>>();
+        var joined = new List<JoinedCell>();
+        var outOfOrder = new HashSet<PageLayout>();
         for (var pi = 0; pi < paragraphs.Count; pi++)
         {
             var p = paragraphs[pi];
@@ -1013,19 +1028,51 @@ public sealed class DocumentLayout
                 var xs = new double[cols];
                 for (var c = 0; c < cols; c++) xs[c] = widths is null ? c * cw : widths.Take(c).Sum();
                 var cells = Enumerable.Range(0, cols).Select(_ => new List<Line>()).ToArray();
-                foreach (var rp in rowParas) cells[rp.Cell % cols].AddRange(rp.Lines);
+                foreach (var rp in rowParas)
+                {
+                    var covered = p.TableDef?.IsCovered(rp.Cell) ?? false;
+                    var empty = rp.Count <= 1;
+                    foreach (var l in rp.Lines) l.Covered = covered && empty;
+                    cells[rp.Cell % cols].AddRange(rp.Lines);
+                }
+
                 var def = p.TableDef;
+                // The lines of a cell joined down the rows are shared out among its rows as they come.
+                if (row == 0) joined.Clear();
+                for (var c = 0; c < cols; c++)
+                {
+                    if ((def?.RowSpanOf(row * cols + c) ?? 1) < 2) continue;
+                    joined.Add(new JoinedCell(c, row * cols + c, Math.Min(p.TableRows, row + def!.RowSpanOf(row * cols + c)) - 1, new Queue<Line>(cells[c])));
+                    cells[c] = [];
+                }
+
                 var rowHeight = cells.Max(c => c.Sum(l => l.Height)) + 4;
+                // The last row of a joined cell is as tall as what is left of its text.
+                double Height(bool moved)
+                {
+                    var height = rowHeight;
+                    foreach (var j in joined.Where(j => j.LastRow <= row && j.Lines.Count > 0))
+                    {
+                        var start = !moved && j.Page == page && j.Column == column ? j.Y : top + 2;
+                        height = Math.Max(height, start + j.Lines.Sum(l => l.Height) + 2 - top);
+                    }
+
+                    return height;
+                }
                 var rowNotes = new List<List<string>>();
-                foreach (var l in cells.SelectMany(c => c))
+                // Notes are counted with the row their cell starts in.
+                foreach (var l in cells.SelectMany(c => c).Concat(joined.Where(j => j.Cell / cols == row).SelectMany(j => j.Lines)).ToList())
                 {
                     NumberEndnotes(l, endnotes);
                     NumberParagraphs(l, outline);
                     rowNotes.AddRange(NotesOn(l, noteNumber + rowNotes.Count));
                 }
                 var rowNoteHeight = rowNotes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && rowNotes.Count > 0 ? NoteSeparator : 0);
-                if (top + rowHeight + page.FootnoteHeight + rowNoteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
+                if (top + Height(false) + page.FootnoteHeight + rowNoteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
                 {
+                    // A joined cell that carries on is closed off where it leaves the page.
+                    var open = joined.Any(j => j.Cell / cols < row);
+                    if (open && page.TableRows.Count > 0) page.TableRows[^1] = page.TableRows[^1] with { JoinedBelow = null };
                     if (column + 1 < columns)
                     {
                         column++;
@@ -1063,16 +1110,50 @@ public sealed class DocumentLayout
                 foreach (var n in rowNotes) page.FootnoteLines.AddRange(n);
                 page.FootnoteHeight += rowNoteHeight;
                 noteNumber += rowNotes.Count;
+                rowHeight = Height(false);
+                var placedLines = new List<Line>();
+                void Place(Line l, int c, double y)
+                {
+                    l.Top = y;
+                    l.BlockX = boxes[column].X + xs[c] + CellPad;
+                    l.BlockWidth = SpanWidth(p, row * cols + c, boxes[column].Width) - 2 * CellPad;
+                    l.Page = pages.Count - 1;
+                    (l.AreaTop, l.AreaBottom) = (top, top + rowHeight);
+                    page.Lines.Add(l);
+                    placedLines.Add(l);
+                }
+
+                var carried = false;
+                foreach (var j in joined)
+                {
+                    var same = j.Page == page && j.Column == column;
+                    carried |= j.Page is not null && !same;
+                    var y = same ? j.Y : top + 2;
+                    if (!same) j.Placed.Clear();
+                    while (j.Lines.Count > 0 && (j.LastRow <= row || y + j.Lines.Peek().Height <= top + rowHeight - 2 + 0.001))
+                    {
+                        var l = j.Lines.Dequeue();
+                        Place(l, j.Column0, y);
+                        // Its width is the joined cell's, wherever down the cell the line is.
+                        l.BlockWidth = SpanWidth(p, j.Cell, boxes[column].Width) - 2 * CellPad;
+                        if (j.Placed.Count > 0) l.AreaTop = j.Placed[0].AreaTop;
+                        j.Placed.Add(l);
+                        y += l.Height;
+                    }
+
+                    foreach (var l in j.Placed) l.AreaBottom = top + rowHeight;
+
+                    (j.Page, j.Column, j.Y) = (page, column, y);
+                }
+
+                if (joined.Count > 0) outOfOrder.Add(page);
+                joined.RemoveAll(j => j.LastRow <= row);
                 for (var c = 0; c < cols; c++)
                 {
                     var y = top + 2;
                     foreach (var l in cells[c])
                     {
-                        l.Top = y;
-                        l.BlockX = boxes[column].X + xs[c] + CellPad;
-                        l.BlockWidth = SpanWidth(p, row * cols + c, boxes[column].Width) - 2 * CellPad;
-                        l.Page = pages.Count - 1;
-                        page.Lines.Add(l);
+                        Place(l, c, y);
                         y += l.Height;
                     }
                 }
@@ -1084,7 +1165,9 @@ public sealed class DocumentLayout
                     FirstRow = row == 0,
                     LastRow = row == p.TableRows - 1,
                     Spans = def?.Spans is null ? null : Enumerable.Range(0, cols).Select(c => def.SpanOf(row * cols + c)).ToArray(),
-                    Fill = def?.Fill is null ? null : Enumerable.Range(0, cols).Select(c => def.FillOf(row * cols + c)).ToArray(),
+                    Fill = def?.Fill is null ? null : Enumerable.Range(0, cols).Select(c => def.FillOf(def.LeadOf(row * cols + c, cols))).ToArray(),
+                    JoinedAbove = def?.RowSpans is null || carried ? null : Enumerable.Range(0, cols).Select(c => def.RowSpanOf(row * cols + c) == 0).ToArray(),
+                    JoinedBelow = def?.RowSpans is null || row + 1 >= p.TableRows ? null : Enumerable.Range(0, cols).Select(c => def.RowSpanOf((row + 1) * cols + c) == 0).ToArray(),
                 };
                 page.TableRows.Add(box);
                 if (def is { HeaderRows: > 0 } && row < def.HeaderRows)
@@ -1092,7 +1175,7 @@ public sealed class DocumentLayout
                     // Remember a header row, to repeat it where the table carries on on another page.
                     if (!headers.TryGetValue(p.TableStart, out var saved)) headers[p.TableStart] = saved = [];
                     if (saved.Count <= row)
-                        saved.Add((cells.SelectMany(c => c).Select(l => (l, l.Top - top, l.BlockX - boxes[column].X)).ToList(), rowHeight, box));
+                        saved.Add((placedLines.Select(l => (l, l.Top - top, l.BlockX - boxes[column].X)).ToList(), rowHeight, box));
                 }
                 top += rowHeight;
                 continue;
@@ -1130,6 +1213,7 @@ public sealed class DocumentLayout
                 line.BlockX = boxes[column].X;
                 line.BlockWidth = boxes[column].Width;
                 line.Page = pages.Count - 1;
+                line.AreaBottom = 0;
                 page.Lines.Add(line);
                 top += line.Height;
             }
@@ -1172,6 +1256,14 @@ public sealed class DocumentLayout
                 last.EndnoteLines.Add(new EndnoteLine(text, y));
                 y += NoteLineHeight;
             }
+        }
+
+        // The text of a joined cell is placed row by row; put it back in the document's order, which moving about counts on.
+        foreach (var shared in outOfOrder)
+        {
+            var ordered = shared.Lines.OrderBy(l => l.Start).ToList();
+            shared.Lines.Clear();
+            shared.Lines.AddRange(ordered);
         }
 
         // A trailing empty page created by a page break after the last line stays: that is where the caret goes.
@@ -1380,8 +1472,11 @@ public sealed class DocumentLayout
         var pgs = Pages;
         if (page < 0) return 0;
         if (page >= pgs.Count) return doc.Count;
-        var lines = pgs[page].Lines;
+        var lines = pgs[page].Lines.Where(l => !l.Covered).ToList();
         if (lines.Count == 0) return doc.Count == 0 ? 0 : (page > 0 ? LastIndexBefore(page) : 0);
+        // In a table cell the point is that cell's, however far below its text.
+        var inCell = lines.Where(l => l.AreaBottom > 0 && y >= l.AreaTop && y < l.AreaBottom && x >= l.BlockX - CellPad && x < l.BlockX + l.BlockWidth + CellPad).ToList();
+        if (inCell.Count > 0) return IndexInLine(inCell.Find(l => y < l.Top + l.Height) ?? inCell[^1], x);
         // With several columns or table cells, only the lines of the block under x compete.
         static double Away(Line l, double px) => px < l.BlockX ? l.BlockX - px : px > l.BlockX + l.BlockWidth ? px - (l.BlockX + l.BlockWidth) : 0;
         var nearest = lines.Min(l => Away(l, x));
@@ -1421,7 +1516,7 @@ public sealed class DocumentLayout
         var c = Locate(index);
         if (c.Line is null) return index;
         var pgs = Pages;
-        var all = pgs.SelectMany(p => p.Lines).ToList();
+        var all = pgs.SelectMany(p => p.Lines).Where(l => !l.Covered || ReferenceEquals(l, c.Line)).ToList();
         var at = all.IndexOf(c.Line);
         var to = Math.Clamp(at + lines, 0, all.Count - 1);
         if (to == at) return lines < 0 ? 0 : (c.Line.EndsParagraph ? c.Line.End - 1 : c.Line.End);

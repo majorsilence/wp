@@ -148,10 +148,46 @@ public sealed record RawCode(string? Label, byte[] Bytes);
 
 /// <summary>The data of a table start code: the number of rows and, for a table read from a file, the file's own bytes for the definition and the first cell.</summary>
 public sealed record TableData(int Rows, byte[]? Raw, double[]? Widths = null, TableBorders Borders = TableBorders.Grid,
-    int[]? Spans = null, int[]? Fill = null, int HeaderRows = 0)
+    int[]? Spans = null, int[]? Fill = null, int HeaderRows = 0, int[]? RowSpans = null)
 {
-    /// <summary>Gets how many columns the cell at an index (counted along each row then down) spans: 1 for a plain cell, 0 for one that a joined cell before it covers.</summary>
+    /// <summary>
+    /// Gets how many columns the cell at an index (counted along each row then down) spans: 1 for a plain cell, 0 for one that
+    /// a joined cell before it covers. Under a cell that is joined down the rows, the first column of each row below says the
+    /// same width again.
+    /// </summary>
     public int SpanOf(int cell) => Spans is not null && cell >= 0 && cell < Spans.Length ? Spans[cell] : 1;
+
+    /// <summary>Gets how many rows the cell at an index spans: 1 for a plain cell, 0 for each one a joined cell above it covers.</summary>
+    public int RowSpanOf(int cell) => RowSpans is not null && cell >= 0 && cell < RowSpans.Length ? RowSpans[cell] : 1;
+
+    /// <summary>Gets whether a cell is part of a joined cell that starts to its left or above it.</summary>
+    public bool IsCovered(int cell) => SpanOf(cell) == 0 || RowSpanOf(cell) == 0;
+
+    /// <summary>Gets the cell that covers a cell, or the cell itself when none does.</summary>
+    public int LeadOf(int cell, int columns)
+    {
+        while (cell >= columns && RowSpanOf(cell) == 0) cell -= columns;
+        while (cell % columns > 0 && SpanOf(cell) == 0) cell--;
+        return cell;
+    }
+
+    /// <summary>
+    /// Joins a cell, already as wide as it is to be, with the ones under it, in arrays of spans for a whole table. Rows the
+    /// table does not have are left out.
+    /// </summary>
+    public static void JoinDown(int[] spans, int[] rowSpans, int columns, int cell, int rows)
+    {
+        rows = Math.Min(rows, (spans.Length / columns) - (cell / columns));
+        if (rows < 2) return;
+        var width = Math.Clamp(spans[cell], 1, columns - (cell % columns));
+        rowSpans[cell] = rows;
+        for (var r = 1; r < rows; r++)
+            for (var c = 0; c < width; c++)
+            {
+                spans[cell + (r * columns) + c] = c == 0 ? width : 0;
+                rowSpans[cell + (r * columns) + c] = 0;
+            }
+    }
 
     /// <summary>Gets the fill colour (0xRRGGBB) of a cell, or -1 for none.</summary>
     public int FillOf(int cell) => Fill is not null && cell >= 0 && cell < Fill.Length ? Fill[cell] : -1;

@@ -313,14 +313,14 @@ public static class Wp6Format
     // What a row or cell group says about its cell: the columns it covers, its fill (0xRRGGBB or -1), the lines it leaves
     // out, whether its row is a header row, and the attributes it sets for all its text (null when the column's hold), with where
     // in the group they are (0 when it does not say).
-    private readonly record struct CellInfo(int Span, int Fill, int BordersOff, bool Header, int? Justification, uint? Attributes, int AttributesAt);
+    // Rows is 1 for a plain cell, more for one joined down the table and 0 for the code of a column such a cell covers.
+    private readonly record struct CellInfo(int Span, int Rows, int Fill, int BordersOff, bool Header, int? Justification, uint? Attributes, int AttributesAt);
 
     private const uint CellAttributes = (1u << Attr.Count) - 1;
 
     private const int LeftOff = 1, RightOff = 2, TopOff = 4, BottomOff = 8;
 
-    // Reads a row or cell group. Null when it cannot be read or joins cells down the table, which the editor cannot show;
-    // such tables are left as hidden codes.
+    // Reads a row or cell group. Null when it cannot be read; such tables are left as hidden codes.
     private static CellInfo? ReadCell(byte[] g)
     {
         try
@@ -333,7 +333,7 @@ public static class Wp6Format
             var end = p + nd;
             var deletable = g[p] | (g[p + 1] << 8);
             p += 2 + deletable;
-            int span = 1, fill = -1, off = 0;
+            int span = 1, rows = 1, fill = -1, off = 0;
             var header = false;
             int? justification = null;   // the cell's own, instead of its column's
             uint? attributes = null;     // the same
@@ -354,8 +354,9 @@ public static class Wp6Format
                         if ((g[p + 1] & 0x02) != 0) justification = Math.Min(g[p + 2] & 0x07, 4);
                         break;
                     case 0x85:
-                        if (g[p + 1] >= 128 || g[p + 2] is not (0 or 1)) return null;
-                        span = Math.Max(1, (int)g[p + 1]);
+                        // Columns and rows. A cell covered from above has 128 added to its columns.
+                        span = Math.Max(1, g[p + 1] & 0x7F);
+                        rows = g[p + 1] >= 128 ? 0 : Math.Max(1, (int)g[p + 2]);
                         break;
                     case 0x86:
                     {
@@ -374,7 +375,7 @@ public static class Wp6Format
                 p += size;
             }
 
-            return p == end ? new CellInfo(span, fill, off, header, justification, attributes, attributesAt) : null;
+            return p == end ? new CellInfo(span, rows, fill, off, header, justification, attributes, attributesAt) : null;
         }
         catch (IndexOutOfRangeException) { return null; }
     }
@@ -522,6 +523,7 @@ public static class Wp6Format
         var columns = header.Where(h => LabelOf(h) == "Tbl Col").Select(h => ColumnOf(((RawCode)h.Data!).Bytes)).ToArray();
         var spans = Enumerable.Repeat(1, rows * cols).ToArray();
         var fill = Enumerable.Repeat(-1, rows * cols).ToArray();
+        var rowSpans = Enumerable.Repeat(1, rows * cols).ToArray();
         var headerRows = 0;
         bool allOff = true, outside = rows * cols > 1;
         var row = -1;
@@ -534,22 +536,40 @@ public static class Wp6Format
             }
 
             var cell = row * cols + at;
-            spans[cell] = info.Span;
-            for (var k = 1; k < info.Span; k++) spans[cell + k] = 0;
             fill[cell] = info.Fill;
+            // Under a cell joined down the rows there is a code that says so, as wide as that cell, for each row.
+            if (info.Rows == 0)
+            {
+                if (rowSpans[cell] != 0 || spans[cell] != info.Span) return false;
+            }
+            else
+            {
+                if (Enumerable.Range(cell, info.Span).Any(k => rowSpans[k] == 0)) return false;
+                spans[cell] = info.Span;
+                for (var k = 1; k < info.Span; k++) spans[cell + k] = 0;
+                TableData.JoinDown(spans, rowSpans, cols, cell, info.Rows);
+            }
+
             allOff &= info.BordersOff == (LeftOff | RightOff | TopOff | BottomOff);
             outside &= info.BordersOff == OutsideOnly(at, info.Span, cols, row, rows);
         }
 
+        // Every cell covered from above must have had its code.
+        var coded = cells.Count(c => c.Info.Rows == 0);
+        if (coded != Enumerable.Range(0, rows * cols).Count(k => rowSpans[k] == 0 && spans[k] != 0)) return false;
+
         folded.Add(new Element(CodeKind.TableStart, cols, new TableData(rows, raw.ToArray(), columns.All(c => c.Width > 0.05) ? [.. columns.Select(c => c.Width)] : null,
             allOff ? TableBorders.None : outside ? TableBorders.Outside : TableBorders.Grid,
-            spans.Any(x => x != 1) ? spans : null, fill.Any(x => x >= 0) ? fill : null, Math.Min(headerRows, rows - 1))));
+            spans.Any(x => x != 1) ? spans : null, fill.Any(x => x >= 0) ? fill : null, Math.Min(headerRows, rows - 1),
+            rowSpans.Any(x => x != 1) ? rowSpans : null)));
         var before = justification;
         for (var m = 0; m < markers.Count; m++)
         {
             var contentEnd = m + 1 < markers.Count ? markers[m + 1] : end;
-            Justify(folded, ref justification, cells[m].Info.Justification ?? columns[cells[m].Column].Justification, markers[m] + 1 < contentEnd && items[markers[m] + 1].Kind == CodeKind.Justification);
-            var cellOn = cells[m].Info.Attributes ?? columns[cells[m].Column].Attributes;
+            // A cell covered from above has no formatting of its own to show.
+            var covered = cells[m].Info.Rows == 0;
+            if (!covered) Justify(folded, ref justification, cells[m].Info.Justification ?? columns[cells[m].Column].Justification, markers[m] + 1 < contentEnd && items[markers[m] + 1].Kind == CodeKind.Justification);
+            var cellOn = covered ? on : cells[m].Info.Attributes ?? columns[cells[m].Column].Attributes;
             Imply(folded, CodeKind.AttrOn, cellOn & ~on);
             for (var k = markers[m] + 1; k < contentEnd; k++)
             {
@@ -1190,7 +1210,9 @@ public static class Wp6Format
         span = Math.Min(span, columns - column);
         var content = new List<byte> { 0, 0 };                                       // no deletable sub-function data
         if (column == 0) content.AddRange([0x80, (byte)(row < def.HeaderRows ? 0x04 : 0), 0, 0, 0x80]);   // row: no height
-        if (span > 1) content.AddRange([0x85, (byte)span, 1, 0x85]);                 // columns and rows covered
+        var rows = def.RowSpanOf(cell);                                              // columns and rows covered
+        if (rows == 0) content.AddRange([0x85, (byte)(128 + span), 1, 0x85]);
+        else if (span > 1 || rows > 1) content.AddRange([0x85, (byte)span, (byte)Math.Min(rows, 255), 0x85]);
         if (def.FillOf(cell) is >= 0 and var rgb)                                    // foreground at full shade, over white
             content.AddRange([0x86, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 100, 255, 255, 255, 100, 0x86]);
         content.AddRange([0x84, 0, 0, 0, 0, 0, 0, 0, 0x84]);                        // cell information

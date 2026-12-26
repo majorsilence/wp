@@ -32,6 +32,7 @@ public class Wp6CellAttributeTests
     [InlineData("keji2001finalrep.wpd")]
     [InlineData("expectation_document.wpd")]
     [InlineData("reiskosten.wpd")]
+    [InlineData("1414.wp")]
     public void A_cells_attributes_show_on_its_text_as_the_libwpd_port_reads_them(string name)
     {
         var file = Sample(name);

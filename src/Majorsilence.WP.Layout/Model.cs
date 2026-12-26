@@ -91,6 +91,15 @@ public sealed class Line
     /// <summary>Makes a copy at another place, for header rows that repeat.</summary>
     internal Line Copy() => (Line)MemberwiseClone();
 
+    /// <summary>Gets or sets the top of the table cell the line is in, on its page; with <see cref="AreaBottom"/>, where a click lands in it.</summary>
+    public double AreaTop { get; set; }
+
+    /// <summary>Gets or sets the bottom of the table cell the line is in, on its page; 0 outside tables.</summary>
+    public double AreaBottom { get; set; }
+
+    /// <summary>Gets or sets whether this is the empty line of a table cell that a joined cell covers, which clicks and the arrow keys pass by.</summary>
+    public bool Covered { get; set; }
+
     /// <summary>Gets or sets the first element index of the line.</summary>
     public int Start { get; set; }
 
@@ -280,6 +289,12 @@ public readonly record struct TableRowBox(double Top, double Height, double X, d
     /// <summary>Gets the span of each cell of this row (1 plain, 0 covered by a joined cell), or null when none are joined.</summary>
     public int[]? Spans { get; init; }
 
+    /// <summary>Gets which columns of this row belong to a cell that starts further up, so no line is drawn over them; null when none do.</summary>
+    public bool[]? JoinedAbove { get; init; }
+
+    /// <summary>Gets which columns of this row belong to a cell that goes on into the next row; null when none do.</summary>
+    public bool[]? JoinedBelow { get; init; }
+
     /// <summary>Gets the fill (0xRRGGBB, -1 none) of each cell of this row, or null when none are filled.</summary>
     public int[]? Fill { get; init; }
 
@@ -297,6 +312,23 @@ public readonly record struct TableRowBox(double Top, double Height, double X, d
 
     /// <summary>Gets whether a vertical line is drawn at the boundary before a column (1 to Cols - 1).</summary>
     public bool HasLineBefore(int column) => Borders == TableBorders.Grid && (Spans is null || Spans[column] != 0);
+
+    /// <summary>
+    /// Gets the pieces of the line over the row (<paramref name="above"/>) or under it, as left and right edges from the text
+    /// area: the whole width, less the columns where a cell is joined across the line.
+    /// </summary>
+    public IEnumerable<(double Left, double Right)> LineSegments(bool above)
+    {
+        var joined = above ? JoinedAbove : JoinedBelow;
+        if (joined is null) { yield return (X, ColumnX(Cols)); yield break; }
+        for (var c = 0; c < Cols; c++)
+        {
+            if (joined[c]) continue;
+            var first = c;
+            while (c + 1 < Cols && !joined[c + 1]) c++;
+            yield return (first == 0 ? X : ColumnX(first), ColumnX(c + 1));
+        }
+    }
 
     /// <summary>Gets the left edge of a column, from the text area.</summary>
     public double ColumnX(int column) => X + (ColumnWidths is null ? column * CellWidth : ColumnWidths.Take(column).Sum());

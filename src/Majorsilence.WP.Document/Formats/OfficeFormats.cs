@@ -149,8 +149,10 @@ public static class DocxFormat
                     var span = p.TableDef?.SpanOf(row * p.TableCols + c) ?? 1;
                     if (span == 0) continue;   // covered by the joined cell before it
                     span = Math.Min(span, p.TableCols - c);
+                    var rowSpan = p.TableDef?.RowSpanOf(row * p.TableCols + c) ?? 1;
                     var tcPr = new XElement(W + "tcPr", new XElement(W + "tcW", new XAttribute(W + "w", Enumerable.Range(c, span).Sum(k => widths[k])), new XAttribute(W + "type", "dxa")));
                     if (span > 1) tcPr.Add(new XElement(W + "gridSpan", new XAttribute(W + "val", span)));
+                    if (rowSpan != 1) tcPr.Add(new XElement(W + "vMerge", rowSpan > 1 ? new XAttribute(W + "val", "restart") : null));
                     if (p.TableDef?.FillOf(row * p.TableCols + c) is >= 0 and var rgb) tcPr.Add(new XElement(W + "shd", new XAttribute(W + "val", "clear"), new XAttribute(W + "color", "auto"), new XAttribute(W + "fill", rgb.ToString("X6", CultureInfo.InvariantCulture))));
                     var tc = new XElement(W + "tc", tcPr);
                     var cellParas = group.Where(x => x.Cell == row * p.TableCols + c).ToList();
@@ -763,6 +765,8 @@ public static class DocxFormat
                 var spans = Enumerable.Repeat(1, rows.Count * ncols).ToArray();
                 var fills = Enumerable.Repeat(-1, rows.Count * ncols).ToArray();
                 var slots = new List<List<XElement?>>();
+                var rowSpans = Enumerable.Repeat(1, rows.Count * ncols).ToArray();
+                var joinedDown = new Dictionary<int, int>();   // column: the cell a vertical join started in
                 for (var r = 0; r < rows.Count; r++)
                 {
                     var rowSlots = new List<XElement?>();
@@ -774,6 +778,14 @@ public static class DocxFormat
                         for (var k = 1; k < s; k++) rowSlots.Add(null);
                         if (at < ncols) spans[r * ncols + at] = Math.Min(s, ncols - at);
                         for (var k = 1; k < s && at + k < ncols; k++) spans[r * ncols + at + k] = 0;
+                        var merge = tc.Element(W + "tcPr")?.Element(W + "vMerge");
+                        if (at < ncols && merge is not null && merge.Attribute(W + "val")?.Value != "restart" && joinedDown.TryGetValue(at, out var top) && spans[top] == spans[r * ncols + at])
+                        {
+                            TableData.JoinDown(spans, rowSpans, ncols, top, r - (top / ncols) + 1);
+                            rowSlots[at] = null;   // its text is the joined cell's, which is the first one's
+                        }
+                        else if (at < ncols && merge is not null) joinedDown[at] = r * ncols + at;
+                        else joinedDown.Remove(at);
                         var fillText = tc.Element(W + "tcPr")?.Element(W + "shd")?.Attribute(W + "fill")?.Value;
                         if (at < ncols && fillText is { Length: 6 } && int.TryParse(fillText, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb)) fills[r * ncols + at] = rgb;
                     }
@@ -783,7 +795,8 @@ public static class DocxFormat
 
                 var headerRows = rows.TakeWhile(r => r.Element(W + "trPr")?.Element(W + "tblHeader") is not null).Count();
                 items.Add(new Element(CodeKind.TableStart, ncols, new TableData(rows.Count, null, tableWidths, tableBorders,
-                    spans.All(x => x == 1) ? null : spans, fills.All(x => x < 0) ? null : fills, Math.Min(headerRows, Math.Max(0, rows.Count - 1)))));
+                    spans.All(x => x == 1) ? null : spans, fills.All(x => x < 0) ? null : fills, Math.Min(headerRows, Math.Max(0, rows.Count - 1)),
+                    rowSpans.All(x => x == 1) ? null : rowSpans)));
                 inCell = true;
                 foreach (var rowSlots in slots)
                 {
@@ -1077,14 +1090,21 @@ public static class OdtFormat
                 for (var c = 0; c < p.TableCols; c++)
                 {
                     var span = p.TableDef?.SpanOf(row * p.TableCols + c) ?? 1;
-                    if (span == 0) { body.Append("<table:covered-table-cell/>"); continue; }
+                    var rowSpan = p.TableDef?.RowSpanOf(row * p.TableCols + c) ?? 1;
+                    if (span == 0 || rowSpan == 0)
+                    {
+                        // One for each column covered; a cell under a joined one says its width, the rest of it follows as 0.
+                        body.Append("<table:covered-table-cell/>");
+                        continue;
+                    }
+
                     span = Math.Min(span, p.TableCols - c);
                     var fill = p.TableDef?.FillOf(row * p.TableCols + c) ?? -1;
                     var edgeFlags = p.TableBorders switch
                     {
                         TableBorders.Grid => "1111",
                         TableBorders.None => "0000",
-                        _ => (c == 0 ? "1" : "0") + (row == 0 ? "1" : "0") + (c + span == p.TableCols ? "1" : "0") + (row == p.TableRows - 1 ? "1" : "0"),
+                        _ => (c == 0 ? "1" : "0") + (row == 0 ? "1" : "0") + (c + span == p.TableCols ? "1" : "0") + (row + rowSpan >= p.TableRows ? "1" : "0"),
                     };
                     var cellStyle = edgeFlags + (fill >= 0 ? "F" + fill.ToString("X6", CultureInfo.InvariantCulture) : "");
                     if (cellStyles.Add(cellStyle))
@@ -1094,7 +1114,7 @@ public static class OdtFormat
                         styles.Add($"<style:style style:name=\"TCell{cellStyle}\" style:family=\"table-cell\"><style:table-cell-properties{Side("left", 0)}{Side("top", 1)}{Side("right", 2)}{Side("bottom", 3)}{background} fo:padding=\"0.04in\"/></style:style>");
                     }
 
-                    body.Append(CultureInfo.InvariantCulture, $"<table:table-cell table:style-name=\"TCell{cellStyle}\" office:value-type=\"string\"{(span > 1 ? $" table:number-columns-spanned=\"{span}\"" : "")}>");
+                    body.Append(CultureInfo.InvariantCulture, $"<table:table-cell table:style-name=\"TCell{cellStyle}\" office:value-type=\"string\"{(span > 1 ? $" table:number-columns-spanned=\"{span}\"" : "")}{(rowSpan > 1 ? $" table:number-rows-spanned=\"{rowSpan}\"" : "")}>");
                     var cellParas = group.Where(x => x.Cell == row * p.TableCols + c).ToList();
                     foreach (var cp in cellParas) WriteParagraph(cp);
                     if (cellParas.Count == 0) body.Append("<text:p/>");
@@ -1510,13 +1530,19 @@ public static class OdtFormat
                 var ocols = Math.Min(cols, 12);
                 var oSpans = Enumerable.Repeat(1, rows.Count * ocols).ToArray();
                 var oFill = Enumerable.Repeat(-1, rows.Count * ocols).ToArray();
+                var oRowSpans = Enumerable.Repeat(1, rows.Count * ocols).ToArray();
                 for (var r = 0; r < rows.Count; r++)
                 {
                     var rowCells = rows[r].Elements().Where(x => x.Name == tableNs + "table-cell" || x.Name == tableNs + "covered-table-cell").ToList();
                     for (var c = 0; c < Math.Min(ocols, rowCells.Count); c++)
                     {
-                        if (rowCells[c].Name == tableNs + "covered-table-cell") { oSpans[r * ocols + c] = 0; continue; }
+                        if (rowCells[c].Name == tableNs + "covered-table-cell")
+                        {
+                            if (oRowSpans[r * ocols + c] != 0) oSpans[r * ocols + c] = 0;   // not already covered from above
+                            continue;
+                        }
                         if (int.TryParse(rowCells[c].Attribute(tableNs + "number-columns-spanned")?.Value, out var sp) && sp > 1) oSpans[r * ocols + c] = Math.Min(sp, ocols - c);
+                        if (int.TryParse(rowCells[c].Attribute(tableNs + "number-rows-spanned")?.Value, out var down) && down > 1) TableData.JoinDown(oSpans, oRowSpans, ocols, r * ocols + c, down);
                         var cprops = content.Descendants(styleNs + "style").FirstOrDefault(x => x.Attribute(styleNs + "name")?.Value == rowCells[c].Attribute(tableNs + "style-name")?.Value)?.Element(styleNs + "table-cell-properties");
                         var bg = cprops?.Attribute(foNs + "background-color")?.Value;
                         if (bg is { Length: 7 } && bg[0] == '#' && int.TryParse(bg.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb)) oFill[r * ocols + c] = rgb;
@@ -1525,7 +1551,8 @@ public static class OdtFormat
 
                 var oHeader = child.Element(tableNs + "table-header-rows")?.Elements(tableNs + "table-row").Count() ?? 0;
                 items.Add(new Element(CodeKind.TableStart, ocols, new TableData(rows.Count, null, odtWidths, odtBorders,
-                    oSpans.All(x => x == 1) ? null : oSpans, oFill.All(x => x < 0) ? null : oFill, Math.Min(oHeader, Math.Max(0, rows.Count - 1)))));
+                    oSpans.All(x => x == 1) ? null : oSpans, oFill.All(x => x < 0) ? null : oFill, Math.Min(oHeader, Math.Max(0, rows.Count - 1)),
+                    oRowSpans.All(x => x == 1) ? null : oRowSpans)));
                 inCell = true;
                 foreach (var row in rows)
                 {

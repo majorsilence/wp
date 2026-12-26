@@ -74,12 +74,13 @@ public static class DocumentPrinter
                         }
 
                 if (r.Borders == TableBorders.None) continue;
-                var x0 = (float)((doc.Page.Left * 72 + r.X) * Hundredths);
-                var x1 = (float)((doc.Page.Left * 72 + r.ColumnX(r.Cols)) * Hundredths);
                 var y0 = (float)((doc.Page.Top * 72 + r.Top) * Hundredths);
                 var y1 = (float)((doc.Page.Top * 72 + r.Top + r.Height) * Hundredths);
-                if (r.HasLineAbove) g.DrawLine(borderPen, x0, y0, x1, y0);
-                if (r.HasLineBelow) g.DrawLine(borderPen, x0, y1, x1, y1);
+                float At(double x) => (float)((doc.Page.Left * 72 + x) * Hundredths);
+                if (r.HasLineAbove)
+                    foreach (var (from, to) in r.LineSegments(above: true)) g.DrawLine(borderPen, At(from), y0, At(to), y0);
+                if (r.HasLineBelow)
+                    foreach (var (from, to) in r.LineSegments(above: false)) g.DrawLine(borderPen, At(from), y1, At(to), y1);
                 for (var c = 0; c <= r.Cols; c++)
                 {
                     if (c != 0 && c != r.Cols && !r.HasLineBefore(c)) continue;

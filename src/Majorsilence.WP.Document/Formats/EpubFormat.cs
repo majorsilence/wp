@@ -264,9 +264,11 @@ public static class EpubFormat
                 {
                     var cell = row * cols + c;
                     var span = Math.Min(first.TableDef?.SpanOf(cell) ?? 1, cols - c);
-                    if (span == 0) continue;   // covered by the joined cell before it
+                    var rowSpan = first.TableDef?.RowSpanOf(cell) ?? 1;
+                    if (span == 0 || rowSpan == 0) continue;   // covered by a joined cell
                     var td = new XElement(H + (row < headerRows ? "th" : "td"));
                     if (span > 1) td.Add(new XAttribute("colspan", span));
+                    if (rowSpan > 1) td.Add(new XAttribute("rowspan", rowSpan));
                     if (first.TableDef?.FillOf(cell) is >= 0 and var rgb) td.Add(new XAttribute("style", string.Create(CultureInfo.InvariantCulture, $"background-color: #{rgb:x6}")));
                     td.Add(byCell[cell].Select(p => Paragraph(p, 0)));
                     tr.Add(td);

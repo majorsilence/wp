@@ -67,6 +67,8 @@ public static class LegacyFormats
             public int HeaderRows;
             public readonly List<int> Spans = [];
             public readonly List<int> Fill = [];
+            // The cells joined down the rows: where each starts and how many rows it takes.
+            public readonly List<(int Cell, int Rows)> Down = [];
         }
 
         private readonly WpDocument doc = new();
@@ -455,6 +457,7 @@ public static class LegacyFormats
             var column = props["librevenge:column"]?.IntValue ?? table.Column;
             FillCells(table, column);
             var span = Math.Clamp(props["table:number-columns-spanned"]?.IntValue ?? 1, 1, Math.Max(1, table.Columns - table.Column));
+            if (props["table:number-rows-spanned"]?.IntValue is > 1 and var down) table.Down.Add((table.Spans.Count, down));
             table.Spans.Add(span);
             table.Fill.Add(Colour(Text(props, "fo:background-color")) is { } c && c != 0xFFFFFF ? c : -1);
             table.Column++;
@@ -501,10 +504,14 @@ public static class LegacyFormats
                 return;
             }
 
-            var data = new TableData(table.Spans.Count / table.Columns, null, table.Widths,
-                Spans: table.Spans.Any(s => s != 1) ? [.. table.Spans] : null,
+            var spans = table.Spans.ToArray();
+            var rowSpans = Enumerable.Repeat(1, spans.Length).ToArray();
+            foreach (var (cell, down) in table.Down) TableData.JoinDown(spans, rowSpans, table.Columns, cell, down);
+            var data = new TableData(spans.Length / table.Columns, null, table.Widths,
+                Spans: spans.Any(s => s != 1) ? spans : null,
                 Fill: table.Fill.Any(f => f >= 0) ? [.. table.Fill] : null,
-                HeaderRows: table.HeaderRows);
+                HeaderRows: table.HeaderRows,
+                RowSpans: rowSpans.Any(s => s != 1) ? rowSpans : null);
             items[table.Start] = new Element(CodeKind.TableStart, table.Columns, data);
             textEnd = items.Count;
         }
