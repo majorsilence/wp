@@ -311,8 +311,11 @@ public static class Wp6Format
     };
 
     // What a row or cell group says about its cell: the columns it covers, its fill (0xRRGGBB or -1), the lines it leaves
-    // out, and whether its row is a header row.
-    private readonly record struct CellInfo(int Span, int Fill, int BordersOff, bool Header, int? Justification);
+    // out, whether its row is a header row, and the attributes it sets for all its text (null when the column's hold), with where
+    // in the group they are (0 when it does not say).
+    private readonly record struct CellInfo(int Span, int Fill, int BordersOff, bool Header, int? Justification, uint? Attributes, int AttributesAt);
+
+    private const uint CellAttributes = (1u << Attr.Count) - 1;
 
     private const int LeftOff = 1, RightOff = 2, TopOff = 4, BottomOff = 8;
 
@@ -333,6 +336,8 @@ public static class Wp6Format
             int span = 1, fill = -1, off = 0;
             var header = false;
             int? justification = null;   // the cell's own, instead of its column's
+            uint? attributes = null;     // the same
+            var attributesAt = 0;
             while (p < end)
             {
                 int code = g[p];
@@ -344,6 +349,8 @@ public static class Wp6Format
                         header = (g[p + 1] & 0x04) != 0;
                         break;
                     case 0x84:
+                        attributesAt = p;
+                        if ((g[p + 1] & 0x01) != 0) attributes = (uint)(g[p + 4] | (g[p + 5] << 8) | ((g[p + 6] & 0x03) << 16)) & CellAttributes;
                         if ((g[p + 1] & 0x02) != 0) justification = Math.Min(g[p + 2] & 0x07, 4);
                         break;
                     case 0x85:
@@ -367,7 +374,7 @@ public static class Wp6Format
                 p += size;
             }
 
-            return p == end ? new CellInfo(span, fill, off, header, justification) : null;
+            return p == end ? new CellInfo(span, fill, off, header, justification, attributes, attributesAt) : null;
         }
         catch (IndexOutOfRangeException) { return null; }
     }
@@ -383,10 +390,13 @@ public static class Wp6Format
         var result = new List<Element>(items.Count);
         var i = 0;
         var justification = 0;
+        var on = 0u;
         while (i < items.Count)
         {
             if (items[i].Kind == CodeKind.Justification) justification = items[i].Value;
-            if (LabelOf(items[i]) != "Tbl Def" || !TryFold(items, i, justification, out var folded, out var next)) { result.Add(items[i]); i++; continue; }
+            if (LabelOf(items[i]) != "Tbl Def" || !TryFold(items, i, justification, on, out var folded, out var next)) { on = Turned(on, items[i]); result.Add(items[i]); i++; continue; }
+            foreach (var e in folded)
+                if (!IsImplied(e)) on = Turned(on, e);
             result.AddRange(folded);
             i = next;
         }
@@ -426,23 +436,25 @@ public static class Wp6Format
         items.AddRange(result);
     }
 
-    // The width in inches and the justification in a table column group (0 when they cannot be read).
-    private static (double Width, int Justification) ColumnOf(byte[] g)
+    // The width in inches, the justification and the attributes in a table column group (0 when they cannot be read).
+    private static (double Width, int Justification, uint Attributes) ColumnOf(byte[] g)
     {
-        if (g.Length < 8) return (0, 0);
+        if (g.Length < 8) return (0, 0, 0);
         var p = 5;
-        if ((g[4] & 0x80) != 0) { if (g.Length <= p) return (0, 0); p += 1 + 2 * g[p]; }
+        if ((g[4] & 0x80) != 0) { if (g.Length <= p) return (0, 0, 0); p += 1 + 2 * g[p]; }
         p += 2;   // the size of the part that cannot be deleted
         return p + 3 <= g.Length
-            ? (BinaryPrimitives.ReadUInt16LittleEndian(g.AsSpan(p + 1)) / 1200.0, p + 11 < g.Length ? Math.Min(g[p + 11] & 0x07, 4) : 0)
-            : (0, 0);
+            ? (BinaryPrimitives.ReadUInt16LittleEndian(g.AsSpan(p + 1)) / 1200.0, p + 11 < g.Length ? Math.Min(g[p + 11] & 0x07, 4) : 0,
+                p + 11 < g.Length ? BinaryPrimitives.ReadUInt32LittleEndian(g.AsSpan(p + 7)) & CellAttributes : 0)
+            : (0, 0, 0);
     }
 
-    // The bytes of a justification that the file does not say with a code of its own: a cell starts with its own or its
-    // column's, and after a table the one from before it is back. For the editor justification goes on until it changes.
+    // The bytes of a code that the file does not have as such. A cell starts with its own justification or its column's, and
+    // after a table the one from before it is back; a cell's code can also turn attributes on for all its text. For the editor
+    // both go on until a code changes them, so codes say it.
     private static readonly byte[] Implied = [];
 
-    private static bool IsImplied(in Element e) => e.Kind == CodeKind.Justification && e.Original is { Length: 0 };
+    private static bool IsImplied(in Element e) => e.Kind is CodeKind.Justification or CodeKind.AttrOn or CodeKind.AttrOff && e.Original is { Length: 0 };
 
     private static void Justify(List<Element> folded, ref int current, int wanted, bool alreadySaid)
     {
@@ -451,7 +463,22 @@ public static class Wp6Format
         current = wanted;
     }
 
-    private static bool TryFold(List<Element> items, int start, int justification, out List<Element> folded, out int next)
+    private static void Imply(List<Element> folded, CodeKind kind, uint attributes)
+    {
+        for (var a = 0; a < Attr.Count; a++)
+            if ((attributes & (1u << a)) != 0)
+                folded.Add(new Element(kind, a, new RawCode(null, Implied)));
+    }
+
+    // The attributes that are on after a code.
+    private static uint Turned(uint on, in Element e) => e.Kind switch
+    {
+        CodeKind.AttrOn when e.Value < Attr.Count => on | (1u << e.Value),
+        CodeKind.AttrOff when e.Value < Attr.Count => on & ~(1u << e.Value),
+        _ => on,
+    };
+
+    private static bool TryFold(List<Element> items, int start, int justification, uint on, out List<Element> folded, out int next)
     {
         folded = [];
         next = start;
@@ -522,11 +549,18 @@ public static class Wp6Format
         {
             var contentEnd = m + 1 < markers.Count ? markers[m + 1] : end;
             Justify(folded, ref justification, cells[m].Info.Justification ?? columns[cells[m].Column].Justification, markers[m] + 1 < contentEnd && items[markers[m] + 1].Kind == CodeKind.Justification);
+            var cellOn = cells[m].Info.Attributes ?? columns[cells[m].Column].Attributes;
+            Imply(folded, CodeKind.AttrOn, cellOn & ~on);
             for (var k = markers[m] + 1; k < contentEnd; k++)
             {
                 folded.Add(items[k]);
                 if (items[k].Kind == CodeKind.Justification) justification = items[k].Value;
+                on = Turned(on, items[k]);
+                // The cell's attributes hold whatever the codes in its text say.
+                if (items[k].Kind == CodeKind.AttrOff && items[k].Value < Attr.Count) Imply(folded, CodeKind.AttrOn, cellOn & (1u << items[k].Value));
             }
+
+            Imply(folded, CodeKind.AttrOff, cellOn & ~on);
 
             var follow = m + 1 < markers.Count ? items[markers[m + 1]] : items[end];
             // The columns a joined cell covers are empty cells with no code of their own.
@@ -919,9 +953,10 @@ public static class Wp6Format
             WriteElement(body, new Element(CodeKind.Font, (int)Math.Round(doc.InitialFontSize * 100), doc.InitialFontName), plan, font);
 
         var seenText = false;
-        for (var i = 0; i < doc.Count; i++)
+        var items = SettleCells(doc);
+        for (var i = 0; i < items.Count; i++)
         {
-            var e = doc[i];
+            var e = items[i];
             if (e.IsChar) seenText = true;
             if (tabsChanged && !seenText && e.Data is RawCode { Label: "Tab Set" }) continue;
             if (skipMargins && !seenText && e.Data is RawCode { Label: "Top Mar" or "Bot Mar" or "Lft Mar" or "Rgt Mar" or "Paper Sz/Typ" }) continue;
@@ -1217,8 +1252,79 @@ public static class Wp6Format
         font.Written = font.Justification;
     }
 
+    // A kept table's cell codes are written as they were read, and a cell's code can turn attributes on for all its text. Where
+    // the text no longer has one of them everywhere, it is taken out of the code and the codes around the text say the rest.
+    private static List<Element> SettleCells(WpDocument doc)
+    {
+        var items = doc.Slice(0, doc.Count).ToList();
+        var on = 0u;
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i].Kind != CodeKind.TableStart || items[i].Data is not TableData { Raw: { } raw } table) { on = Turned(on, items[i]); continue; }
+            // The table's bytes are its definition, its columns and the first cell's code, one group after another.
+            var groups = new List<(int At, int Size)>();
+            for (var p = 0; p + 4 <= raw.Length && BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(p + 2)) is var size and > 0 && p + size <= raw.Length; p += size)
+                groups.Add((p, size));
+            var columns = groups.Where(g => raw[g.At] == CharacterGroupId && raw[g.At + 1] == 0x2C).Select(g => ColumnOf(raw[g.At..(g.At + g.Size)]).Attributes).ToArray();
+            var cols = items[i].Value;
+            if (groups.Count == 0 || columns.Length != cols) continue;
+
+            var code = i;            // the element that holds the cell's code
+            var codeAt = groups[^1].At;
+            var k = i + 1;
+            for (var cell = 0; cell < cols * table.Rows && k < items.Count; cell++)
+            {
+                var all = items[code].Original!;
+                var group = all[codeAt..];
+                var info = group.Length > 4 ? ReadCell(group) : null;   // a column a joined cell covers has no code
+                var cellOn = info is { } said ? said.Attributes ?? columns[cell % cols] : 0;
+                var lost = 0u;
+                var start = k;
+                for (; k < items.Count && items[k].Kind != CodeKind.Cell; k++)
+                {
+                    on = Turned(on, items[k]);
+                    if (items[k].IsChar) lost |= cellOn & ~on;
+                }
+
+                if (lost != 0 && info is { AttributesAt: > 0 } found)
+                {
+                    var changed = all.ToArray();
+                    var at = codeAt + found.AttributesAt;
+                    var left = cellOn & ~lost;
+                    changed[at + 1] |= 0x01;   // the cell's own, not the column's
+                    BinaryPrimitives.WriteUInt16LittleEndian(changed.AsSpan(at + 4), (ushort)left);
+                    changed[at + 6] = (byte)((changed[at + 6] & ~0x03) | (int)(left >> 16));
+                    items[code] = code == i
+                        ? items[code] with { Data = table with { Raw = changed } }
+                        : items[code] with { Data = new RawCode(null, changed) };
+                    table = (TableData)items[i].Data!;
+                    for (var j = start; j < k; j++)
+                        if (IsImplied(items[j]) && items[j].Kind != CodeKind.Justification && (lost & (1u << items[j].Value)) != 0)
+                            items[j] = items[j] with { Data = null };
+                }
+
+                // The code of the next cell is in the [Cell] that ends this one.
+                code = k;
+                codeAt = 0;
+                k++;
+                if (code >= items.Count || items[code].Original is null) break;
+            }
+
+            i = k - 1;
+        }
+
+        return items;
+    }
+
     private static void WriteElement(MemoryStream o, in Element e, PacketPlan plan, CurrentFont font)
     {
+        // A table written as it was read says these in its cells' codes; one that was made or changed here does not.
+        if (e.Kind != CodeKind.Justification && IsImplied(e))
+        {
+            if (font.KeptCells == 0) o.Write(e.Kind == CodeKind.AttrOn ? [0xF2, (byte)e.Value, 0xF2] : [0xF3, (byte)e.Value, 0xF3]);
+            return;
+        }
+
         if (e.Kind == CodeKind.Justification)
         {
             font.Justification = e.Value;

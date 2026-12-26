@@ -101,9 +101,9 @@ for the remaining dialogs, and the checks) are done. Screen readers still hear n
 ## Still open inside the core scope
 
 Smaller than most of the above, and worth doing first if file fidelity matters more than features: parallel
-columns (needs a sample); named styles in `.wpd`; what the cross-check below shows the reader leaves out: attributes
-and fonts set for a whole cell or column of a table, tables with cells joined down the rows (kept as hidden codes),
-tables in notes, and fonts of a few old files. Nothing written as `.wpd` has been opened in real WordPerfect.
+columns (needs a sample); named styles in `.wpd`; what the cross-check below shows the reader leaves out: fonts set
+for a whole cell or column of a table, tables with cells joined down the rows (kept as hidden codes), tables in notes, and fonts
+of a few old files. Nothing written as `.wpd` has been opened in real WordPerfect.
 
 Every `.wpd` the tests write is also read with the libwpd port and compared with the document (`CrossCheck` in
 `tests/Majorsilence.WP.Document.Tests`): text, fonts, attributes, justification, notes, boxes, tables and page setup.
