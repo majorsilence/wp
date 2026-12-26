@@ -607,6 +607,47 @@ public class DocumentViewTests
     }
 
     [Fact]
+    public void A_cell_joined_down_the_rows_is_passed_over_grown_and_split()
+    {
+        var (_, view) = Open("");
+        var items = new List<Element> { new(CodeKind.TableStart, 2, new TableData(3, null, Spans: [1, 1, 1, 1, 1, 1], RowSpans: [3, 1, 0, 1, 0, 1])) };
+        foreach (var text in new[] { "a", "b", "", "d", "", "f" })
+        {
+            items.AddRange(WpDocument.ToElements(text));
+            items.Add(new Element(CodeKind.Cell));
+        }
+
+        view.Document.Insert(0, items);
+        TableData Table() => view.Document[0].TableDef;
+        int At(char c) => Enumerable.Range(0, view.Document.Count).First(i => view.Document[i].IsChar && view.Document[i].Value == c);
+
+        view.CaretIndex = At('b') + 1;
+        view.MoveToCell(1);
+        Assert.Equal(At('d'), view.CaretIndex);            // past the covered cell
+        view.MoveToCell(-1);
+        Assert.Equal(At('b'), view.CaretIndex);
+        view.CaretIndex = At('b') + 1;
+        view.HandleKey(Keys.Right, false, false, false);
+        Assert.Equal(At('d'), view.CaretIndex);
+        Assert.False(view.JoinCellRight());
+
+        // A row put in beside the joined cell goes below the whole of it.
+        view.CaretIndex = At('a');
+        Assert.True(view.InsertTableRow());
+        Assert.Equal([3, 1, 0, 1, 0, 1, 1, 1], Table().RowSpans!);
+
+        // One put in part way down makes the joined cell a row taller.
+        view.CaretIndex = At('d');
+        Assert.True(view.InsertTableRow());
+        Assert.Equal([4, 1, 0, 1, 0, 1, 0, 1, 1, 1], Table().RowSpans!);
+
+        view.CaretIndex = At('a');
+        Assert.True(view.SplitCell());
+        Assert.Null(Table().RowSpans);
+        Assert.Equal(5, Table().Rows);
+    }
+
+    [Fact]
     public void Copy_puts_plain_rtf_and_html_on_the_clipboard_and_paste_brings_the_formatting_back()
     {
         var (_, view) = Open("Say hello world");
