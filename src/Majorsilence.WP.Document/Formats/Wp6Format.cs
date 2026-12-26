@@ -622,7 +622,7 @@ public static class Wp6Format
             0xCF or 0xCE or 0xCD or 0xBC or 0xBB or 0xBA => new Element(CodeKind.SoftReturn, 0, Cached(null)),
             0xC7 or 0xB4 => new Element(CodeKind.HardPage, 0, Cached(null)),
             0xC8 or 0xC9 or 0xB5 or 0xB6 => new Element(CodeKind.ColumnBreak, 0, Cached(null)),
-            >= 0xC0 and <= 0xC6 or >= 0xBD and <= 0xBF => new Element(CodeKind.Unknown, 0, Cached(b == 0xC6 ? "Cell" : b <= 0xBF ? "Row End" : "Row")),
+            >= 0xC0 and <= 0xC6 or >= 0xBD and <= 0xBF => new Element(CodeKind.Unknown, 0, Cached(b == 0xC6 ? "Cell" : b <= 0xBF ? "Tbl Off" : "Row")),
             0x87 => new Element(CodeKind.Unknown, 0, Cached("DormHRt")),
             _ => new Element(CodeKind.Unknown, 0, Cached("Code" + b.ToString("X2", System.Globalization.CultureInfo.InvariantCulture))),
         };

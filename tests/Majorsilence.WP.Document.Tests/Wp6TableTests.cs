@@ -55,4 +55,19 @@ public class Wp6TableTests
         Assert.Null(Read(again).Spans);
         Assert.Equal(read.GetText(), again.GetText());
     }
+
+    // A table can be ended by a single byte rather than a group; such tables stayed hidden codes.
+    [Fact]
+    public void A_table_ended_by_the_one_byte_code_is_shown_and_written_back()
+    {
+        TestSet.RequireOrSkip();
+        var file = File.ReadAllBytes(Path.Combine(TestSet.Root!, "WP6", "Ecclesiastes.wpd"));
+        static List<string> Shapes(WpDocument doc) => [.. doc.Slice(0, doc.Count).Where(e => e.Kind == CodeKind.TableStart).Select(e => $"{e.Value}x{e.TableRows}")];
+
+        var doc = Wp6Format.Read(file);
+
+        Assert.Equal(11, Shapes(doc).Count);
+        Assert.Equal(Shapes(LegacyFormats.Import(file)), Shapes(doc));
+        Assert.Equal(file, Wp6Format.Write(doc));
+    }
 }
