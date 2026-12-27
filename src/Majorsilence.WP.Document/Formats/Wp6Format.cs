@@ -1583,23 +1583,30 @@ public static class Wp6Format
         var content = new List<byte> { 1 };                               // counted from the left margin
         content.AddRange(BitConverter.GetBytes(Units(page.Left)));
         content.Add((byte)(stops.Count + 1));
-        foreach (var stop in stops)
+        // The stops that repeat are of the kind of the one before them, so a left one comes before them.
+        if (stops[^1].Kind != TabKind.Left)
         {
-            content.Add(0);                                              // a left tab, no leader
-            content.AddRange(BitConverter.GetBytes(Units(page.Left + stop)));
+            stops.Add(stops[^1].At + interval);
+            content[^1]++;
         }
 
-        var repeats = (int)Math.Clamp(Math.Ceiling((page.Width - page.Left - stops[^1]) / interval), 1, 127);
+        foreach (var stop in stops)
+        {
+            content.Add((byte)stop.Kind);                                // no leader
+            content.AddRange(BitConverter.GetBytes(Units(page.Left + stop.At)));
+        }
+
+        var repeats = (int)Math.Clamp(Math.Ceiling((page.Width - page.Left - stops[^1].At) / interval), 1, 127);
         content.Add((byte)(0x80 | repeats));
         content.AddRange(BitConverter.GetBytes(Units(interval)));
         Group(o, ParagraphGroupId, 0x04, 0, [], content.ToArray());
     }
 
-    private static (double Interval, List<double> Stops)? ReadTabSet(ReadOnlySpan<byte> data, PageSetup page)
+    private static (double Interval, List<TabStop> Stops)? ReadTabSet(ReadOnlySpan<byte> data, PageSetup page)
     {
         if (data.Length < 4) return null;
         var adjust = data[0] == 0 ? page.Left : BinaryPrimitives.ReadUInt16LittleEndian(data[1..]) / 1200.0;
-        var stops = new List<double>();
+        var stops = new List<TabStop>();
         double last = 0, interval = 0;
         for (var k = 0; k < data[3] && 4 + 3 * k + 3 <= data.Length; k++)
         {
@@ -1613,14 +1620,17 @@ public static class Wp6Format
             else if (value != 0xFFFF)
             {
                 last = value / 1200.0 - adjust;
-                if (last > 0.001 && last < page.Width && (stops.Count == 0 || last > stops[^1] + 0.001)) stops.Add(Math.Round(last, 3));
+                var kind = (type & 0x0F) is 1 or 2 or 3 ? (TabKind)(type & 0x0F) : TabKind.Left;
+                if (last > 0.001 && last < page.Width && (stops.Count == 0 || last > stops[^1].At + 0.001)) stops.Add(new TabStop(Math.Round(last, 3), kind));
             }
         }
 
         if (stops.Count == 0 && interval <= 0) return null;
         interval = interval > 0 ? Math.Round(interval, 3) : 0.5;
         // One stop at the interval is only the start of the repeats, not a stop the user set.
-        if (stops.Count == 1 && Math.Abs(stops[0] - interval) < 0.002) stops.Clear();
+        if (stops.Count == 1 && stops[0].Kind == TabKind.Left && Math.Abs(stops[0].At - interval) < 0.002) stops.Clear();
+        // So is a left stop one interval past a last stop of another kind.
+        if (stops.Count > 1 && stops[^1].Kind == TabKind.Left && stops[^2].Kind != TabKind.Left && Math.Abs(stops[^1].At - stops[^2].At - interval) < 0.002) stops.RemoveAt(stops.Count - 1);
         return (interval, stops);
     }
 

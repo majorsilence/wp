@@ -120,7 +120,7 @@ internal sealed class TabPropertiesPage : PropertyPage
         {
             if (TryNumber(text, out var inches)) Host.Say("TabStops", [Math.Clamp(inches, 0.1, 4), List(View.Document.Page.TabStops)]);
         });
-        stops = Typed("Stops of your own, such as 1, 2.5, 4", text => Host.Say("TabStops", [View.Document.Page.TabInterval, List(ParseStops(text))]));
+        stops = Typed("Stops, such as 1, 2C, 4R, 5D", text => Host.Say("TabStops", [View.Document.Page.TabInterval, List(ParseStops(text))]));
     }
 
     public override string Title => "Tabs";
@@ -131,13 +131,16 @@ internal sealed class TabPropertiesPage : PropertyPage
 
     internal TextBox StopsBox => stops;
 
-    private static string List(IEnumerable<double> values) => string.Join(", ", values.Select(Number));
+    private static string List(IEnumerable<TabStop> values) => string.Join(", ", values.Select(t => t.ToString()));
 
-    /// <summary>Gets the stops typed in: positive numbers of inches, sorted, without repeats. Anything that is not a number is ignored.</summary>
-    internal static List<double> ParseStops(string text)
+    /// <summary>
+    /// Gets the stops typed in: positive numbers of inches, each with C, R or D after it for a centre, right or decimal stop,
+    /// sorted, one to a place. Anything else is ignored.
+    /// </summary>
+    internal static List<TabStop> ParseStops(string text)
         => [.. text.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries)
-            .Select(t => TryNumber(t, out var v) ? v : -1)
-            .Where(v => v is > 0 and <= 30).Distinct().Order()];
+            .Select(t => Majorsilence.WP.Document.TabStop.TryParse(t, out var stop) ? stop : new Majorsilence.WP.Document.TabStop(-1))
+            .Where(t => t.At is > 0 and <= 30).DistinctBy(t => t.At).Order()];
 
     protected override void Load()
     {

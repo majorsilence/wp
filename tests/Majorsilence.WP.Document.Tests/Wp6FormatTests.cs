@@ -620,7 +620,7 @@ public class OfficeFormatTests
         var d = WpDocument.FromText("a\tb");
         d.Page.TabStops.AddRange([1, 2.5]);
         foreach (var back in new[] { DocxFormat.Read(DocxFormat.Write(d)), OdtFormat.Read(OdtFormat.Write(d)) })
-            Assert.Equal([1, 2.5], back.Page.TabStops.Select(t => Math.Round(t, 2)));
+            Assert.Equal([1, 2.5], back.Page.TabStops.Select(t => Math.Round(t.At, 2)));
         Assert.Empty(DocxFormat.Read(DocxFormat.Write(WpDocument.FromText("x"))).Page.TabStops);
     }
 

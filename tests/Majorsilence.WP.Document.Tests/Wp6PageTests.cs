@@ -29,13 +29,13 @@ public class Wp6PageTests
     {
         var doc = WpDocument.FromText("a\tb");
         doc.Page.TabInterval = interval;
-        doc.Page.TabStops.AddRange(stops);
+        doc.Page.TabStops.AddRange(stops.Select(s => new TabStop(s)));
 
         var saved = CrossCheck.Write(doc);
         var read = Wp6Format.Read(saved);
 
         Assert.Equal(interval, read.Page.TabInterval);
-        Assert.Equal(stops, read.Page.TabStops);
+        Assert.Equal(stops, read.Page.TabStops.Select(s => s.At));
         Assert.Equal(saved, CrossCheck.Write(read));
 
         // Going back to the usual tabs replaces the ones in the file.

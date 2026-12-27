@@ -12,7 +12,7 @@ public class ImportLayoutTests
 
     private static Element Columns(int count, ColumnSettings? own = null) => new(CodeKind.Columns, count, own);
 
-    private static Element Tabs(double interval, params double[] stops) => new(CodeKind.TabSet, 0, new TabSettings(interval, stops, null));
+    private static Element Tabs(double interval, params double[] stops) => new(CodeKind.TabSet, 0, new TabSettings(interval, [.. stops.Select(s => new TabStop(s))], null));
 
     private static WpDocument Make(params object[] parts)
     {
@@ -24,7 +24,7 @@ public class ImportLayoutTests
     // The document as letters and codes, with what the codes set.
     private static string Say(WpDocument doc)
     {
-        var sb = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"{doc.Page.Columns}/{doc.Page.ColumnGap:0.##}/{doc.Page.TabInterval:0.##}/{string.Join(',', doc.Page.TabStops.Select(t => t.ToString("0.##", CultureInfo.InvariantCulture)))}|"));
+        var sb = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"{doc.Page.Columns}/{doc.Page.ColumnGap:0.##}/{doc.Page.TabInterval:0.##}/{string.Join(',', doc.Page.TabStops.Select(t => t.ToString("0.##")))}|"));
         static string List(IEnumerable<double> values) => string.Join(',', values.Select(v => v.ToString("0.##", CultureInfo.InvariantCulture)));
         foreach (var e in doc.Slice(0, doc.Count))
             sb.Append(e.Kind switch
@@ -33,7 +33,7 @@ public class ImportLayoutTests
                 CodeKind.HardReturn => "¶",
                 CodeKind.Tab => ">",
                 CodeKind.Columns => "[" + e.Value + (e.Data is ColumnSettings c ? ":" + List(c.Widths) + ";" + List(c.Gaps) : "") + "]",
-                CodeKind.TabSet when e.Data is TabSettings t => "{" + List([t.Interval]) + (t.Stops.Count > 0 ? ":" + List(t.Stops) : "") + "}",
+                CodeKind.TabSet when e.Data is TabSettings t => "{" + List([t.Interval]) + (t.Stops.Count > 0 ? ":" + List(t.Stops.Select(s => s.At)) : "") + "}",
                 _ => "<" + e.Kind + ">",
             });
         return sb.ToString();

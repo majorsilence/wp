@@ -43,7 +43,7 @@ public sealed class ExportParagraph
     public double FirstLine { get; set; }
 
     /// <summary>Gets or sets the paragraph's tab stops in inches from the left margin, or null for the page's.</summary>
-    public IReadOnlyList<double>? TabStops { get; set; }
+    public IReadOnlyList<TabStop>? TabStops { get; set; }
 
     /// <summary>Gets or sets the number of newspaper columns the paragraph is set in.</summary>
     public int Columns { get; set; } = 1;
@@ -112,8 +112,8 @@ public static class ExportModel
         var columns = Math.Clamp(doc.Page.Columns, 1, 6);
         ColumnSettings? columnSettings = null;
         var tabInterval = doc.Page.TabInterval;
-        IReadOnlyList<double> tabStops = doc.Page.TabStops;
-        IReadOnlyList<double>? ownStops = null;   // set by [Tab Set]
+        IReadOnlyList<TabStop> tabStops = doc.Page.TabStops;
+        IReadOnlyList<TabStop>? ownStops = null;   // set by [Tab Set]
         // The columns a pending column break is in: where they end anyway it is only the end of a paragraph, and the office
         // programs would make it a page break.
         (int Count, ColumnSettings? Own)? pendingColumnBreak = null;
@@ -184,7 +184,7 @@ public static class ExportModel
                     tabInterval = set.Interval;
                     tabStops = set.Stops;
                     // Evenly spaced stops are written out, as far as the right margin.
-                    ownStops = set.Stops.Count > 0 ? set.Stops : [.. Enumerable.Range(1, (int)(doc.Page.TextWidth / Math.Clamp(set.Interval, 0.1, 4))).Select(k => k * Math.Clamp(set.Interval, 0.1, 4))];
+                    ownStops = set.Stops.Count > 0 ? set.Stops : [.. Enumerable.Range(1, (int)(doc.Page.TextWidth / Math.Clamp(set.Interval, 0.1, 4))).Select(k => new TabStop(k * Math.Clamp(set.Interval, 0.1, 4)))];
                     break;
                 case CodeKind.Char or CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth or CodeKind.SoftReturn:
                     if (runState is not null && !SameStyle(runState, state)) FlushRun();

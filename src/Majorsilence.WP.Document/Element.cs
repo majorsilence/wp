@@ -230,7 +230,7 @@ public sealed record ColumnSettings(IReadOnlyList<double> Widths, IReadOnlyList<
 /// <param name="Interval">The spacing, in inches, of the stops past the last one.</param>
 /// <param name="Stops">The stops set one by one, in inches from the left margin, in order.</param>
 /// <param name="Raw">The file's own bytes for the code, or null to have it written afresh.</param>
-public sealed record TabSettings(double Interval, IReadOnlyList<double> Stops, byte[]? Raw);
+public sealed record TabSettings(double Interval, IReadOnlyList<TabStop> Stops, byte[]? Raw);
 
 /// <summary>The text of a text box and its width in inches.</summary>
 public sealed record TextBoxData(string Text, double Width) : IFloating

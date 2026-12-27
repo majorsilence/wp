@@ -36,7 +36,7 @@ public static class DocxFormat
 
             if (p.Rule) pPr.Add(new XElement(W + "pBdr", new XElement(W + "bottom", new XAttribute(W + "val", "single"), new XAttribute(W + "sz", 6), new XAttribute(W + "space", 1), new XAttribute(W + "color", "000000"))));
             if ((p.TabStops ?? doc.Page.TabStops) is { Count: > 0 } stops)
-                pPr.Add(new XElement(W + "tabs", stops.Select(t => new XElement(W + "tab", new XAttribute(W + "val", "left"), new XAttribute(W + "pos", (int)Math.Round(t * 1440))))));
+                pPr.Add(new XElement(W + "tabs", stops.Select(t => new XElement(W + "tab", new XAttribute(W + "val", t.Kind switch { TabKind.Center => "center", TabKind.Right => "right", TabKind.DecimalPoint => "decimal", _ => "left" }), new XAttribute(W + "pos", (int)Math.Round(t.At * 1440))))));
             else if (p.RightTab)
                 pPr.Add(new XElement(W + "tabs", new XElement(W + "tab", new XAttribute(W + "val", "right"), new XAttribute(W + "pos", textWidthTwips))));
             if (Math.Abs(p.LineSpacing - 1) > 0.001)
@@ -476,6 +476,11 @@ public static class DocxFormat
         s.Write(new UTF8Encoding(false).GetBytes(content));
     }
 
+    // A paragraph whose one stop is a right one at the margin: how a flush right is written.
+    private static bool IsFlushRight(XElement? pPr, PageSetup page)
+        => pPr?.Element(W + "tabs")?.Elements(W + "tab").ToList() is [var tab] && tab.Attribute(W + "val")?.Value is "right"
+            && double.TryParse(tab.Attribute(W + "pos")?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var twips) && twips / 1440 >= page.TextWidth - 0.05;
+
     /// <summary>Reads a .docx. Text, character formatting, tabs, justification, page breaks and page setup are kept; everything else (tables, pictures, styles) is not.</summary>
     public static WpDocument Read(byte[] data)
     {
@@ -611,9 +616,14 @@ public static class DocxFormat
             var ind = pPr?.Element(W + "pBdr") is null ? pPr?.Element(W + "ind") : null;
             double Twips(params string[] names) => names.Select(n => ind?.Attribute(W + n)?.Value).FirstOrDefault(v => v is not null) is { } v && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t / 1440 : 0;
             var (indent, firstLine, indentRight) = (Twips("left", "start"), Twips("firstLine") - Twips("hanging"), Twips("right", "end"));
-            var stops = new List<double>();
-            foreach (var t in pPr?.Element(W + "tabs")?.Elements(W + "tab").Where(t => t.Attribute(W + "val")?.Value is "left" or "start" or null) ?? [])
-                if (int.TryParse(t.Attribute(W + "pos")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var twips) && twips > 0) stops.Add(twips / 1440.0);
+            var stops = new List<TabStop>();
+            // A lone right stop at the margin is how a flush right is written, not a stop of the user's.
+            var flush = IsFlushRight(pPr, codes.Page);
+            foreach (var t in flush ? [] : pPr?.Element(W + "tabs")?.Elements(W + "tab") ?? [])
+            {
+                TabKind? kind = t.Attribute(W + "val")?.Value switch { "left" or "start" or null => TabKind.Left, "center" => TabKind.Center, "right" or "end" => TabKind.Right, "decimal" => TabKind.DecimalPoint, _ => null };
+                if (kind is { } k && int.TryParse(t.Attribute(W + "pos")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var twips) && twips > 0) stops.Add(new TabStop(twips / 1440.0, k));
+            }
             codes.Tabs(stops, indent != 0 || firstLine != 0 || p.Descendants(W + "tab").Any(t => t.Parent?.Name == W + "r"));
             IndentCodes(items, codes.Page, indent, firstLine, indentRight);
 
@@ -636,7 +646,7 @@ public static class DocxFormat
                 }
             }
 
-            var toMargin = pPr?.Element(W + "tabs")?.Elements(W + "tab").Select(t => t.Attribute(W + "val")?.Value).ToList() is ["right"];
+            var toMargin = IsFlushRight(pPr, codes.Page);
             foreach (var r in p.Descendants().Where(x => FormFieldXml.IsField(x) || x.Name == W + "r" || x.Name == W + "bookmarkStart" || x.Name == EquationXml.M + "oMath"))
             {
                 if (r.Ancestors().TakeWhile(a => a != p).Any(a => FormFieldXml.IsField(a) || a.Name == W + "txbxContent")) continue;   // the field or box has its text
@@ -880,6 +890,14 @@ public static class DocxFormat
 /// <summary>Writes and reads OpenDocument text (.odt) documents with the same coverage as <see cref="DocxFormat"/>.</summary>
 public static class OdtFormat
 {
+    private static string OdtTabType(TabKind kind) => kind switch
+    {
+        TabKind.Center => " style:type=\"center\"",
+        TabKind.Right => " style:type=\"right\"",
+        TabKind.DecimalPoint => " style:type=\"char\" style:char=\".\"",
+        _ => "",
+    };
+
     private const string Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
     private const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
     private const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
@@ -938,8 +956,8 @@ public static class OdtFormat
             }
 
             // OpenDocument counts tab stops from the paragraph's indent, not from the margin.
-            var stops = (p.TabStops ?? doc.Page.TabStops).Select(t => t - (p.Box?.Left ?? left)).ToList();
-            var tabStopsXml = stops.Count == 0 && p.RightTab ? $"<style:tab-stops><style:tab-stop style:position=\"{In(doc.Page.TextWidth - left)}\" style:type=\"right\"/></style:tab-stops>" : stops.Count == 0 ? "" : "<style:tab-stops>" + string.Concat(stops.Select(t => $"<style:tab-stop style:position=\"{In(t)}\"/>")) + "</style:tab-stops>";
+            var stops = (p.TabStops ?? doc.Page.TabStops).Select(t => t with { At = t.At - (p.Box?.Left ?? left) }).ToList();
+            var tabStopsXml = stops.Count == 0 && p.RightTab ? $"<style:tab-stops><style:tab-stop style:position=\"{In(doc.Page.TextWidth - left)}\" style:type=\"right\"/></style:tab-stops>" : stops.Count == 0 ? "" : "<style:tab-stops>" + string.Concat(stops.Select(t => $"<style:tab-stop style:position=\"{In(t.At)}\"{OdtTabType(t.Kind)}/>")) + "</style:tab-stops>";
             var key = attrs + tabStopsXml;
             if (!paraStyles.TryGetValue(key, out var name))
             {
@@ -1248,7 +1266,7 @@ public static class OdtFormat
         var textStyles = new Dictionary<string, (uint Attrs, double Size, string? Font, int Color)>();
         var paraStyles = new Dictionary<string, (Justification J, double Spacing, CodeKind? Break, bool Rule)>();
         var paraIndents = new Dictionary<string, (double Left, double First, double Right)>();
-        var paraStops = new Dictionary<string, (List<double> Left, bool ToMargin)>();
+        var paraStops = new Dictionary<string, (List<TabStop> Left, bool ToMargin)>();
         var sectionColumns = new Dictionary<string, XElement>();
         var tableBreaks = new Dictionary<string, CodeKind>();
         // Tab stops count from the paragraph's indent unless the file says otherwise.
@@ -1265,6 +1283,10 @@ public static class OdtFormat
             inches = d * unit;
             return true;
         }
+        // The width of the text, to know a right tab stop at the margin by.
+        var pageProperties = stylesDoc?.Descendants(styleNs + "page-layout-properties").FirstOrDefault();
+        double PageInches(string a, double otherwise) => TryInches(pageProperties?.Attribute(foNs + a)?.Value, out var v) ? v : otherwise;
+        var textWidth = PageInches("page-width", 8.5) - PageInches("margin-left", 1) - PageInches("margin-right", 1);
         foreach (var st in content.Descendants(styleNs + "style"))
         {
             var name = st.Attribute(styleNs + "name")?.Value;
@@ -1304,10 +1326,19 @@ public static class OdtFormat
                     paraIndents[name] = (marginLeft, Indent("text-indent"), Indent("margin-right"));
                 if (pp.Element(styleNs + "tab-stops") is { } stopsEl)
                 {
-                    var stops = new List<double>();
-                    foreach (var ts in stopsEl.Elements(styleNs + "tab-stop").Where(t => t.Attribute(styleNs + "type")?.Value is null or "left"))
-                        if (TryInches(ts.Attribute(styleNs + "position")?.Value, out var inches) && inches + (fromIndent ? marginLeft : 0) is > 0.001 and var at) stops.Add(at);
-                    paraStops[name] = (stops, stopsEl.Elements(styleNs + "tab-stop").Select(t => t.Attribute(styleNs + "type")?.Value).ToList() is ["right"]);
+                    var stops = new List<TabStop>();
+                    var listed = new List<(string? Type, double At)>();
+                    foreach (var ts in stopsEl.Elements(styleNs + "tab-stop"))
+                    {
+                        if (!TryInches(ts.Attribute(styleNs + "position")?.Value, out var inches) || inches + (fromIndent ? marginLeft : 0) is not (> 0.001 and var at)) continue;
+                        var type = ts.Attribute(styleNs + "type")?.Value;
+                        listed.Add((type, at));
+                        stops.Add(new TabStop(at, type switch { "center" => TabKind.Center, "right" => TabKind.Right, "char" => TabKind.DecimalPoint, _ => TabKind.Left }));
+                    }
+
+                    // A lone right stop at the margin is how a flush right is written, not a stop of the user's.
+                    var flush = listed is [("right", var end)] && end >= textWidth - 0.05 - (fromIndent ? 0 : marginLeft);
+                    paraStops[name] = (flush ? [] : stops, flush);
                 }
 
                 paraStyles[name] = (j, sp is > 0 ? sp / 100 : 1, pp.Attribute(foNs + "break-before")?.Value switch { "page" => CodeKind.HardPage, "column" => CodeKind.ColumnBreak, _ => null }, pp.Attribute(foNs + "border-bottom")?.Value is { } bb && !bb.StartsWith("none", StringComparison.Ordinal));

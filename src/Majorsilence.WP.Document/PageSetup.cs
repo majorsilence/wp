@@ -46,7 +46,7 @@ public sealed class PageSetup
     public double TabInterval { get; set; } = 0.5;
 
     /// <summary>Gets the tab stops set one by one, in inches from the left margin, in order. Past the last one, stops repeat at <see cref="TabInterval"/>.</summary>
-    public List<double> TabStops { get; private set; } = [];
+    public List<TabStop> TabStops { get; private set; } = [];
 
     /// <summary>Gets or sets the number of columns read from a file's own column definition (0 when it had none). The writer keeps that definition while the columns are unchanged.</summary>
     public int ColumnsRead { get; set; }
@@ -58,19 +58,22 @@ public sealed class PageSetup
     public double NextTabStop(double x) => NextTabStop(x, TabInterval, TabStops);
 
     /// <summary>Gets the first stop past <paramref name="x"/> (points from the left margin) for a tab interval and stops in inches.</summary>
-    public static double NextTabStop(double x, double tabInterval, IReadOnlyList<double> tabStops)
+    public static double NextTabStop(double x, double tabInterval, IReadOnlyList<TabStop> tabStops) => NextTab(x, tabInterval, tabStops).At;
+
+    /// <summary>As <see cref="NextTabStop(double, double, IReadOnlyList{TabStop})"/>, with the stop's kind. Repeated stops are left ones.</summary>
+    public static (double At, TabKind Kind) NextTab(double x, double tabInterval, IReadOnlyList<TabStop> tabStops)
     {
         var interval = Math.Clamp(tabInterval, 0.1, 4) * 72;
         var last = 0.0;
         foreach (var stop in tabStops)
         {
-            var at = stop * 72;
+            var at = stop.At * 72;
             last = Math.Max(last, at);
-            if (at > x + 0.001) return at;
+            if (at > x + 0.001) return (at, stop.Kind);
         }
 
         // Without custom stops (or past the last) the stops repeat at the interval, counted from the margin.
-        return tabStops.Count == 0 ? (Math.Floor((x + 0.001) / interval) + 1) * interval : last + (Math.Floor((x - last + 0.001) / interval) + 1) * interval;
+        return (tabStops.Count == 0 ? (Math.Floor((x + 0.001) / interval) + 1) * interval : last + (Math.Floor((x - last + 0.001) / interval) + 1) * interval, TabKind.Left);
     }
 
     /// <summary>Gets or sets the header (Header A), or null when there is none.</summary>
@@ -101,7 +104,7 @@ public sealed class PageSetup
     public string TabsRead { get; set; } = "0.5|";
 
     /// <summary>Gets the tab interval and stops as one string.</summary>
-    public string TabsKey => FormattableString.Invariant($"{TabInterval:0.###}|") + string.Join(';', TabStops.Select(t => t.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)));
+    public string TabsKey => FormattableString.Invariant($"{TabInterval:0.###}|") + string.Join(';', TabStops.Select(t => t.ToString("0.###")));
 
     /// <summary>Gets or sets the number of numbered lines of pleading paper (0 for ordinary paper): numbers in the left margin and rules beside the text.</summary>
     public int PleadingLines { get; set; }

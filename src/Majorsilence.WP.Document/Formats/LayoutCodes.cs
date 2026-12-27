@@ -62,16 +62,17 @@ internal sealed class LayoutCodes(WpDocument doc, List<Element> items)
     /// <summary>Sets the tab stops of the paragraph that starts here.</summary>
     /// <param name="stops">The left tab stops it lists, in inches from the margin; none when it has the ordinary ones.</param>
     /// <param name="uses">Whether it has tabs or indents, so that the ordinary stops matter to it.</param>
-    public void Tabs(IReadOnlyList<double> stops, bool uses)
+    public void Tabs(IReadOnlyList<TabStop> stops, bool uses)
     {
         var start = !tabsSeen;
         tabsSeen = true;
         if (stops.Count == 0 && !uses) return;
-        var wanted = new TabSettings(defaultInterval, [.. stops.Where(s => s > 0.001).Select(s => Math.Round(s, 3)).Order()], null);
+        var wanted = new TabSettings(defaultInterval, [.. stops.Where(s => s.At > 0.001).Select(s => s with { At = Math.Round(s.At, 3) }).Order()], null);
         // Evenly spaced stops as far as the margin are a distance between stops.
-        if (wanted.Stops.Count > 1 && wanted.Stops[0] is >= 0.1 and <= 4 && Alike(Shown(new TabSettings(wanted.Stops[0], [], null)), [.. wanted.Stops.Where(s => s < Edge)]))
-            wanted = new TabSettings(wanted.Stops[0], [], null);
-        if (Alike(Shown(wanted), Shown(tabs))) return;
+        var plain = wanted.Stops.All(s => s.Kind == TabKind.Left);
+        if (plain && wanted.Stops.Count > 1 && wanted.Stops[0].At is >= 0.1 and <= 4 && Alike(Shown(new TabSettings(wanted.Stops[0].At, [], null)), [.. wanted.Stops.Where(s => s.At < Edge).Select(s => s.At)]))
+            wanted = new TabSettings(wanted.Stops[0].At, [], null);
+        if (Alike(Shown(wanted), Shown(tabs)) && wanted.Stops.Where(s => s.Kind != TabKind.Left).SequenceEqual(tabs.Stops.Where(s => s.Kind != TabKind.Left))) return;
         tabs = wanted;
         if (start)
         {

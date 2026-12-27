@@ -295,8 +295,9 @@ public static class LegacyFormats
             for (var i = 0; i < stops.Count; i++)
             {
                 var at = margin + Number(stops[i], "style:position");
-                if (at > 0.01 && at < doc.Page.Width && (doc.Page.TabStops.Count == 0 || at > doc.Page.TabStops[^1] + 0.01))
-                    doc.Page.TabStops.Add(Math.Round(at, 3));
+                var kind = Text(stops[i], "style:type") switch { "center" => TabKind.Center, "right" => TabKind.Right, "char" => TabKind.DecimalPoint, _ => TabKind.Left };
+                if (at > 0.01 && at < doc.Page.Width && (doc.Page.TabStops.Count == 0 || at > doc.Page.TabStops[^1].At + 0.01))
+                    doc.Page.TabStops.Add(new TabStop(Math.Round(at, 3), kind));
             }
         }
 

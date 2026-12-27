@@ -256,14 +256,14 @@ public sealed class WpDocument
         int Columns, double ColumnGap, double TabInterval, string Stops, int PleadingLines, bool Edited)
     {
         public static PageLook Of(PageSetup p) => new(p.Width, p.Height, p.Left, p.Right, p.Top, p.Bottom, p.Columns, p.ColumnGap,
-            p.TabInterval, string.Join(';', p.TabStops.Select(t => t.ToString("R", CultureInfo.InvariantCulture))), p.PleadingLines, p.Edited);
+            p.TabInterval, string.Join(';', p.TabStops.Select(t => t.ToString("R"))), p.PleadingLines, p.Edited);
 
         public void Apply(PageSetup p)
         {
             (p.Width, p.Height, p.Left, p.Right, p.Top, p.Bottom) = (Width, Height, Left, Right, Top, Bottom);
             (p.Columns, p.ColumnGap, p.TabInterval, p.PleadingLines, p.Edited) = (Columns, ColumnGap, TabInterval, PleadingLines, Edited);
             p.TabStops.Clear();
-            p.TabStops.AddRange(Stops.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(t => double.Parse(t, CultureInfo.InvariantCulture)));
+            p.TabStops.AddRange(Stops.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(t => TabStop.TryParse(t, out var stop) ? stop : default));
         }
     }
 

@@ -428,7 +428,10 @@ public sealed class DocumentLayout
         p.StartTabs = previous?.EndTabs;
         var tabSet = p.StartTabs;
         var tabs = Math.Clamp(tabSet?.Interval ?? doc.Page.TabInterval, 0.1, 4) * 72;
-        double NextStop(double at) => tabSet is { } own ? PageSetup.NextTabStop(at, own.Interval, own.Stops) : doc.Page.NextTabStop(at);
+        (double At, TabKind Kind) NextTab(double at) => tabSet is { } own ? PageSetup.NextTab(at, own.Interval, own.Stops) : PageSetup.NextTab(at, doc.Page.TabInterval, doc.Page.TabStops);
+        double NextStop(double at) => NextTab(at).At;
+        // A tab to a centre, right or decimal stop: the text after it is moved into place once all of it is on the line.
+        (int Gap, double Stop, TabKind Kind)? openTab = null;
         var i = start;
         var indent = 0.0;
         var rightIndent = 0.0;
@@ -440,8 +443,34 @@ public sealed class DocumentLayout
         var lineWidth = 0.0;
         var firstLineLayout = true;
 
+        void CloseTab()
+        {
+            if (openTab is not { } tab) return;
+            openTab = null;
+            var gap = line.Atoms[tab.Gap];
+            var last = line.Atoms.Count - 1;
+            while (last > tab.Gap && line.Atoms[last].Kind == AtomKind.Space) last--;
+            var before = line.Atoms[last].X + line.Atoms[last].Width - gap.X;   // nothing when nothing follows the tab
+            if (tab.Kind == TabKind.Center) before /= 2;
+            else if (tab.Kind == TabKind.DecimalPoint)
+                for (var k = tab.Gap + 1; k <= last; k++)
+                {
+                    var a = line.Atoms[k];
+                    if (a.Kind != AtomKind.Word || a.Text.IndexOf('.', StringComparison.Ordinal) is not (>= 0 and var dot)) continue;
+                    before = a.X + measurer.Width(a.Text[..dot], a.Font) - gap.X;
+                    break;
+                }
+
+            var shift = Math.Max(0, tab.Stop - before - gap.X);
+            for (var k = tab.Gap + 1; k < line.Atoms.Count; k++) line.Atoms[k].X += shift;
+            gap.Width = shift;
+            x += shift;
+            lineWidth = x - indent;
+        }
+
         void Flush(bool force, bool endsParagraph, int endIndex, bool lastLine = false)
         {
+            CloseTab();
             line.End = endIndex;
             line.EndsParagraph = endsParagraph;
             var pushed = line.Atoms.Any(a => a.Pushes is not null);
@@ -706,7 +735,16 @@ public sealed class DocumentLayout
                 {
                     CloseTokens(i);
                     CommitPending();
-                    var next = NextStop(x);
+                    CloseTab();
+                    var (next, kind) = NextTab(x);
+                    if (e.Kind == CodeKind.Tab && kind != TabKind.Left)
+                    {
+                        line.Atoms.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Gap, Font = FontOf(state), State = state.Clone(), X = x, Width = 0 });
+                        openTab = (line.Atoms.Count - 1, Math.Min(next, avail - rightIndent), kind);
+                        lineWidth = x - indent;
+                        break;
+                    }
+
                     if (e.Kind != CodeKind.Tab)
                     {
                         indent = next;
@@ -723,12 +761,14 @@ public sealed class DocumentLayout
                 case CodeKind.FlushRight:
                     CloseTokens(i);
                     CommitPending();
+                    CloseTab();
                     line.Atoms.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Gap, Font = FontOf(state), State = state.Clone(), X = x, Width = 0, Pushes = e.Kind });
                     break;
                 case CodeKind.BackTab:
                 {
                     CloseTokens(i);
                     CommitPending();
+                    CloseTab();
                     // Back to the stop before this one; from the margin, out into it.
                     var back = 0.0;
                     if (x <= 0.001) back = Math.Max(x - tabs, -doc.Page.Left * 72);

@@ -1,12 +1,13 @@
 using System.Drawing;
 using Majorsilence.Forms;
 using Majorsilence.Forms.Drawing;
+using Majorsilence.WP.Document;
 using Color = System.Drawing.Color;
 using Font = Majorsilence.Forms.Drawing.Font;
 
 namespace Majorsilence.WP.Controls;
 
-/// <summary>A horizontal ruler lined up with the page of a <see cref="DocumentView"/>. Drag the margin markers to change the margins; click to set a tab stop, drag a stop off the ruler to remove it.</summary>
+/// <summary>A horizontal ruler lined up with the page of a <see cref="DocumentView"/>. Drag the margin markers to change the margins; click to set a tab stop, right-click a stop to change its kind, drag a stop off the ruler to remove it.</summary>
 public class RulerControl : Control
 {
     private readonly DocumentView view;
@@ -80,8 +81,12 @@ public class RulerControl : Control
 
         foreach (var stop in page.TabStops)
         {
-            var sx = (float)InchToX(l + stop);
-            g.FillPolygon(marker, [new PointF(sx, 9), new PointF(sx, 21), new PointF(sx + 5, 21)]);
+            var sx = (float)InchToX(l + stop.At);
+            // A flag to the right of a left stop, to the left of a right one, both ways for a centre one; a decimal one has a dot.
+            if (stop.Kind == TabKind.Left) g.FillPolygon(marker, [new PointF(sx, 9), new PointF(sx, 21), new PointF(sx + 5, 21)]);
+            else if (stop.Kind == TabKind.Right) g.FillPolygon(marker, [new PointF(sx, 9), new PointF(sx, 21), new PointF(sx - 5, 21)]);
+            else g.FillPolygon(marker, [new PointF(sx, 9), new PointF(sx + 4, 21), new PointF(sx - 4, 21)]);
+            if (stop.Kind == TabKind.DecimalPoint) g.FillRectangle(marker, sx + 4, 12, 3, 3);
         }
 
         DrawMarker(g, marker, (float)InchToX(l), true);
@@ -101,14 +106,27 @@ public class RulerControl : Control
         base.OnMouseDown(e);
         var (_, _, l, r) = view.RulerMetrics();
         var stops = view.Document.Page.TabStops;
+        // A right click on a stop gives it the next kind: left, centre, right, decimal.
+        if (e.Button == MouseButtons.Right)
+        {
+            if (stops.FindIndex(t => Math.Abs(e.X - InchToX(l + t.At)) <= 5) is var at and >= 0)
+            {
+                stops[at] = stops[at] with { Kind = (TabKind)(((int)stops[at].Kind + 1) % 4) };
+                view.ApplyPageSetup();
+                Invalidate();
+            }
+
+            return;
+        }
+
         if (Math.Abs(e.X - InchToX(l)) <= 6) dragging = 1;
         else if (Math.Abs(e.X - InchToX(r)) <= 6) dragging = 2;
-        else if (stops.FindIndex(t => Math.Abs(e.X - InchToX(l + t)) <= 5) is var found and >= 0) { dragging = 3; dragStop = found; }
+        else if (stops.FindIndex(t => Math.Abs(e.X - InchToX(l + t.At)) <= 5) is var found and >= 0) { dragging = 3; dragStop = found; }
         else if (e.Button == MouseButtons.Left && e.X > InchToX(l) && e.X < InchToX(r) && e.Y >= 8)
         {
             // A click on the ruler sets a tab stop there (to an eighth of an inch).
             var inches = Math.Round((XToInch(e.X) - l) * 8) / 8;
-            if (inches > 0 && !stops.Contains(inches))
+            if (inches > 0 && !stops.Any(t => t.At == inches))
             {
                 stops.Add(inches);
                 stops.Sort();
@@ -138,11 +156,12 @@ public class RulerControl : Control
             var stops = page.TabStops;
             var (_, _, ml, _) = view.RulerMetrics();
             var at = Math.Round((XToInch(e.X) - ml) * 8) / 8;
-            if (at > 0 && dragStop < stops.Count && !stops.Where((_, i) => i != dragStop).Contains(at))
+            if (at > 0 && dragStop < stops.Count && !stops.Where((_, i) => i != dragStop).Any(t => t.At == at))
             {
-                stops[dragStop] = at;
+                var moved = stops[dragStop] with { At = at };
+                stops[dragStop] = moved;
                 stops.Sort();
-                dragStop = stops.IndexOf(at);
+                dragStop = stops.IndexOf(moved);
                 view.ApplyPageSetup();
                 Invalidate();
             }
