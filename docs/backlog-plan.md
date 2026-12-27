@@ -91,6 +91,26 @@ neither read nor written: that needs samples.
 - Blocked until someone with WordPerfect supplies pairs of the same document saved with and without a password. Even
   then it may not succeed. Writing encrypted files should not be attempted without a way to open them in WordPerfect.
 
+## Next: editing gaps, then fidelity
+
+Planned on 27 December 2026. Publishing the NuGet packages is left out until asked for. Built in this order; each step
+is committed on its own with tests and its row in `feature-matrix.md`.
+
+| # | Step | Size | What it gives |
+|---|---|---|---|
+| A | Table editing | M | Delete Row, Insert Column, Delete Column, Join Cell Down |
+| B | Edit notes | S | An existing footnote or endnote can be opened and changed |
+| C | Picture size | S | A picture's width and height can be changed, keeping its shape |
+| D | Live lists | M | Bullets and numbers renumber as paragraphs move, like the outline |
+| E | Tab kinds | L | Centre, right and decimal tab stops, set on the ruler too |
+| F | Ruler indents | M | Paragraph indent markers on the ruler |
+| G | WP6 fidelity | M | Fonts set for a whole cell or column; tables inside notes |
+| H | Styles in `.wpd` | L | Named styles kept in WordPerfect files; unsure until a written file can be tried |
+
+Waiting for something from outside, so not planned: parallel columns (a sample), WP6 encryption (samples),
+WordPerfect's own equation and table-of-contents codes (samples), anything about real WordPerfect or Word (the
+programs), signed releases (certificates), and screen readers (work in Majorsilence.Forms, asked about first).
+
 ## New user interface
 
 Designed in `ui-redesign.md`, with a plan of ten steps. All ten steps (colours, command bar, Search commands,
