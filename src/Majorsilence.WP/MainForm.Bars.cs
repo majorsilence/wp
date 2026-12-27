@@ -140,6 +140,7 @@ public sealed partial class MainForm
             bar.Add(new CommandBarItem { Name = title + " commands", Label = title, Context = context });
 
         Button("rowadd", "Insert row", "Table.InsertRow", "Insert row", context: "table");
+        Drop("table", "table", "Rows and columns", "Rows", "Table.InsertRow", "Table.InsertColumn", null, "Table.DeleteRow", "Table.DeleteColumn");
         Button("join", "Join cell with the next", "Table.JoinCell", "Join", context: "table");
         Button("split", "Split cell", "Table.SplitCell", "Split", context: "table");
         Line("table");

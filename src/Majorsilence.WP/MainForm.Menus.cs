@@ -221,6 +221,9 @@ public sealed partial class MainForm
         menu.Items.Add(SubMenu("T&able",
             Item("Table.Create", "&Create...", CreateTable),
             Item("Table.InsertRow", "Insert &Row", () => view.InsertTableRow()),
+            Item("Table.InsertColumn", "Insert Co&lumn", () => view.InsertTableColumn()),
+            Item("Table.DeleteRow", "Delete Ro&w", () => view.DeleteTableRow()),
+            Item("Table.DeleteColumn", "Delete Colu&mn", () => view.DeleteTableColumn()),
             Item("Table.NextCell", "&Next Cell", () => view.MoveToCell(1)),
             Item("Table.Format", "&Format...", () => ShowProperties(panel.TableProperties.WidthsBox)),
             Item("Table.Borders", "&Borders / Fill...", () => ShowProperties(panel.TableProperties.BordersBox)),
@@ -235,6 +238,7 @@ public sealed partial class MainForm
                 Item("TableFill.Rose", "&Rose", () => view.SetTableFill(TableScope.Cell, 0xF5D5D0)),
                 Item("TableFill.None", "&No Fill", () => view.SetTableFill(TableScope.Cell, -1))),
             Item("Table.JoinCell", "&Join Cell Right", () => view.JoinCellRight()),
+            Item("Table.JoinDown", "Join Cell D&own", () => view.JoinCellDown()),
             Item("Table.SplitCell", "&Split Cell", () => view.SplitCell()),
             Item("Table.Delete", "&Delete Table", () => view.DeleteTable()),
             Item("Table.Formula", "&Formula...", ShowFormula)));

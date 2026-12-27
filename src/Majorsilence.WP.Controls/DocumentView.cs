@@ -851,6 +851,44 @@ public partial class DocumentView : Control, IAutomationStateProvider
         return true;
     }
 
+    /// <summary>Removes the row the caret is in; the only row takes the table with it.</summary>
+    public bool DeleteTableRow() => EditTable("Delete row", (c, cells) => c.Rows < 2 ? [] : TableEdit.DeleteRow(cells, c.Row), c => (c.Row, c.Column));
+
+    /// <summary>Removes the column the caret is in; the only column takes the table with it.</summary>
+    public bool DeleteTableColumn() => EditTable("Delete column", (c, cells) => c.Cols < 2 ? [] : TableEdit.DeleteColumn(cells, c.Column), c => (c.Row, c.Column));
+
+    /// <summary>Adds an empty column to the right of the cell the caret is in.</summary>
+    public bool InsertTableColumn()
+    {
+        if (layout.CellAt(caret) is not { } c) return false;
+        var def = document[c.Start].TableDef;
+        var lead = def.LeadOf(c.Cell, c.Cols);
+        var right = (lead % c.Cols) + Math.Max(1, def.SpanOf(lead));
+        return EditTable("Insert column", (_, cells) => TableEdit.InsertColumn(cells, right, document.Page.TextWidth), _ => (c.Row, right));
+    }
+
+    /// <summary>Joins the cell at the caret with the one under it. False when there is none as wide.</summary>
+    public bool JoinCellDown() => EditTable("Join cells", (c, cells) => TableEdit.JoinDown(cells, c.Row, c.Column), c => (c.Row, c.Column));
+
+    // Puts a changed table in the place of the one at the caret (an empty one removes it) and the caret in one of its cells.
+    private bool EditTable(string name, Func<TableCell, IReadOnlyList<Element>, List<Element>?> change, Func<TableCell, (int Row, int Column)> then)
+    {
+        if (layout.CellAt(caret) is not { } c) return false;
+        var end = layout.CellEnd(c.Start, c.Cols * c.Rows - 1);
+        if (end < 0) return false;
+        if (change(c, document.Slice(c.Start, end - c.Start).ToList()) is not { } table) return false;
+        if (table.Count == 0) return DeleteTable();
+        var (row, column) = then(c);
+        document.Replace(c.Start, end - c.Start, [.. table], name, false);
+        var cols = table[0].Value;
+        var rows = table[0].TableRows;
+        var def = table[0].TableDef;
+        var cell = def.LeadOf((Math.Min(row, rows - 1) * cols) + Math.Min(column, cols - 1), cols);
+        var at = layout.CellStart(c.Start, cell);
+        if (at >= 0) MoveCaret(at + (cell == 0 ? 1 : 0), false);
+        return true;
+    }
+
     // A new plain row at a row number; a cell joined across that place grows by one row instead.
     private static TableData WithRow(TableData t, int cols, int at)
     {

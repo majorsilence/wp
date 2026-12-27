@@ -1,4 +1,4 @@
-using Majorsilence.Forms;
+﻿using Majorsilence.Forms;
 using Majorsilence.Forms.Drawing;
 using Majorsilence.Forms.Headless;
 using Majorsilence.WP.Controls;
@@ -645,6 +645,34 @@ public class DocumentViewTests
         Assert.True(view.SplitCell());
         Assert.Null(Table().RowSpans);
         Assert.Equal(5, Table().Rows);
+    }
+
+    [Fact]
+    public void Rows_and_columns_are_added_joined_and_deleted_from_the_caret_and_undone_in_one_step()
+    {
+        var (_, view) = Open("");
+        view.InsertTable(2, 2);
+        view.TypeText("a");
+        TableData Table() => view.Document[0].TableDef;
+
+        Assert.True(view.InsertTableColumn());
+        view.TypeText("b");
+        Assert.Equal(3, view.Document[0].Value);
+        Assert.True(view.JoinCellDown());
+        Assert.Equal([1, 2, 1, 1, 0, 1], Table().RowSpans!);
+        Assert.True(view.DeleteTableRow());
+        Assert.Equal(1, Table().Rows);
+        view.Document.Undo();
+        Assert.Equal(2, Table().Rows);
+        view.CaretIndex = Enumerable.Range(0, view.Document.Count).First(i => view.Document[i].IsChar && view.Document[i].Value == 'b');
+        Assert.True(view.DeleteTableColumn());
+        Assert.Equal(2, view.Document[0].Value);
+        Assert.Equal("a", view.Document.GetText().Trim());
+
+        // The last column takes the table with it.
+        Assert.True(view.DeleteTableColumn());
+        Assert.True(view.DeleteTableColumn());
+        Assert.DoesNotContain(view.Document.Slice(0, view.Document.Count), e => e.Kind is CodeKind.TableStart or CodeKind.Cell);
     }
 
     [Fact]
