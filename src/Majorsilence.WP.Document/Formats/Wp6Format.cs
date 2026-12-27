@@ -485,10 +485,13 @@ public static class Wp6Format
         next = start;
         var i = start + 1;
         var cols = 0;
-        while (i < items.Count && LabelOf(items[i]) == "Tbl Col") { cols++; i++; }
+        // What WordPerfect keeps for undo can sit anywhere in the definition; it stays part of the table's bytes.
+        for (; i < items.Count && (LabelOf(items[i]) == "Tbl Col" || IsUndo(items[i])); i++)
+            if (LabelOf(items[i]) == "Tbl Col") cols++;
         if (cols is < 1 or > 32 || i >= items.Count || LabelOf(items[i]) != "Tbl DefEnd") return false;
-        var header = items.GetRange(start, i + 1 - start);
         i++;
+        while (i < items.Count && IsUndo(items[i])) i++;
+        var header = items.GetRange(start, i - start);
         // The cell codes, with the content in front of each one that follows the first.
         var markers = new List<int>();
         var end = -1;
@@ -591,6 +594,33 @@ public static class Wp6Format
         next = end + 1;
         Justify(folded, ref justification, before, next < items.Count && items[next].Kind == CodeKind.Justification);
         return true;
+    }
+
+    private static bool IsUndo(Element e) => LabelOf(e) is "Undo" or "Undo text";
+
+    // The groups a table's bytes are made of, without what is kept for undo, which is not all of one group.
+    private static List<(int At, int Size)> TableGroups(byte[] raw)
+    {
+        var groups = new List<(int At, int Size)>();
+        for (var p = 0; p + 4 <= raw.Length;)
+        {
+            if (raw[p] is >= 0xF0 and <= 0xFE)
+            {
+                var length = FixedGroup(raw, p);
+                var endAt = raw[p] == 0xF1 && raw[p + 1] == 0 && length > 0 ? FindUndoEnd(raw, p + length) : 0;
+                if (endAt > 0) p = endAt;
+                else if (length > 0) p += length;
+                else break;
+                continue;
+            }
+
+            var size = BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(p + 2));
+            if (size == 0 || p + size > raw.Length) break;
+            groups.Add((p, size));
+            p += size;
+        }
+
+        return groups;
     }
 
     // The position just after the group that ends invalid (undo) text, found by walking the groups; 0 when there is none.
@@ -1284,9 +1314,7 @@ public static class Wp6Format
         {
             if (items[i].Kind != CodeKind.TableStart || items[i].Data is not TableData { Raw: { } raw } table) { on = Turned(on, items[i]); continue; }
             // The table's bytes are its definition, its columns and the first cell's code, one group after another.
-            var groups = new List<(int At, int Size)>();
-            for (var p = 0; p + 4 <= raw.Length && BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(p + 2)) is var size and > 0 && p + size <= raw.Length; p += size)
-                groups.Add((p, size));
+            var groups = TableGroups(raw);
             var columns = groups.Where(g => raw[g.At] == CharacterGroupId && raw[g.At + 1] == 0x2C).Select(g => ColumnOf(raw[g.At..(g.At + g.Size)]).Attributes).ToArray();
             var cols = items[i].Value;
             if (groups.Count == 0 || columns.Length != cols) continue;
