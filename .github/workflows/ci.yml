@@ -26,3 +26,6 @@ jobs:
       # No sibling Majorsilence.Forms checkout in CI, so this builds against the NuGet packages.
       - run: dotnet build -c Release
       - run: dotnet test -c Release --no-build
+      - name: Use the libraries from their packages
+        if: runner.os == 'Linux'
+        run: tools/check-packages.sh "$RUNNER_TEMP/packages"

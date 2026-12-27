@@ -1,0 +1,48 @@
+# Sends the NuGet packages of a release to nuget.org, by Trusted Publishing: no API key is stored. It runs when a person
+# publishes the draft release that release.yml made, and pushes the packages attached to it, which that run built and
+# tried. "Run workflow" does the same again for a tag whose release is published.
+#
+# Set up once: on nuget.org, a Trusted Publishing policy (owner majorsilence, repository wp, workflow publish-nuget.yml,
+# no environment); in this repository, the variable NUGET_USER with the nuget.org user name.
+name: publish to nuget.org
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of a published release
+        required: true
+
+permissions:
+  contents: read
+  id-token: write   # what NuGet/login exchanges for a short-lived key
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Get the release's packages
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --dir nupkg --pattern '*.nupkg' --pattern '*.snupkg'
+      # A version on nuget.org cannot be replaced, so one that is not the tag's stops here.
+      - name: Check their version
+        run: |
+          for f in nupkg/*; do
+            case "$f" in
+              *."${RELEASE_TAG#v}".nupkg | *."${RELEASE_TAG#v}".snupkg) ;;
+              *) echo "::error::$f is not version ${RELEASE_TAG#v}"; exit 1 ;;
+            esac
+          done
+          ls -l nupkg
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push
+        run: dotnet nuget push "nupkg/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

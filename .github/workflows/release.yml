@@ -1,5 +1,6 @@
 # Native AOT builds of the app for Windows, Linux and macOS.
-# A tag such as v0.1.0 makes a draft release with the packages; "Run workflow" only builds them.
+# A tag such as v0.1.0 makes a draft release with the archives and the NuGet packages of the libraries; "Run workflow"
+# only builds them. Publishing the draft sends the NuGet packages to nuget.org (publish-nuget.yml).
 name: release
 on:
   push: { tags: ["v*"] }
@@ -59,9 +60,31 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  nuget:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh repo clone "$GITHUB_REPOSITORY" . -- --depth 1
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Pack, and use the packages
+        run: |
+          version=0.0.0-dev
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="${GITHUB_REF_NAME#v}"; fi
+          tools/check-packages.sh "$RUNNER_TEMP/packages" "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuget
+          path: ${{ runner.temp }}/packages/feed/*
+          if-no-files-found: error
+
   release:
     if: github.ref_type == 'tag'
-    needs: package
+    needs: [package, nuget]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -1,4 +1,9 @@
 <Project>
+  <!-- What every package of the editor's libraries carries. -->
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <None Include="$(MSBuildThisFileDirectory)docs/nuget.md;$(MSBuildThisFileDirectory)COPYING.LESSER;$(MSBuildThisFileDirectory)NOTICE" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
   <!-- A project opts in with <UsesForms>true</UsesForms>, and gets the right kind of reference. -->
   <ItemGroup Condition="'$(UsesForms)' == 'true' and '$(UseLocalForms)' == 'true'">
     <ProjectReference Include="$(FormsRoot)/src/Majorsilence.Forms/Majorsilence.Forms.csproj" />

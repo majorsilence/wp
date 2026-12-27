@@ -2,6 +2,7 @@
   <PropertyGroup>
     <Description>Prints what the libwpd port reads from a WordPerfect document, as libwpd's wpd2raw does.</Description>
     <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Majorsilence.Wpd\Majorsilence.Wpd.csproj" />

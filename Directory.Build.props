@@ -10,6 +10,13 @@
     <Version>0.1.0</Version>
     <Authors>Majorsilence</Authors>
     <PackageLicenseExpression>LGPL-2.1-or-later</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/majorsilence/wp</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/majorsilence/wp</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>editor;word-processor;wordperfect;wpd;docx;odt;majorsilence</PackageTags>
+    <PackageReadmeFile>nuget.md</PackageReadmeFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <!-- CA1707: underscored test names (Thing_does_x) are the convention in the test projects. -->

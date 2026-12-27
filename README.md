@@ -57,6 +57,15 @@ and Intel), always against the Majorsilence.Forms packages. Pushing a tag such a
 the archives and their checksums; "Run workflow" only builds them. The programs are not signed or notarised, so Windows
 and macOS warn before running them.
 
+## Using the editor in another program
+
+The libraries are packaged for other .NET programs: the page view, Reveal Codes and ruler (`Majorsilence.WP.Controls`),
+and, with no user interface, the document model and file formats (`Majorsilence.WP.Document`, `.Layout`, `.Pdf`,
+`Majorsilence.Wpd`). `docs/nuget.md` shows how to use them. `tools/check-packages.sh DIR` packs them into `DIR/feed` and
+builds and runs a program against the packages. Publishing the draft of a release sends them to nuget.org, by Trusted
+Publishing: nuget.org needs a policy for this repository and `publish-nuget.yml`, and the repository a `NUGET_USER`
+variable.
+
 ## Regression documents
 
 ```bash
