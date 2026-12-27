@@ -1,6 +1,8 @@
 # Majorsilence.Forms gaps found while building Majorsilence.WP
 
-Changes made in `../Majorsilence.Forms` (the Forms repo's own rules apply):
+Changes made in `../Majorsilence.Forms` (the Forms repo's own rules apply). All the pull requests named on this page are in
+the 26.13.0 packages, which the app builds against when there is no checkout beside it (CI and releases). A checkout may
+be older, so the workarounds below stay.
 
 | Gap | What was done |
 |---|---|
@@ -12,11 +14,11 @@ Changes made in `../Majorsilence.Forms` (the Forms repo's own rules apply):
 Gaps found and **not** changed:
 
 - The font engine keeps whole pixel sizes (14pt and 14.5pt render alike at 96 DPI). Layout measures at a 200px reference size and scales.
-- A font sized in pixels comes out 100/96 larger on a printed page (`Graphics.FontScale`: a page has 100 units to the inch), while lines, pictures and positions are at their true size. The app measures the difference and divides it out (`ExactText.Ratio`). Fixed in pull request #876.
+- A font sized in pixels comes out 100/96 larger on a printed page (`Graphics.FontScale`: a page has 100 units to the inch), while lines, pictures and positions are at their true size. The app measures the difference and divides it out (`ExactText.Ratio`). Fixed in pull request #876 (the app measures, so it is right with or without the fix).
 - The clipboard carries text and images only. RTF and HTML copy and paste are not available.
 - Some `ToolStrip` members (`CanOverflow`, `GripStyle`, `LayoutStyle`) are stubs; the app's bars are plain strips.
 - `StatusStripRenderer` draws label text in the theme colour and ignores `ForeColor` of the label and the strip. The app draws its own status line now. The `ForeColor` fault is fixed in pull request #876.
-- Applying a theme does not repaint the title bar a window draws for itself: `Form.OnThemeChanged` goes through `Controls`, which does not have it, so it and its buttons keep the old colours until something else repaints them. The app calls `TitleBar.Invalidate(true)`. Fixed in Majorsilence.Forms pull request #855 (merged); the app keeps the workaround while it builds against packages and a checkout without the fix.
+- Applying a theme does not repaint the title bar a window draws for itself: `Form.OnThemeChanged` goes through `Controls`, which does not have it, so it and its buttons keep the old colours until something else repaints them. The app calls `TitleBar.Invalidate(true)`. Fixed in Majorsilence.Forms pull request #855; the app keeps the workaround for checkouts without it.
 - **No screen reader reaches the app.** The framework's only bridge is `Majorsilence.Forms.WindowsUIAutomation`, Windows only, which the app does not reference. It is built on the Windows desktop (WPF) libraries, which Native AOT does not support as a rule; not tried here. There is nothing for Linux or macOS.
-- `NumericUpDown` cannot be reached with Tab: it is a `ContainerControl` with `TabStop` off that does not have the `Selectable` style. The app uses its own `NumberBox`, which sets both. Fixed in Majorsilence.Forms pull request #876 (merged); not in a released package yet, so the app keeps `NumberBox`.
+- `NumericUpDown` cannot be reached with Tab: it is a `ContainerControl` with `TabStop` off that does not have the `Selectable` style. The app uses its own `NumberBox`, which sets both. Fixed in Majorsilence.Forms pull request #876; the app keeps `NumberBox` for checkouts without it.
 - `CapturePng` includes the title bar the library draws; tests find the client origin by scanning for the background colour. (`ChromeOffset` is a setting for tests that imitate a system frame, so 0 is not a fault.)
