@@ -1219,6 +1219,27 @@ public partial class DocumentView : Control, IAutomationStateProvider
         document.Replace(index, 1, [box], "Text box", false);
     }
 
+    /// <summary>Raised when the number of a footnote or endnote is double-clicked; the note is then selected.</summary>
+    public event EventHandler? NoteActivated;
+
+    /// <summary>Gets the index of the footnote or endnote code selected or beside the caret, or -1.</summary>
+    public int NoteNearCaret()
+    {
+        var (s, e) = Selection;
+        foreach (var i in new[] { s, s - 1, e - 1 })
+            if (i >= 0 && i < document.Count && document[i].Kind == CodeKind.Footnote) return i;
+        return -1;
+    }
+
+    /// <summary>Changes the text of the footnote or endnote at an element index. Empty text leaves the note as it is.</summary>
+    public void EditNote(int index, string text)
+    {
+        if (index < 0 || index >= document.Count || document[index].Kind != CodeKind.Footnote) return;
+        if (string.IsNullOrWhiteSpace(text) || text.Trim() == document[index].NoteText) return;
+        // A note read from a file is written afresh, as its text.
+        document.Replace(index, 1, [new Element(CodeKind.Footnote, document[index].Value, text.Trim())], "Edit note", false);
+    }
+
     /// <summary>Inserts a footnote reference at the caret.</summary>
     public void InsertFootnote(string text, bool endnote = false)
     {
@@ -2097,6 +2118,7 @@ public partial class DocumentView : Control, IAutomationStateProvider
         if (e.Clicks >= 3) Select(document.ParagraphStart(index), Math.Min(document.Count, document.ParagraphEnd(index) + 1));
         else if (e.Clicks == 2 && SelectObject(CodeKind.Equation, page, x, index)) EquationActivated?.Invoke(this, EventArgs.Empty);
         else if (e.Clicks == 2 && SelectObject(CodeKind.FormField, page, x, index)) FormFieldActivated?.Invoke(this, EventArgs.Empty);
+        else if (e.Clicks == 2 && SelectObject(CodeKind.Footnote, page, x, index)) NoteActivated?.Invoke(this, EventArgs.Empty);
         else if (e.Clicks == 2) Select(WordLeftOrSelf(index), WordEnd(index));
         else
         {

@@ -82,6 +82,7 @@ public sealed partial class MainForm : Form
         view.Performed += (name, values, counts) => recorder?.Add(name, values, counts);
         view.TextBoxActivated += (_, _) => EditBoxText();
         view.EquationActivated += (_, _) => EditEquation();
+        view.NoteActivated += (_, _) => EditNote(view.NoteNearCaret());
         view.FormFieldActivated += (_, _) => EditFormField();
         view.ZoomChanged += (_, _) => UpdateBars();
         view.MouseUp += (_, e) =>
@@ -479,6 +480,9 @@ public sealed partial class MainForm : Form
                     CodeKind.FontSize => panel.TextProperties.SizeBox,
                     _ => panel.TextProperties.FontBox,
                 }, 0);
+                break;
+            case CodeKind.Footnote:
+                EditNote(index);
                 break;
             case CodeKind.TableStart:
                 view.CaretIndex = index + 1;

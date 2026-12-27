@@ -154,6 +154,7 @@ public sealed partial class MainForm
             Item("Insert.FooterB", "Footer B (even pages)...", () => EditHeaderFooter(false, true)),
             Item("Insert.Footnote", "&Footnote...", () => InsertFootnote(false)),
             Item("Insert.Endnote", "&Endnote...", () => InsertFootnote(true)),
+            Item("Insert.EditNote", "Edit &Note...", () => EditNote(view.NoteNearCaret())),
             Item("Insert.Bullets", "&Bullets", () => view.ToggleList(false)),
             Item("Insert.Numbering", "&Numbering", () => view.ToggleList(true)),
             SubMenu("&Outline",
@@ -387,6 +388,19 @@ public sealed partial class MainForm
         ApplySettings(dialog.Result.Normalised());
         UpdateBars();
         SaveSettings();
+    }
+
+    private void EditNote(int index)
+    {
+        if (index < 0)
+        {
+            MessageBox.Show(this, "Put the caret beside the number of a footnote or endnote first.", "Edit note", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var note = view.Document[index];
+        using var dialog = new FootnoteDialog(note.Value == 1, note.NoteText);
+        if (dialog.ShowDialog(this) == DialogResult.OK) view.EditNote(index, dialog.Note);
     }
 
     private void InsertFootnote(bool endnote)

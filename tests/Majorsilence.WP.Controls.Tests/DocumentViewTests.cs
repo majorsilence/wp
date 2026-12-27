@@ -676,6 +676,24 @@ public class DocumentViewTests
     }
 
     [Fact]
+    public void A_notes_text_is_changed_from_beside_it_in_one_undo_step()
+    {
+        var (_, view) = Open("word");
+        view.CaretIndex = 4;
+        view.InsertFootnote("first", endnote: true);
+        var at = view.NoteNearCaret();
+        Assert.Equal(4, at);
+
+        view.EditNote(at, "  second ");
+        Assert.Equal("second", view.Document[at].NoteText);
+        Assert.Equal(1, view.Document[at].Value);       // still an endnote
+        view.EditNote(at, "   ");
+        Assert.Equal("second", view.Document[at].NoteText);
+        view.Document.Undo();
+        Assert.Equal("first", view.Document[at].NoteText);
+    }
+
+    [Fact]
     public void Copy_puts_plain_rtf_and_html_on_the_clipboard_and_paste_brings_the_formatting_back()
     {
         var (_, view) = Open("Say hello world");
