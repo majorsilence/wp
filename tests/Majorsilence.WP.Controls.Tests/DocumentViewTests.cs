@@ -693,6 +693,79 @@ public class DocumentViewTests
         Assert.Equal("first", view.Document[at].NoteText);
     }
 
+    // A list as it reads: a tab stands for the indent after each marker.
+    private static string ListText(DocumentView view)
+        => string.Concat(view.Document.Slice(0, view.Document.Count).Select(e => e.IsChar ? ((char)e.Value).ToString() : e.Kind == CodeKind.HardReturn ? "/" : e.Kind == CodeKind.Indent ? " " : ""));
+
+    [Fact]
+    public void Enter_carries_a_numbered_list_on_and_ends_it_on_an_empty_item()
+    {
+        var (form, view) = Open("a");
+        view.ToggleList(numbered: true);
+        view.CaretIndex = view.Document.Count;
+        HeadlessRenderer.KeyDown(form, Keys.Enter);
+        HeadlessRenderer.TextInput(form, "b");
+        Assert.Equal("1. a/2. b", ListText(view));
+        view.Document.Undo();
+        view.Document.Undo();
+        Assert.Equal("1. a", ListText(view));
+
+        view.CaretIndex = view.Document.Count;
+        HeadlessRenderer.KeyDown(form, Keys.Enter);
+        HeadlessRenderer.KeyDown(form, Keys.Enter);
+        HeadlessRenderer.TextInput(form, "after");
+        Assert.Equal("1. a/after", ListText(view));
+    }
+
+    [Fact]
+    public void Numbers_follow_items_that_are_added_removed_and_taken_out_of_the_list()
+    {
+        var (form, view) = Open("a\nb\nc");
+        view.SelectAll();
+        view.ToggleList(numbered: true);
+        int After(char c) => Enumerable.Range(0, view.Document.Count).First(i => view.Document[i].IsChar && view.Document[i].Value == c) + 1;
+
+        view.CaretIndex = After('a');
+        HeadlessRenderer.KeyDown(form, Keys.Enter);
+        HeadlessRenderer.TextInput(form, "x");
+        Assert.Equal("1. a/2. x/3. b/4. c", ListText(view));
+
+        // Delete at the end of an item joins the next one to it, without its marker.
+        view.CaretIndex = After('a');
+        view.DeleteForward();
+        Assert.Equal("1. ax/2. b/3. c", ListText(view));
+        view.Document.Undo();
+        Assert.Equal("1. a/2. x/3. b/4. c", ListText(view));
+
+        // Backspace just after a marker takes that paragraph out; the rest carry on from its number.
+        view.CaretIndex = After('x') - 1;
+        view.Backspace();
+        Assert.Equal("1. a/x/2. b/3. c", ListText(view));
+
+        view.Select(After('a'), After('b'));
+        view.Backspace();
+        Assert.Equal("1. a/2. c", ListText(view));
+    }
+
+    [Fact]
+    public void Numbers_stay_in_order_past_nine_and_when_an_item_is_pasted_at_the_top()
+    {
+        var (form, view) = Open("a\nb\nc\nd\ne\nf\ng\nh\ni");
+        view.SelectAll();
+        view.ToggleList(numbered: true);
+        view.CaretIndex = view.Document.Count;
+        HeadlessRenderer.KeyDown(form, Keys.Enter);
+        HeadlessRenderer.TextInput(form, "j");
+        Assert.EndsWith("9. i/10. j", ListText(view), StringComparison.Ordinal);
+
+        // The first item copied, with its number, and put in front of itself.
+        view.Select(0, view.Document.ParagraphEnd(0) + 1);
+        view.Copy();
+        view.CaretIndex = 0;
+        view.Paste();
+        Assert.StartsWith("1. a/2. a/3. b", ListText(view), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Copy_puts_plain_rtf_and_html_on_the_clipboard_and_paste_brings_the_formatting_back()
     {

@@ -626,6 +626,8 @@ public partial class DocumentView : Control, IAutomationStateProvider
         }
 
         var remove = starts.All(ps => Is(ps, numbered));
+        var above = starts[0] > 0 && document[starts[0] - 1].Kind == CodeKind.HardReturn ? ListNumber(document.ParagraphStart(starts[0] - 1)) : null;
+        var first = (above ?? 0) + 1;
         document.BeginGroup(numbered ? "Numbering" : "Bullets");
         try
         {
@@ -636,7 +638,7 @@ public partial class DocumentView : Control, IAutomationStateProvider
                 if (old > 0) document.Delete(ps, old);
                 if (!remove)
                 {
-                    var marker = WpDocument.ToElements(numbered ? (k + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + "." : "\u2022").Append(new Element(CodeKind.Indent)).ToArray();
+                    var marker = WpDocument.ToElements(numbered ? (first + k).ToString(System.Globalization.CultureInfo.InvariantCulture) + "." : "\u2022").Append(new Element(CodeKind.Indent)).ToArray();
                     document.Insert(ps, marker);
                 }
             }
@@ -683,7 +685,7 @@ public partial class DocumentView : Control, IAutomationStateProvider
             return;
         }
 
-        TypeElements([Element.HRt]);
+        if (!EnterInList()) TypeElements([Element.HRt]);
     }
 
     private List<int> SelectedParagraphStarts()
@@ -748,6 +750,13 @@ public partial class DocumentView : Control, IAutomationStateProvider
 
     // Deletes the elements in [s, e) except the codes that make up a table's structure, so cells cannot be merged by accident.
     private void DeleteSpan(int s, int e)
+    {
+        for (var i = s; i < e; i++)
+            if (document[i].Kind == CodeKind.HardReturn) { KeepingNumbers("Delete", s, e, () => DeleteElements(s, e)); return; }
+        DeleteElements(s, e);
+    }
+
+    private void DeleteElements(int s, int e)
     {
         document.BeginGroup("Delete");
         try
@@ -1640,6 +1649,9 @@ public partial class DocumentView : Control, IAutomationStateProvider
         if (document[s - 1].Kind is CodeKind.Cell or CodeKind.TableStart) { MoveCaret(PastCovered(s - 1, -1), false); return; }
         // A deleted code takes its partner with it, as in WordPerfect.
         if (document[s - 1].Kind is CodeKind.AttrOn or CodeKind.AttrOff) { document.DeleteCode(s - 1); MoveCaret(Math.Min(s - 1, document.Count), false); return; }
+        var ps = document.ParagraphStart(s);
+        if (MarkerLength(ps) is > 0 and var marker && s == ps + marker) { LeaveList(ps); return; }
+        if (document[s - 1].Kind == CodeKind.HardReturn) { KeepingNumbers("Delete", s - 1, s, () => { document.Delete(s - 1, 1); MoveCaret(s - 1, false); }); return; }
         document.Delete(s - 1, 1);
         MoveCaret(s - 1, false);
     }
@@ -1652,6 +1664,13 @@ public partial class DocumentView : Control, IAutomationStateProvider
         if (s >= document.Count) return;
         if (document[s].Kind is CodeKind.Cell or CodeKind.TableStart) { MoveCaret(PastCovered(s + 1, 1), false); return; }
         if (document[s].Kind is CodeKind.AttrOn or CodeKind.AttrOff) { document.DeleteCode(s); MoveCaret(Math.Min(s, document.Count), false); return; }
+        if (document[s].Kind == CodeKind.HardReturn)
+        {
+            var join = 1 + (MarkerLength(document.ParagraphStart(s)) > 0 ? MarkerLength(s + 1) : 0);
+            KeepingNumbers("Delete", s, s + join, () => { document.Delete(s, join); MoveCaret(s, false); });
+            return;
+        }
+
         document.Delete(s, 1);
         MoveCaret(s, false);
     }
@@ -1855,14 +1874,17 @@ public partial class DocumentView : Control, IAutomationStateProvider
             : parts.OrderBy(p => Key(p), StringComparer.CurrentCultureIgnoreCase);
         var sorted = (descending ? ordered.Reverse() : ordered).SelectMany(p => p).ToList();
         if (!lastHasReturn) sorted.RemoveAt(sorted.Count - 1);   // the end of the document had no return of its own
-        document.BeginGroup("Sort");
-        try
+        KeepingNumbers("Sort", from, to, () =>
         {
-            document.Delete(from, to - from);
-            document.Insert(from, [.. sorted]);
-        }
-        finally { document.EndGroup(); }
-        MoveCaret(from, false);
+            document.BeginGroup("Sort");
+            try
+            {
+                document.Delete(from, to - from);
+                document.Insert(from, [.. sorted]);
+                MoveCaret(from, false);
+            }
+            finally { document.EndGroup(); }
+        });
         return parts.Count;
     }
 
@@ -1870,6 +1892,13 @@ public partial class DocumentView : Control, IAutomationStateProvider
     public void Paste()
     {
         var text = Clipboard.GetText();
+        var (from, to) = Selection;
+        if (text.Contains('\n', StringComparison.Ordinal)) KeepingNumbers("Paste", from, to, () => PasteText(text));
+        else PasteText(text);
+    }
+
+    private void PasteText(string text)
+    {
         var at = Selection.Start;
         var here = document.StateAt(at);
         List<Element>? items = null;
