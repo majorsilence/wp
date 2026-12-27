@@ -100,7 +100,7 @@ is committed on its own with tests and its row in `feature-matrix.md`.
 |---|---|---|---|
 | A | Table editing | M | Delete Row, Insert Column, Delete Column, Join Cell Down |
 | B | Edit notes | S | An existing footnote or endnote can be opened and changed |
-| C | Picture size | S | A picture's width and height can be changed, keeping its shape |
+| C | Picture size | S | Found already built (the panel's width field); only the matrix was out of date |
 | D | Live lists | M | Bullets and numbers renumber as paragraphs move, like the outline |
 | E | Tab kinds | L | Centre, right and decimal tab stops, set on the ruler too |
 | F | Ruler indents | M | Paragraph indent markers on the ruler |
