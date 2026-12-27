@@ -1,6 +1,9 @@
 # Sends the NuGet packages of a release to nuget.org, by Trusted Publishing: no API key is stored. It runs when a person
 # publishes the draft release that release.yml made, and pushes the packages attached to it, which that run built and
-# tried. "Run workflow" does the same again for a tag whose release is published.
+# tried. "Run workflow" does the same for a tag whose release is published.
+#
+# Publishing a release does this only when the repository variable PUBLISH_NUGET is "true". It is not set: the packages
+# are not to be published yet, and a release of the program alone must not send them.
 #
 # Set up once: on nuget.org, a Trusted Publishing policy (owner majorsilence, repository wp, workflow publish-nuget.yml,
 # no environment); in this repository, the variable NUGET_USER with the nuget.org user name.
@@ -21,6 +24,7 @@ permissions:
 
 jobs:
   publish:
+    if: github.event_name == 'workflow_dispatch' || vars.PUBLISH_NUGET == 'true'
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}

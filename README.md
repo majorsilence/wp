@@ -62,9 +62,9 @@ and macOS warn before running them.
 The libraries are packaged for other .NET programs: the page view, Reveal Codes and ruler (`Majorsilence.WP.Controls`),
 and, with no user interface, the document model and file formats (`Majorsilence.WP.Document`, `.Layout`, `.Pdf`,
 `Majorsilence.Wpd`). `docs/nuget.md` shows how to use them. `tools/check-packages.sh DIR` packs them into `DIR/feed` and
-builds and runs a program against the packages. Publishing the draft of a release sends them to nuget.org, by Trusted
-Publishing: nuget.org needs a policy for this repository and `publish-nuget.yml`, and the repository a `NUGET_USER`
-variable.
+builds and runs a program against the packages. They are not on nuget.org yet. When they are to be, nuget.org needs a Trusted
+Publishing policy for this repository and `publish-nuget.yml`, and the repository variables `NUGET_USER` (set) and
+`PUBLISH_NUGET=true`; publishing the draft of a release then sends them.
 
 ## Regression documents
 
