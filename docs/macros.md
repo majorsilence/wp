@@ -40,6 +40,7 @@ matter in names. A line goes on to the next while a bracket is open.
 | `GoToPage(2)` | goes to a page |
 | `Font("Arial")`, `FontSize(12)`, `LineSpacing(1.5)`, `Style("Heading 1")` | formatting |
 | `AttributeOn("Bold")`, `AttributeOff("Bold")` | also Italic, Underline, DoubleUnderline, Strikeout, Superscript, Subscript, SmallCaps, Redline |
+| `ParagraphIndent(1, 0.5)` | where the paragraph starts and where its first line does, in inches, to the nearest tab stops |
 | `InsertTable(3, 2)`, `InsertFootnote("text")`, `InsertEndnote("text")` | rows and columns; notes |
 | `Message("text")` | shows a message |
 | `PaperSize("A4")`, `Margins(1, 1, 1, 1)`, `Columns(2, 0.5)`, `TabStops(0.5, "1, 3")` | the page: margins are left, right, top, bottom in inches; columns take the space between them; tabs take the usual distance and stops of your own |

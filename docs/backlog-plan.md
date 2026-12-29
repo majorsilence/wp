@@ -94,8 +94,8 @@ neither read nor written: that needs samples.
 ## Next: editing gaps, then fidelity
 
 Planned on 27 December 2026. Publishing the NuGet packages is left out until asked for. Built in this order; each step
-is committed on its own with tests and its row in `feature-matrix.md`. A to E and G are done; F waits for a choice
-between markers that snap to tab stops and real paragraph margins.
+is committed on its own with tests and its row in `feature-matrix.md`. A to G are done. H waits for a choice: WordPerfect's
+own style packets (reverse-engineered, and nothing here can check what is written) or a private list in the file.
 
 | # | Step | Size | What it gives |
 |---|---|---|---|
@@ -104,7 +104,7 @@ between markers that snap to tab stops and real paragraph margins.
 | C | Picture size | S | Found already built (the panel's width field); only the matrix was out of date |
 | D | Live lists | M | Bullets and numbers renumber as paragraphs move, like the outline |
 | E | Tab kinds | L | Centre, right and decimal tab stops, set on the ruler too |
-| F | Ruler indents | M | Paragraph indent markers on the ruler |
+| F | Ruler indents | M | Done: left and first-line markers that snap to tab stops |
 | G | WP6 fidelity | M | Done: initial font, all character sets, notes and headers in files with no index position, marked line wraps, redefined footers. Tables inside notes stay lines of words |
 | H | Styles in `.wpd` | L | Named styles kept in WordPerfect files; unsure until a written file can be tried |
 

@@ -7,12 +7,13 @@ using Font = Majorsilence.Forms.Drawing.Font;
 
 namespace Majorsilence.WP.Controls;
 
-/// <summary>A horizontal ruler lined up with the page of a <see cref="DocumentView"/>. Drag the margin markers to change the margins; click to set a tab stop, right-click a stop to change its kind, drag a stop off the ruler to remove it.</summary>
+/// <summary>A horizontal ruler lined up with the page of a <see cref="DocumentView"/>. Drag the margin markers (at the top) to change the margins; drag the indent markers (the triangle under a margin marker for the first line, the one at the bottom for the rest) to indent the paragraphs to a tab stop; click to set a tab stop, right-click a stop to change its kind, drag a stop off the ruler to remove it.</summary>
 public class RulerControl : Control
 {
     private readonly DocumentView view;
     private readonly Font font = new("DejaVu Sans", 9f, FontStyle.Regular, GraphicsUnit.Pixel);
-    private int dragging;   // 0 none, 1 left margin, 2 right margin, 3 a tab stop
+    private int dragging;   // 0 none, 1 left margin, 2 right margin, 3 a tab stop, 4 the left indent, 5 the first line's
+    private (double Left, double First) indent;   // where the indent being dragged would go
     private int dragStop;   // the index in the page's tab stops of the stop being dragged
 
     private Palette palette = Palette.Light;
@@ -89,16 +90,26 @@ public class RulerControl : Control
             if (stop.Kind == TabKind.DecimalPoint) g.FillRectangle(marker, sx + 4, 12, 3, 3);
         }
 
-        DrawMarker(g, marker, (float)InchToX(l), true);
-        DrawMarker(g, marker, (float)InchToX(r), false);
+        var (indentLeft, indentFirst) = dragging is 4 or 5 ? indent : view.ParagraphIndent();
+        var first = (float)InchToX(l + indentFirst);
+        var rest = (float)InchToX(l + indentLeft);
+        g.FillPolygon(ink, [new PointF(first - 4, 8), new PointF(first + 4, 8), new PointF(first, 13)]);
+        g.FillPolygon(ink, [new PointF(rest - 4, 23), new PointF(rest + 4, 23), new PointF(rest, 17)]);
+        DrawMarker(g, marker, (float)InchToX(l));
+        DrawMarker(g, marker, (float)InchToX(r));
     }
 
-    private static void DrawMarker(Graphics g, Brush brush, float x, bool left)
+    // Which indent marker is at a point: 4 the left indent, 5 the first line's, 0 neither.
+    private int IndentMarkerAt(int x, int y)
     {
-        var pts = new PointF[] { new(x - 4, 0), new(x + 4, 0), new(x, 7) };
-        g.FillPolygon(brush, pts);
-        _ = left;
+        var (_, _, l, _) = view.RulerMetrics();
+        var (left, first) = view.ParagraphIndent();
+        if (y >= 17 && Math.Abs(x - InchToX(l + left)) <= 5) return 4;
+        return y is >= 8 and <= 13 && Math.Abs(x - InchToX(l + first)) <= 5 ? 5 : 0;
     }
+
+    private static void DrawMarker(Graphics g, Brush brush, float x)
+        => g.FillPolygon(brush, [new PointF(x - 4, 0), new PointF(x + 4, 0), new PointF(x, 7)]);
 
     /// <inheritdoc />
     protected override void OnMouseDown(MouseEventArgs e)
@@ -119,7 +130,12 @@ public class RulerControl : Control
             return;
         }
 
-        if (Math.Abs(e.X - InchToX(l)) <= 6) dragging = 1;
+        if (e.Button == MouseButtons.Left && IndentMarkerAt(e.X, e.Y) is var held and > 0)
+        {
+            indent = view.ParagraphIndent();
+            dragging = held;
+        }
+        else if (Math.Abs(e.X - InchToX(l)) <= 6) dragging = 1;
         else if (Math.Abs(e.X - InchToX(r)) <= 6) dragging = 2;
         else if (stops.FindIndex(t => Math.Abs(e.X - InchToX(l + t.At)) <= 5) is var found and >= 0) { dragging = 3; dragStop = found; }
         else if (e.Button == MouseButtons.Left && e.X > InchToX(l) && e.X < InchToX(r) && e.Y >= 8)
@@ -146,7 +162,19 @@ public class RulerControl : Control
         if (dragging == 0)
         {
             var (_, _, l, r) = view.RulerMetrics();
-            Cursor = Math.Abs(e.X - InchToX(l)) <= 6 || Math.Abs(e.X - InchToX(r)) <= 6 ? Cursors.SizeWE : Cursors.Default;
+            Cursor = IndentMarkerAt(e.X, e.Y) > 0 || Math.Abs(e.X - InchToX(l)) <= 6 || Math.Abs(e.X - InchToX(r)) <= 6 ? Cursors.SizeWE : Cursors.Default;
+            return;
+        }
+
+        if (dragging is 4 or 5)
+        {
+            // To the nearest stop; the document changes when the button is let go. The first line goes with the left edge.
+            var (_, _, ml, _) = view.RulerMetrics();
+            var stops = view.IndentStops();
+            var at = stops.MinBy(s => Math.Abs(s - (XToInch(e.X) - ml)));
+            var (left, first) = view.ParagraphIndent();
+            indent = dragging == 5 ? (left, at) : (at, stops.MinBy(s => Math.Abs(s - (at + first - left))));
+            Invalidate();
             return;
         }
 
@@ -180,6 +208,12 @@ public class RulerControl : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (dragging is 4 or 5 && indent != view.ParagraphIndent())
+        {
+            view.SetParagraphIndent(indent.Left, indent.First);
+            view.Focus();
+        }
+
         if (dragging == 3 && (e.Y < 0 || e.Y > Height) && dragStop < view.Document.Page.TabStops.Count)
         {
             // A stop dragged off the ruler is removed.
@@ -189,6 +223,7 @@ public class RulerControl : Control
         }
 
         dragging = 0;
+        Invalidate();
     }
 
     /// <inheritdoc />

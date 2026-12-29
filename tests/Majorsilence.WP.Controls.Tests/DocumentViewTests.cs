@@ -546,6 +546,53 @@ public class DocumentViewTests
     }
 
     [Fact]
+    public void Paragraphs_are_indented_to_tab_stops_with_the_first_line_apart()
+    {
+        var (_, view) = Open("one\ntwo");
+        view.CaretIndex = 1;
+        List<CodeKind> Codes() => [.. view.Document.Slice(0, view.Document.Count).TakeWhile(e => !e.IsChar).Select(e => e.Kind)];
+
+        view.SetParagraphIndent(1.1, 0.4);          // to the nearest stops: 1 and 0.5
+
+        Assert.Equal((1.0, 0.5), view.ParagraphIndent());
+        Assert.Equal([CodeKind.Indent, CodeKind.Indent, CodeKind.BackTab], Codes());
+        Assert.Equal('n', view.Document[view.CaretIndex].Value);
+        view.SetParagraphIndent(0.5, 1);
+        Assert.Equal([CodeKind.Indent, CodeKind.Tab], Codes());
+        view.SetParagraphIndent(0, 0);
+        Assert.Empty(Codes());
+        Assert.Equal(1, view.CaretIndex);
+        view.Undo();
+        Assert.Equal((0.5, 1.0), view.ParagraphIndent());
+        view.CaretIndex = view.Document.Count;
+        Assert.Equal((0.0, 0.0), view.ParagraphIndent());
+    }
+
+    [Fact]
+    public void Dragging_an_indent_marker_on_the_ruler_indents_the_paragraph()
+    {
+        var (_, view) = Open("text");
+        var ruler = new RulerControl(view) { Width = 900 };
+        var (pageLeft, ppi, l, _) = view.RulerMetrics();
+        int X(double inches) => (int)(pageLeft + (l + inches) * ppi);
+        void Drag(double from, double to, int y)
+        {
+            foreach (var (handler, at) in new[] { ("OnMouseDown", from), ("OnMouseMove", to), ("OnMouseUp", to) })
+                typeof(RulerControl).GetMethod(handler, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                    .Invoke(ruler, [new MouseEventArgs(MouseButtons.Left, 1, X(at), y, 0)]);
+        }
+
+        Drag(0, 1, 20);                             // the bottom marker: the whole paragraph
+        Assert.Equal((1.0, 1.0), view.ParagraphIndent());
+        Drag(1, 1.5, 10);                           // the one under the margin marker: the first line
+        Assert.Equal((1.0, 1.5), view.ParagraphIndent());
+        Drag(1, 0.5, 20);                           // the first line goes with the rest
+        Assert.Equal((0.5, 1.0), view.ParagraphIndent());
+        Assert.Empty(view.Document.Page.TabStops);
+        Assert.Equal(1.0, view.Document.Page.Left);
+    }
+
+    [Fact]
     public void A_text_box_is_inserted_found_at_the_caret_and_edited()
     {
         var (_, view) = Open("Some text");

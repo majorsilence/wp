@@ -67,6 +67,7 @@ internal sealed class MacroPlayer : IMacroHost
         });
 
         // ---- inserting
+        Do("ParagraphIndent(1, 0.5)", 2, 2, v => View.SetParagraphIndent(Between(v[0], 0, 20), Between(v[1], 0, 20)));
         Do("InsertTable(3, 2)", 2, 2, v => View.InsertTable(Whole(v[0], 1, 200), Whole(v[1], 1, 12)));
         Do("InsertFootnote(\"text\")", 1, 1, v => View.InsertFootnote(Text(v[0])));
         Do("InsertEndnote(\"text\")", 1, 1, v => View.InsertFootnote(Text(v[0]), true));
