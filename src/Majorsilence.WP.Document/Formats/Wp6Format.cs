@@ -37,6 +37,7 @@ public static class Wp6Format
     private const int DisplayNumberGroupId = 0xDA;
     private const int BoxGroupId = 0xDF;
     private const int GeneralTextPacketType = 0x08;
+    private const int InitialFontPacketType = 0x25;
 
     // The text packets of the document being read, by packet ID: (offset, size). Header and footer groups name the packet that
     // holds their text. Set only while Read runs.
@@ -72,6 +73,7 @@ public static class Wp6Format
 
         var doc = new WpDocument { Preserved = data.AsSpan(0, (int)docOffset).ToArray() };
         var fonts = ReadFontNames(data);
+        ReadInitialFont(data, fonts, doc);
         var items = new List<Element>(data.Length - (int)docOffset);
         textPackets = ReadTextPackets(data);
         currentData = data;
@@ -86,6 +88,28 @@ public static class Wp6Format
 
     // Where the index of prefix packets starts. Some files say 0, which means the usual place, straight after the header.
     private static int IndexHeader(byte[] data) => Math.Max(16, (int)BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(14)));
+
+    // The font the text starts in, before any font code: a packet with a count, the id of the font's descriptor and the size in
+    // fiftieths of a point.
+    private static void ReadInitialFont(byte[] data, Dictionary<int, string> fonts, WpDocument doc)
+    {
+        var indexHeader = IndexHeader(data);
+        if (indexHeader + 14 > data.Length) return;
+        int count = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(indexHeader + 2));
+        for (var i = 1; i < count; i++)
+        {
+            var p = indexHeader + 14 + (i - 1) * 14;
+            if (p + 14 > data.Length) return;
+            if (data[p + 1] != InitialFontPacketType) continue;
+            var size = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(p + 6));
+            var offset = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(p + 10));
+            if (size < 6 || offset + (long)size > data.Length) return;
+            if (fonts.TryGetValue(BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan((int)offset + 2)), out var name)) doc.InitialFontName = name;
+            var points = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan((int)offset + 4)) / 50.0;
+            if (points is >= 1 and <= 999) doc.InitialFontSize = points;
+            return;
+        }
+    }
 
     private static Dictionary<int, string> ReadFontNames(byte[] data)
     {
