@@ -43,6 +43,8 @@ public static class Wp6Format
     // holds their text. Set only while Read runs.
     [ThreadStatic]
     private static Dictionary<int, (int Offset, int Size)>? textPackets;
+    [ThreadStatic]
+    private static bool pastFirstPage;
 
     [ThreadStatic]
     private static Wp6Pictures? pictures;
@@ -79,7 +81,7 @@ public static class Wp6Format
         currentData = data;
         pictures = Wp6Pictures.Open(data);
         try { DecodeBody(data, (int)docOffset, items, fonts, doc); FoldTables(items); FoldNotes(items); }
-        finally { textPackets = null; currentData = null; pictures = null; inSubDocument = false; }
+        finally { textPackets = null; currentData = null; pictures = null; inSubDocument = false; pastFirstPage = false; }
         doc.Load(items);
         return doc;
     }
@@ -234,8 +236,13 @@ public static class Wp6Format
         finally { inSubDocument = was; }
         var text = new System.Text.StringBuilder();
         var alignment = Justification.Left;
+        var cachedNumber = false;
         foreach (var e in items)
         {
+            // The digits WordPerfect last showed for a page number sit between its two codes.
+            if (LabelOf(e) == "Disp Num") cachedNumber = false;
+            if (cachedNumber) continue;
+            cachedNumber = e.Kind == CodeKind.Char && e.Value == HeaderFooter.PageNumber;
             switch (e.Kind)
             {
                 case CodeKind.Char when e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF): text.Append(char.ConvertFromUtf32(e.Value)); break;
@@ -248,12 +255,13 @@ public static class Wp6Format
         var trimmed = text.ToString().Trim('\n', ' ');
         if (trimmed.Length == 0) return;
         var hf = new HeaderFooter(trimmed, alignment is Justification.Left or Justification.Center or Justification.Right ? alignment : Justification.Left);
+        // The document has one of each. A later one on the first page takes its place; after that the first one stays.
         switch (sub)
         {
-            case 0: doc.Page.Header ??= hf; break;
-            case 1: doc.Page.HeaderB ??= hf; break;
-            case 2: doc.Page.Footer ??= hf; break;
-            default: doc.Page.FooterB ??= hf; break;
+            case 0: if (!pastFirstPage || doc.Page.Header is null) doc.Page.Header = hf; break;
+            case 1: if (!pastFirstPage || doc.Page.HeaderB is null) doc.Page.HeaderB = hf; break;
+            case 2: if (!pastFirstPage || doc.Page.Footer is null) doc.Page.Footer = hf; break;
+            default: if (!pastFirstPage || doc.Page.FooterB is null) doc.Page.FooterB = hf; break;
         }
     }
 
@@ -817,6 +825,8 @@ public static class Wp6Format
             case DisplayNumberGroupId when inSubDocument && sub == 0x04:
                 return Element.Char(HeaderFooter.PageNumber);
             case EolGroupId:
+                // The line ends that also end a page.
+                if (!inSubDocument && sub is 0x03 or 0x06 or 0x08 or 0x09 or 0x0D or 0x0F or 0x10 or 0x13 or 0x16 or 0x19 or 0x1B or 0x1C) pastFirstPage = true;
                 return sub switch
                 {
                     // A wrap WordPerfect can take back, marked as not ending the paragraph's style: it ends the line.

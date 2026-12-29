@@ -94,7 +94,8 @@ neither read nor written: that needs samples.
 ## Next: editing gaps, then fidelity
 
 Planned on 27 December 2026. Publishing the NuGet packages is left out until asked for. Built in this order; each step
-is committed on its own with tests and its row in `feature-matrix.md`.
+is committed on its own with tests and its row in `feature-matrix.md`. A to E and G are done; F waits for a choice
+between markers that snap to tab stops and real paragraph margins.
 
 | # | Step | Size | What it gives |
 |---|---|---|---|
@@ -104,7 +105,7 @@ is committed on its own with tests and its row in `feature-matrix.md`.
 | D | Live lists | M | Bullets and numbers renumber as paragraphs move, like the outline |
 | E | Tab kinds | L | Centre, right and decimal tab stops, set on the ruler too |
 | F | Ruler indents | M | Paragraph indent markers on the ruler |
-| G | WP6 fidelity | M | Fonts set for a whole cell or column; tables inside notes |
+| G | WP6 fidelity | M | Done: initial font, all character sets, notes and headers in files with no index position, marked line wraps, redefined footers. Tables inside notes stay lines of words |
 | H | Styles in `.wpd` | L | Named styles kept in WordPerfect files; unsure until a written file can be tried |
 
 Waiting for something from outside, so not planned: parallel columns (a sample), WP6 encryption (samples),
@@ -121,8 +122,9 @@ for the remaining dialogs, and the checks) are done. Screen readers still hear n
 ## Still open inside the core scope
 
 Smaller than most of the above, and worth doing first if file fidelity matters more than features: parallel
-columns (needs a sample); named styles in `.wpd`; what the cross-check below shows the reader leaves out: fonts set
-for a whole cell or column of a table, tables in notes, and fonts of a few old files. Nothing written as `.wpd` has been opened in real WordPerfect.
+columns (needs a sample); named styles in `.wpd`; tables and formatting inside notes (a note is plain text). Where
+the reader and the libwpd port still differ on the test documents: outline numbers (the editor keeps them as typed
+text), and one file's right margin. Nothing written as `.wpd` has been opened in real WordPerfect.
 
 Every `.wpd` the tests write is also read with the libwpd port and compared with the document (`CrossCheck` in
 `tests/Majorsilence.WP.Document.Tests`): text, fonts, attributes, justification, notes, boxes, tables and page setup.
