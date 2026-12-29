@@ -316,6 +316,13 @@ public static class Wp6Format
                 var e = Fixed(d, pos, len);
                 if (e.IsChar) seenText = true;
                 items.Add(e);
+                // A character that is a letter and marks: the code is kept with the first, the others have no bytes of their own.
+                if (d[pos] == ExtendedGroup && Wp6Charsets.ToSequence(d[pos + 1], d[pos + 2]) is { Length: > 1 } more)
+                {
+                    items[^1] = new Element(CodeKind.Char, more[0], new RawCode(null, d.AsSpan(pos, len).ToArray()));
+                    foreach (var mark in more.AsSpan(1)) items.Add(new Element(CodeKind.Char, mark, new RawCode(null, [])));
+                    seenText = true;
+                }
                 pos += len;
             }
             else
@@ -1061,6 +1068,7 @@ public static class Wp6Format
             if (skipMargins && !seenText && e.Data is RawCode { Label: "Top Mar" or "Bot Mar" or "Lft Mar" or "Rgt Mar" or "Paper Sz/Typ" }) continue;
             if (!columnsKept && e.Data is RawCode { Label: "Columns" }) continue;
             if (rewriteHeaders && e.Data is RawCode { Label: "Header A" or "Header B" or "Footer A" or "Footer B" }) continue;
+            if (WriteGroup(body, items, i) is > 0 and var said) { i += said - 1; continue; }
             WriteElement(body, e, plan, font);
         }
 
@@ -1575,11 +1583,7 @@ public static class Wp6Format
             {
                 // The note's text goes in its own text packet; the body holds an "on" code naming it and an "off" code.
                 using var text = new MemoryStream();
-                foreach (var rune in note.EnumerateRunes())
-                {
-                    if (rune.Value == '\n') text.WriteByte(0xCC);
-                    else WriteChar(text, rune.Value);
-                }
+                WriteText(text, note);
 
                 var pid = plan.AddText(text.ToArray());
                 if (pid < 0) break;
@@ -1614,11 +1618,7 @@ public static class Wp6Format
             case CodeKind.TextBox when e.Data is TextBoxData box:
             {
                 using var text = new MemoryStream();
-                foreach (var rune in box.Text.EnumerateRunes())
-                {
-                    if (rune.Value == '\n') text.WriteByte(0xCC);
-                    else WriteChar(text, rune.Value);
-                }
+                WriteText(text, box.Text);
 
                 var width = (int)Math.Clamp(Math.Round(box.Width * 1200), 1, ushort.MaxValue);
                 var height = (int)Math.Clamp(Math.Round(box.EstimateHeight(font.Size / 100.0) / 72 * 1200), 1, ushort.MaxValue);
@@ -1706,12 +1706,22 @@ public static class Wp6Format
     public static bool CanWriteText(WpDocument doc)
     {
         static bool Has(int cp) => cp is ' ' or 0xA0 or '\n' or HeaderFooter.PageNumber or (> 0x20 and <= 0x7F) || Wp6Charsets.FromUnicode(cp) is not null;
-        static bool All(string? text) => text is null || text.EnumerateRunes().All(r => Has(r.Value));
+        static bool All(string? text) => text is null || AllOf(text.EnumerateRunes().Select(r => r.Value).ToArray());
+        static bool AllOf(int[] points)
+        {
+            for (var i = 0; i < points.Length; i++)
+            {
+                if (Wp6Charsets.MatchSequence(points.AsSpan(i), out _, out _) is > 0 and var said) i += said - 1;
+                else if (!Has(points[i])) return false;
+            }
 
+            return true;
+        }
+
+        if (!AllOf(doc.Slice(0, doc.Count).Select(e => e.Kind == CodeKind.Char ? e.Value : ' ').ToArray())) return false;
         for (var i = 0; i < doc.Count; i++)
         {
             var e = doc[i];
-            if (e.Kind == CodeKind.Char && !Has(e.Value)) return false;
             if (e.Kind == CodeKind.Footnote && e.Data is string note && !All(note)) return false;
             if (e.Data is TextBoxData box && !Keeps(doc, e) && !All(box.Text)) return false;
         }
@@ -1761,6 +1771,37 @@ public static class Wp6Format
         }
 
         Group(o, ColumnGroupId, 0x02, 0, [], nd.ToArray());
+    }
+
+    // Writes the new characters from i on that only one WordPerfect character can say (some Tibetan and accented letters),
+    // and returns how many they were; 0 when there are none there.
+    private static int WriteGroup(MemoryStream o, List<Element> items, int i)
+    {
+        if (!New(items[i]) || items[i].Value <= 0x20) return 0;
+        Span<int> run = stackalloc int[Wp6Charsets.LongestSequence];
+        var n = 0;
+        while (n < run.Length && i + n < items.Count && New(items[i + n])) { run[n] = items[i + n].Value; n++; }
+        var said = Wp6Charsets.MatchSequence(run[..n], out var character, out var set);
+        if (said > 0) o.Write([ExtendedGroup, character, set, ExtendedGroup]);
+        return said;
+
+        static bool New(in Element e) => e.IsChar && e.Original is null;
+    }
+
+    // Writes text that has no codes of its own, a line feed as a hard return.
+    private static void WriteText(MemoryStream o, string text)
+    {
+        var points = text.EnumerateRunes().Select(r => r.Value).ToArray();
+        for (var i = 0; i < points.Length; i++)
+        {
+            if (points[i] == '\n') o.WriteByte(0xCC);
+            else if (Wp6Charsets.MatchSequence(points.AsSpan(i), out var character, out var set) is > 0 and var said)
+            {
+                o.Write([ExtendedGroup, character, set, ExtendedGroup]);
+                i += said - 1;
+            }
+            else WriteChar(o, points[i]);
+        }
     }
 
     private static void WriteChar(MemoryStream o, int cp)

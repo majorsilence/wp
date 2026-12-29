@@ -69,27 +69,84 @@ public static class Wp6Charsets
     /// <summary>Set number of the typographic symbols set.</summary>
     public const int TypographicSet = 4;
 
-    /// <summary>Maps an extended character to a code point, or null when this port has no mapping for it.</summary>
-    public static int? ToUnicode(byte character, byte set)
+    /// <summary>
+    /// Maps an extended character to a code point, or null when it has none or stands for several (see
+    /// <see cref="ToSequence"/>).
+    /// </summary>
+    public static int? ToUnicode(byte character, byte set) => ToSequence(character, set) is [var only] ? only : null;
+
+    /// <summary>
+    /// Maps an extended character of any of WordPerfect's sets to its code points: one, or a letter and the marks that go
+    /// with it when Unicode has no single character for them. Null when the character has no mapping.
+    /// </summary>
+    public static int[]? ToSequence(byte character, byte set)
     {
         if (set == 0)
-            return character is >= 0x20 and < 0x7F ? character : 0x20;   // set 0 is plain ASCII; anything else is a space, as upstream
+            return [character is >= 0x20 and < 0x7F ? character : 0x20];   // set 0 is plain ASCII; anything else is a space, as upstream
         var table = set switch { MultinationalSet => Multinational, BoxDrawingSet => WpdCharMaps.BoxdrawingWP6, TypographicSet => Typographic, _ => default };
-        return character < table.Length && table[character] != 0 ? (int)table[character] : null;
+        if (character < table.Length && table[character] != 0) return [(int)table[character]];
+        _ = WpdCharMaps.ExtendedCharacterWP6ToUCS4(character, set, out var chars);
+        if (chars is [0x20] || chars.Any(c => c > 0x10FFFF || c is >= 0xD800 and <= 0xDFFF)) return null;   // a space stands for "not known"
+        var text = string.Concat(chars.Select(c => char.ConvertFromUtf32((int)c))).Normalize(System.Text.NormalizationForm.FormC);
+        return [.. text.EnumerateRunes().Select(r => r.Value)];
+    }
+
+    // The character for each code point, from the first set that has it: the three usual ones, then the rest in order.
+    private static readonly Lazy<Dictionary<int, (byte Character, byte Set)>> Reverse = new(() =>
+    {
+        var found = new Dictionary<int, (byte Character, byte Set)>();
+        foreach (var set in new byte[] { MultinationalSet, TypographicSet, BoxDrawingSet, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 })
+            for (var i = 0; i <= byte.MaxValue; i++)
+                if (ToSequence((byte)i, set) is [> 0x7F and var cp])
+                    found.TryAdd(cp, ((byte)i, set));
+        return found;
+    });
+
+    // The characters that stand for several code points, by those code points as text.
+    private static readonly Lazy<(Dictionary<string, (byte Character, byte Set)> Found, int Longest)> Sequences = new(() =>
+    {
+        var found = new Dictionary<string, (byte Character, byte Set)>(StringComparer.Ordinal);
+        var longest = 0;
+        foreach (var set in new byte[] { MultinationalSet, 12 })
+            for (var i = 0; i <= byte.MaxValue; i++)
+                if (ToSequence((byte)i, set) is { Length: > 1 } several)
+                {
+                    found.TryAdd(string.Concat(several.Select(char.ConvertFromUtf32)), ((byte)i, set));
+                    longest = Math.Max(longest, several.Length);
+                }
+
+        return (found, longest);
+    });
+
+    /// <summary>The most code points one character stands for.</summary>
+    public static int LongestSequence => Sequences.Value.Longest;
+
+    /// <summary>
+    /// Finds the longest run at the start of some code points that only one character can say, because a code point in it
+    /// has no character of its own. Returns its length, or 0 when there is none.
+    /// </summary>
+    public static int MatchSequence(ReadOnlySpan<int> codePoints, out byte character, out byte set)
+    {
+        (character, set) = (0, 0);
+        for (var n = Math.Min(codePoints.Length, LongestSequence); n > 1; n--)
+        {
+            var text = new System.Text.StringBuilder();
+            var needed = false;
+            foreach (var cp in codePoints[..n])
+            {
+                if (cp is < 0 or > 0x10FFFF or (>= 0xD800 and <= 0xDFFF)) return 0;
+                text.Append(char.ConvertFromUtf32(cp));
+                needed |= cp > 0x7F && FromUnicode(cp) is null;
+            }
+
+            if (!needed || !Sequences.Value.Found.TryGetValue(text.ToString(), out var found)) continue;
+            (character, set) = found;
+            return n;
+        }
+
+        return 0;
     }
 
     /// <summary>Finds the extended character for a code point above 0x7F, preferring the multinational set.</summary>
-    public static (byte Character, byte Set)? FromUnicode(int codePoint)
-    {
-        var m = Multinational;
-        for (var i = 0; i < m.Length; i++)
-            if (m[i] == codePoint) return ((byte)i, MultinationalSet);
-        var t = Typographic;
-        for (var i = 0; i < t.Length; i++)
-            if (t[i] == codePoint) return ((byte)i, TypographicSet);
-        var b = WpdCharMaps.BoxdrawingWP6;
-        for (var i = 0; i < b.Length; i++)
-            if (b[i] == codePoint) return ((byte)i, BoxDrawingSet);
-        return null;
-    }
+    public static (byte Character, byte Set)? FromUnicode(int codePoint) => Reverse.Value.TryGetValue(codePoint, out var found) ? found : null;
 }
