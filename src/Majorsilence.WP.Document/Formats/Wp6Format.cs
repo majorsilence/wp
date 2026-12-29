@@ -812,6 +812,8 @@ public static class Wp6Format
             case EolGroupId:
                 return sub switch
                 {
+                    // A wrap WordPerfect can take back, marked as not ending the paragraph's style: it ends the line.
+                    0x14 when BreaksLine(d.AsSpan(g, len)) => Mk(CodeKind.HardReturn, 0),
                     0x04 or 0x05 or 0x06 or 0x17 or 0x18 or 0x19 => Mk(CodeKind.HardReturn, 0),
                     0x01 or 0x02 or 0x03 or 0x14 or 0x15 or 0x16 => Mk(CodeKind.SoftReturn, 0),
                     0x09 or 0x1C => Mk(CodeKind.HardPage, 0),
@@ -893,6 +895,27 @@ public static class Wp6Format
             default:
                 return Unk(id - 0xD0 < GroupNames.Length ? GroupNames[id - 0xD0] : "Code" + id.ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
         }
+    }
+
+    // Whether a line-end group says that it does not end a paragraph style (sub-function 0x8D), as libwpd reads it.
+    private static bool BreaksLine(ReadOnlySpan<byte> g)
+    {
+        if (g.Length < 9) return false;
+        var p = 4;
+        if ((g[p++] & 0x80) != 0 && p < g.Length) p += 1 + 2 * g[p];
+        if (p + 4 > g.Length) return false;
+        var end = Math.Min(p + 2 + (g[p] | (g[p + 1] << 8)), g.Length);
+        p += 4 + (g[p + 2] | (g[p + 3] << 8));
+        while (p < end)
+        {
+            int code = g[p];
+            if (code == 0x8D) return true;
+            if (code is 0x8E or 0x8F or 0x81 && p + 2 < end) p += Math.Max(3, g[p + 1] | (g[p + 2] << 8));
+            else if (EmbeddedSizes.TryGetValue(code, out var size)) p += size;
+            else return false;
+        }
+
+        return false;
     }
 
     private static Element? ReadBox(byte[] group, List<int> prefix, Dictionary<int, string> fonts, WpDocument doc)

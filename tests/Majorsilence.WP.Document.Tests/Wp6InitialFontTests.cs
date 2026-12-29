@@ -21,3 +21,21 @@ public class Wp6InitialFontTests
         CrossCheck.Same(doc, file);
     }
 }
+
+/// <summary>A wrap that WordPerfect marks as not ending the paragraph's style.</summary>
+public class Wp6LineEndTests
+{
+    [Theory]
+    [InlineData("40obcianstvo.wpd")]
+    [InlineData("Ecclesiastes.wpd")]
+    public void A_marked_wrap_ends_the_line(string name)
+    {
+        TestSet.RequireOrSkip();
+        var file = File.ReadAllBytes(Path.Combine(TestSet.Root!, "WP6", name));
+
+        var doc = Wp6Format.Read(file);
+
+        Assert.Equal(file, Wp6Format.Write(doc));
+        CrossCheck.Same(doc, file);
+    }
+}
