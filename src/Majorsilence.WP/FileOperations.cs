@@ -199,13 +199,14 @@ internal static class FileOperations
     public static bool WouldLoseHeaderFooter(WpDocument doc) => Wp6Format.WouldLoseHeaders(doc);
 
     /// <summary>
-    /// Says what saving as WordPerfect 6 would lose, or null when nothing: headers the file's index has no room for, new
+    /// Says what saving as WordPerfect 6 would lose, or null when nothing: headers and notes the file's index has no room for, new
     /// pictures, lines and text boxes for the same reason, and characters WordPerfect has no code for.
     /// </summary>
     public static string? Wp6Losses(WpDocument doc)
     {
         var lost = new List<string>();
         if (WouldLoseHeaderFooter(doc)) lost.Add("Changes to headers and footers: this file has no room for them.");
+        if (Wp6Format.WouldLoseNotes(doc)) lost.Add("New or changed footnotes and endnotes: this file has no room for them.");
         for (var i = 0; i < doc.Count; i++)
         {
             if (doc[i].Kind is not (CodeKind.Picture or CodeKind.Equation or CodeKind.FormField or CodeKind.HorizontalLine or CodeKind.TextBox) || Wp6Format.Keeps(doc, doc[i])) continue;

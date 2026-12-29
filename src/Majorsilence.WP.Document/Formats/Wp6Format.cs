@@ -84,11 +84,13 @@ public static class Wp6Format
 
     // ---- prefix packets --------------------------------------------------------------------------------------------
 
+    // Where the index of prefix packets starts. Some files say 0, which means the usual place, straight after the header.
+    private static int IndexHeader(byte[] data) => Math.Max(16, (int)BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(14)));
+
     private static Dictionary<int, string> ReadFontNames(byte[] data)
     {
         var fonts = new Dictionary<int, string>();
-        var indexHeader = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(14));
-        if (indexHeader < 16) indexHeader = 16;
+        var indexHeader = IndexHeader(data);
         if (indexHeader + 14 > data.Length) return fonts;
         int count = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(indexHeader + 2));
         for (var i = 1; i < count; i++)
@@ -128,8 +130,8 @@ public static class Wp6Format
     private static Dictionary<int, (int Offset, int Size)> ReadTextPackets(byte[] data)
     {
         var result = new Dictionary<int, (int, int)>();
-        var indexHeader = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(14));
-        if (indexHeader < 16 || indexHeader + 14 > data.Length) return result;
+        var indexHeader = IndexHeader(data);
+        if (indexHeader + 14 > data.Length) return result;
         int count = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(indexHeader + 2));
         for (var i = 1; i < count; i++)
         {
@@ -1058,7 +1060,19 @@ public static class Wp6Format
 
     /// <summary>Gets whether <see cref="Write"/> would lose this document's headers and footers: it has them to write but the file's index cannot take new packets.</summary>
     public static bool WouldLoseHeaders(WpDocument doc)
-        => NeedsHeaderRewrite(doc) && doc.Preserved is { Length: > 30 } kept && kept[0] == 0xFF && !new PacketPlan(kept).CanAdd;
+        => NeedsHeaderRewrite(doc) && NoRoomForPackets(doc);
+
+    /// <summary>
+    /// Gets whether saving would drop footnotes or endnotes: ones added or changed since the file was read need a packet for
+    /// their text, and the file has no room for one.
+    /// </summary>
+    public static bool WouldLoseNotes(WpDocument doc)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        return NoRoomForPackets(doc) && doc.Slice(0, doc.Count).Any(e => e is { Kind: CodeKind.Footnote, Data: string });
+    }
+
+    private static bool NoRoomForPackets(WpDocument doc) => doc.Preserved is { Length: > 30 } kept && kept[0] == 0xFF && !new PacketPlan(kept).CanAdd;
 
     private static byte[] FreshHeader()
     {
@@ -1118,8 +1132,8 @@ public static class Wp6Format
         public PacketPlan(byte[] pre)
         {
             this.pre = pre;
-            indexHeader = BinaryPrimitives.ReadUInt16LittleEndian(pre.AsSpan(14));
-            if (indexHeader < 16 || indexHeader + 14 > pre.Length) { count = -1; return; }
+            indexHeader = IndexHeader(pre);
+            if (indexHeader + 14 > pre.Length) { count = -1; return; }
             count = Math.Max(1, (int)BinaryPrimitives.ReadUInt16LittleEndian(pre.AsSpan(indexHeader + 2)));
             foreach (var (id, name) in ReadFontNames(pre)) fontIds.TryAdd(name, id);
         }
@@ -1127,10 +1141,12 @@ public static class Wp6Format
         /// <summary>Gets whether new packets can be put in this file's index.</summary>
         public bool CanAdd => count > 0 && IndexIsSingleBlock();
 
+        // After the count come two empty bytes, the size of the block (which may be left at 0) and where the next block is.
         private bool IndexIsSingleBlock()
         {
-            for (var k = 4; k < 14; k++) if (pre[indexHeader + k] != 0) return false;
-            return true;
+            var size = BinaryPrimitives.ReadUInt32LittleEndian(pre.AsSpan(indexHeader + 6));
+            return pre[indexHeader + 4] == 0 && pre[indexHeader + 5] == 0 && (size == 0 || size == count * 14)
+                && BinaryPrimitives.ReadUInt32LittleEndian(pre.AsSpan(indexHeader + 10)) == 0;
         }
 
         /// <summary>Returns the prefix id of the font packet for a name, adding the packet when the file has none; -1 when packets cannot be added.</summary>
@@ -1220,6 +1236,8 @@ public static class Wp6Format
             head.AddRange(packets);
             var all = head.ToArray();
             BinaryPrimitives.WriteUInt16LittleEndian(all.AsSpan(indexHeader + 2), (ushort)(count + added.Count));
+            if (BinaryPrimitives.ReadUInt32LittleEndian(all.AsSpan(indexHeader + 6)) != 0)
+                BinaryPrimitives.WriteUInt32LittleEndian(all.AsSpan(indexHeader + 6), (uint)((count + added.Count) * 14));
             BinaryPrimitives.WriteUInt32LittleEndian(all.AsSpan(4), (uint)all.Length);   // the body starts after the packets
             return [.. all, .. body];
         }
