@@ -10,7 +10,7 @@ namespace Majorsilence.WP.Document.Formats;
 /// a <see cref="RawCode"/> with its original bytes, so reading a file and writing it back gives the same bytes. The group
 /// layouts follow libwpd (src/lib/WP6*.cpp), the format reference for this port.
 /// </summary>
-public static class Wp6Format
+public static partial class Wp6Format
 {
     private static readonly byte[] FixedGroupSize = [4, 5, 3, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6, 8, 8, 0];
 
@@ -76,6 +76,8 @@ public static class Wp6Format
         var doc = new WpDocument { Preserved = data.AsSpan(0, (int)docOffset).ToArray() };
         var fonts = ReadFontNames(data);
         ReadInitialFont(data, fonts, doc);
+        foreach (var (name, style) in ReadStyles(data.AsSpan(0, (int)docOffset).ToArray(), fonts, doc.InitialFontName, doc.InitialFontSize))
+            if (style.Look is { } look) doc.Styles[name] = look;
         var items = new List<Element>(data.Length - (int)docOffset);
         textPackets = ReadTextPackets(data);
         currentData = data;
@@ -1082,6 +1084,7 @@ public static class Wp6Format
             WriteElement(body, e, plan, font);
         }
 
+        WriteStyles(doc, pre, plan);
         var bytes = plan.Assemble(body.ToArray());
         if (minor61 && bytes.Length > 24) BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(20), (uint)bytes.Length);
         return bytes;
@@ -1115,6 +1118,8 @@ public static class Wp6Format
         }
 
         var copy = new WpDocument { Page = doc.Page, InitialFontName = doc.InitialFontName, InitialFontSize = doc.InitialFontSize, Preserved = doc.Preserved };
+        copy.Styles.Clear();
+        foreach (var (name, style) in doc.Styles) copy.Styles[name] = style;
         copy.Load(items);
         return copy;
     }
@@ -1193,6 +1198,7 @@ public static class Wp6Format
         private readonly Dictionary<string, int> fontIds = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<(byte Type, byte Flags, byte[] Data)> added = [];
         private readonly Dictionary<byte[], int> pictureIds = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<int, byte[]?> replaced = [];
 
         public PacketPlan(byte[] pre)
         {
@@ -1261,6 +1267,15 @@ public static class Wp6Format
             return [(ushort)Add(0x41, Wp6PictureWriter.BoxStylePacket(width, height, Wp6PictureWriter.Text)), (ushort)packet];
         }
 
+        /// <summary>Adds a named style's packet.</summary>
+        public void AddStyle(byte[] data) => Add(StylePacketType, data, StylePacketFlags);
+
+        /// <summary>Gives a packet the file has new contents, under the same id.</summary>
+        public void Replace(int id, byte[] data) => replaced[id] = data;
+
+        /// <summary>Empties a packet's place in the index; the ids of the others stay as they are.</summary>
+        public void Remove(int id) => replaced[id] = null;
+
         private int Add(byte type, byte[] data, byte flags = 0)
         {
             added.Add((type, flags, data));
@@ -1270,7 +1285,7 @@ public static class Wp6Format
         /// <summary>Returns the file: the preserved header and packets (shifted to make room in the index), the new packets and the body.</summary>
         public byte[] Assemble(byte[] body)
         {
-            if (added.Count == 0) return [.. pre, .. body];
+            if (added.Count == 0 && replaced.Count == 0) return [.. pre, .. body];
             var n = count - 1;
             var entriesEnd = indexHeader + 14 + n * 14;
             var shift = added.Count * 14;
@@ -1294,6 +1309,16 @@ public static class Wp6Format
                 BinaryPrimitives.WriteUInt32LittleEndian(e.AsSpan(6), (uint)data.Length);
                 BinaryPrimitives.WriteUInt32LittleEndian(e.AsSpan(10), (uint)(packetStart + packets.Count));
                 head.AddRange(e);
+                packets.AddRange(data);
+            }
+
+            // New contents for a packet go after the added ones. The old bytes stay where they were, with nothing pointing at them.
+            foreach (var (id, data) in replaced)
+            {
+                var entry = CollectionsMarshalSpan(head, indexHeader + 14 + (id - 1) * 14)[..14];
+                if (data is null) { entry.Clear(); continue; }
+                BinaryPrimitives.WriteUInt32LittleEndian(entry[6..], (uint)data.Length);
+                BinaryPrimitives.WriteUInt32LittleEndian(entry[10..], (uint)(packetStart + packets.Count));
                 packets.AddRange(data);
             }
 

@@ -229,8 +229,7 @@ public sealed class WpDocument
             else Styles[name] = value;
         }
 
-        // Styles are not saved in any file, so this alone leaves nothing to save.
-        Record(after is null ? "Delete style" : "Save style", () => Put(after), () => Put(before), false);
+        Record(after is null ? "Delete style" : "Save style", () => Put(after), () => Put(before), true);
     }
 
     private void Record(string label, Action again, Action back, bool modifies)

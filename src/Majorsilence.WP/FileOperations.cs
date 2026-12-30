@@ -207,6 +207,7 @@ internal static class FileOperations
         var lost = new List<string>();
         if (WouldLoseHeaderFooter(doc)) lost.Add("Changes to headers and footers: this file has no room for them.");
         if (Wp6Format.WouldLoseNotes(doc)) lost.Add("New or changed footnotes and endnotes: this file has no room for them.");
+        if (Wp6Format.WouldLoseStyles(doc)) lost.Add("New or changed styles: this file has no room for them.");
         for (var i = 0; i < doc.Count; i++)
         {
             if (doc[i].Kind is not (CodeKind.Picture or CodeKind.Equation or CodeKind.FormField or CodeKind.HorizontalLine or CodeKind.TextBox) || Wp6Format.Keeps(doc, doc[i])) continue;

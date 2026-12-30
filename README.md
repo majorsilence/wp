@@ -24,7 +24,7 @@ headers and footers are shown. WordPerfect Graphics (WPG) pictures in WordPerfec
 drawing calls as libwpg for the 34 pictures in the regression documents and 6,000 randomly generated ones. Copy puts plain text, Rich Text Format and HTML on the clipboard and Paste reads HTML or RTF from other programs with their formatting.
 See `docs/feature-matrix.md` for each feature and what it leaves out.
 
-Not done: floating text boxes and page-anchored pictures (they sit in the line of text; pictures anchored to a paragraph do float), styles in `.wpd`, and the backlog in the matrix (WP6 encryption).
+Not done: floating text boxes and page-anchored pictures (they sit in the line of text; pictures anchored to a paragraph do float) and the backlog in the matrix (WP6 encryption).
 
 **libwpd port.** `WpdDocument.Parse` in `Majorsilence.Wpd` is a C# port of libwpd: it reads WP1, WP3, WP 4.2, WP5 and WP6
 and matches libwpd's `.raw` output for all 128 regression documents (`tools/fetch-testset.sh` downloads them, and
@@ -36,7 +36,7 @@ documents, but nothing has opened a written file in WordPerfect. A plain two-lin
 LibreOffice 26.8 (which imports WordPerfect through libwpd), but that is only a sanity check, not proof for formatted files.
 DOCX and ODT output (text, bold, header, footer, footnote, endnote, outline numbers, a table) was opened and rendered
 correctly by the same LibreOffice (set `WP_EXPORT_DIR` and run the `Writes_sample_files...` test to produce the samples). Fonts, sizes, headers and footers chosen in the app are
-written to `.wpd` (LibreOffice reads them back, including in a real file edited this way); footnotes and endnotes are too; tables are too (widths, joins, fills, header rows and borders); newspaper columns too; outline numbers as typed text; pictures are too (LibreOffice reads a PNG, a JPEG and a WPG drawing added in the editor); text boxes are too; horizontal lines are saved as a drawing of a line (this program reads it back as a line); margins, paper size and tab stops are too; the list of named styles is not (their formatting is on the text). Characters WordPerfect has no code for, such as emoji, would become question marks, and the app warns first. The first save over an existing file keeps a `.bak` copy.
+written to `.wpd` (LibreOffice reads them back, including in a real file edited this way); footnotes and endnotes are too; tables are too (widths, joins, fills, header rows and borders); newspaper columns too; outline numbers as typed text; pictures are too (LibreOffice reads a PNG, a JPEG and a WPG drawing added in the editor); text boxes are too; horizontal lines are saved as a drawing of a line (this program reads it back as a line); margins, paper size and tab stops are too; named styles are too, as WordPerfect paragraph styles (not yet tried in WordPerfect). Characters WordPerfect has no code for, such as emoji, would become question marks, and the app warns first. The first save over an existing file keeps a `.bak` copy.
 
 ## Build
 
