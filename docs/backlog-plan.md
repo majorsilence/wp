@@ -108,8 +108,8 @@ own style packets (reverse-engineered, and nothing here can check what is writte
 | G | WP6 fidelity | M | Done: initial font, all character sets, notes and headers in files with no index position, marked line wraps, redefined footers. Tables inside notes stay lines of words |
 | H | Styles in `.wpd` | L | Done: WordPerfect paragraph style packets, worked out from sample files. A written file still needs trying in WordPerfect |
 
-Waiting for something from outside, so not planned: parallel columns (a sample), WP6 encryption (samples),
-WordPerfect's own equation and table-of-contents codes (samples), anything about real WordPerfect or Word (the
+Waiting for something from outside, so not planned: WP6 encryption (samples),
+WordPerfect 6 equation and table-of-contents codes (samples; those of WordPerfect 5 are read), anything about real WordPerfect or Word (the
 programs), signed releases (certificates), and screen readers (work in Majorsilence.Forms, asked about first).
 
 ## New user interface
@@ -122,7 +122,7 @@ for the remaining dialogs, and the checks) are done. Screen readers still hear n
 ## Still open inside the core scope
 
 Smaller than most of the above, and worth doing first if file fidelity matters more than features: parallel
-columns (needs a sample); tables and formatting inside notes (a note is plain text). Where
+columns, which are read but cannot be made; tables and formatting inside notes (a note is plain text). Where
 the reader and the libwpd port still differ on the test documents: outline numbers (the editor keeps them as typed
 text), and one file's right margin. Nothing written as `.wpd` has been opened in real WordPerfect.
 
