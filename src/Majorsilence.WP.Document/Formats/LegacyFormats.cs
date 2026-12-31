@@ -120,7 +120,7 @@ public static class LegacyFormats
 
         public void OpenPageSpan(RvngPropertyList props)
         {
-            if (pageSeen) { newPage = true; return; }
+            if (pageSeen) { newPage = true; StartSpan(props); return; }
             pageSeen = true;
             var page = doc.Page;
             var width = Number(props, "fo:page-width");
@@ -132,6 +132,7 @@ public static class LegacyFormats
             page.Right = Margin("fo:margin-right", page.Right, page.Width);
             page.Top = Margin("fo:margin-top", page.Top, page.Height);
             page.Bottom = Margin("fo:margin-bottom", page.Bottom, page.Height);
+            margins = (page.Top, page.Bottom);
         }
 
         public void OpenSection(RvngPropertyList props)
@@ -163,6 +164,47 @@ public static class LegacyFormats
 
         private string occurrence = "all";
 
+        // The headers and footers of the pages being read, by slot, and those of the pages before them.
+        private readonly HeaderFooter?[] span = new HeaderFooter?[4], previous = new HeaderFooter?[4];
+        private (double Top, double Bottom) margins;
+        private bool laterSpan, spanSettled = true;
+
+        private void StartSpan(RvngPropertyList props)
+        {
+            SettleSpan();
+            span.CopyTo(previous, 0);
+            Array.Clear(span);
+            (laterSpan, spanSettled) = (true, false);
+            var top = Number(props, "fo:margin-top");
+            var bottom = Number(props, "fo:margin-bottom");
+            var change = new MarginChange(null, null, top > 0 && Math.Abs(top - margins.Top) > 0.01 ? top : null, null, null);
+            if (change.Top is not null) AddContent(new Element(CodeKind.Margins, 0, change));
+            if (bottom > 0 && Math.Abs(bottom - margins.Bottom) > 0.01) AddContent(new Element(CodeKind.Margins, 0, new MarginChange(null, null, null, bottom, null)));
+            margins = (top > 0 ? top : margins.Top, bottom > 0 ? bottom : margins.Bottom);
+        }
+
+        // Once a later span's headers have all been given, records what differs from the pages before it.
+        private void SettleSpan()
+        {
+            if (spanSettled || aside is not null) return;
+            spanSettled = true;
+            for (var slot = 0; slot < 4; slot++)
+                if (span[slot] != previous[slot]) AddContent(new Element(CodeKind.HeaderChange, 0, new HeaderChange(slot, span[slot], null)));
+        }
+
+        private void KeepHeader(int slot, HeaderFooter value)
+        {
+            span[slot] ??= value;
+            if (laterSpan) return;
+            switch (slot)
+            {
+                case 0: doc.Page.Header ??= value; break;
+                case 1: doc.Page.HeaderB ??= value; break;
+                case 2: doc.Page.Footer ??= value; break;
+                default: doc.Page.FooterB ??= value; break;
+            }
+        }
+
         public void OpenHeader(RvngPropertyList props) { occurrence = Text(props, "librevenge:occurrence") ?? "all"; OpenAside(); }
 
         public void OpenFooter(RvngPropertyList props) { occurrence = Text(props, "librevenge:occurrence") ?? "all"; OpenAside(); }
@@ -170,17 +212,13 @@ public static class LegacyFormats
         public void CloseHeader()
         {
             if (CloseAside() is not { Length: > 0 } text) return;
-            var value = new HeaderFooter(text, asideAlignment);
-            if (occurrence == "even") doc.Page.HeaderB ??= value;
-            else doc.Page.Header ??= value;
+            KeepHeader(occurrence == "even" ? 1 : 0, new HeaderFooter(text, asideAlignment));
         }
 
         public void CloseFooter()
         {
             if (CloseAside() is not { Length: > 0 } text) return;
-            var value = new HeaderFooter(text, asideAlignment);
-            if (occurrence == "even") doc.Page.FooterB ??= value;
-            else doc.Page.Footer ??= value;
+            KeepHeader(occurrence == "even" ? 3 : 2, new HeaderFooter(text, asideAlignment));
         }
 
         public void OpenFootnote(RvngPropertyList props) => OpenAside();
@@ -279,6 +317,7 @@ public static class LegacyFormats
             if ((newPage || Text(props, "fo:break-before") is "page" or "column") && textEnd > 0 && tables.Count == 0)
                 Add(Element.HPg);
             newPage = false;
+            SettleSpan();
 
             var alignment = Alignment(props);
             if (alignment != state.Justification) Add(new Element(CodeKind.Justification, (int)alignment));
@@ -467,6 +506,7 @@ public static class LegacyFormats
         public void OpenTable(RvngPropertyList props)
         {
             if (aside is not null) return;
+            SettleSpan();
             var columns = props.Child("librevenge:table-columns");
             var table = new Table { Columns = Math.Clamp(columns?.Count ?? 1, 1, 64) };
             if (columns is not null && columns.Count == table.Columns)

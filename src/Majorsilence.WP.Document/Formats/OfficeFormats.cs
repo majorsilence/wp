@@ -170,16 +170,18 @@ public static class DocxFormat
         if (body.Elements().LastOrDefault()?.Name == W + "tbl") body.Add(new XElement(W + "p"));
 
         var pg = doc.Page;
+        // These formats are written with one of each: a header first defined partway through is used for the whole.
+        var (header, headerB, footer, footerB) = (pg.Header ?? HeaderChange.First(doc, 0), pg.HeaderB ?? HeaderChange.First(doc, 1), pg.Footer ?? HeaderChange.First(doc, 2), pg.FooterB ?? HeaderChange.First(doc, 3));
         Func<double, int> tw = inches => (int)Math.Round(inches * 1440);
         XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-        var evenOdd = pg.HeaderB is not null || pg.FooterB is not null;
+        var evenOdd = headerB is not null || footerB is not null;
         XElement Section(int count, ColumnSettings? own, bool continuous)
         {
             var sect = new XElement(W + "sectPr");
-            if (pg.Header is not null) sect.Add(new XElement(W + "headerReference", new XAttribute(W + "type", "default"), new XAttribute(r + "id", "rIdHdr")));
-            if (pg.Footer is not null) sect.Add(new XElement(W + "footerReference", new XAttribute(W + "type", "default"), new XAttribute(r + "id", "rIdFtr")));
-            if (pg.HeaderB is not null) sect.Add(new XElement(W + "headerReference", new XAttribute(W + "type", "even"), new XAttribute(r + "id", "rIdHdr2")));
-            if (pg.FooterB is not null) sect.Add(new XElement(W + "footerReference", new XAttribute(W + "type", "even"), new XAttribute(r + "id", "rIdFtr2")));
+            if (header is not null) sect.Add(new XElement(W + "headerReference", new XAttribute(W + "type", "default"), new XAttribute(r + "id", "rIdHdr")));
+            if (footer is not null) sect.Add(new XElement(W + "footerReference", new XAttribute(W + "type", "default"), new XAttribute(r + "id", "rIdFtr")));
+            if (headerB is not null) sect.Add(new XElement(W + "headerReference", new XAttribute(W + "type", "even"), new XAttribute(r + "id", "rIdHdr2")));
+            if (footerB is not null) sect.Add(new XElement(W + "footerReference", new XAttribute(W + "type", "even"), new XAttribute(r + "id", "rIdFtr2")));
             if (continuous) sect.Add(new XElement(W + "type", new XAttribute(W + "val", "continuous")));
             sect.Add(
                 new XElement(W + "pgSz", new XAttribute(W + "w", tw(pg.Width)), new XAttribute(W + "h", tw(pg.Height))),
@@ -214,24 +216,24 @@ public static class DocxFormat
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
         {
-            Add(zip, "[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>" + string.Concat(images.Select(x => ImageExtension(x.Bytes)).Distinct().Select(x => $"<Default Extension=\"{x}\" ContentType=\"{ImageMime(x)}\"/>")) + "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>" + (pg.Header is null ? "" : "<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>") + (pg.Footer is null ? "" : "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") + (pg.HeaderB is null ? "" : "<Override PartName=\"/word/header2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>") + (pg.FooterB is null ? "" : "<Override PartName=\"/word/footer2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") + ("<Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>") + "</Types>");
+            Add(zip, "[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>" + string.Concat(images.Select(x => ImageExtension(x.Bytes)).Distinct().Select(x => $"<Default Extension=\"{x}\" ContentType=\"{ImageMime(x)}\"/>")) + "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>" + (header is null ? "" : "<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>") + (footer is null ? "" : "<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") + (headerB is null ? "" : "<Override PartName=\"/word/header2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>") + (footerB is null ? "" : "<Override PartName=\"/word/footer2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>") + ("<Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>") + "</Types>");
             Add(zip, "_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>");
             Add(zip, "word/document.xml", document.Declaration + Environment.NewLine + document.Root);
             Add(zip, "word/styles.xml", StyleXml.DocxPart(doc.Styles));
             {
                 Add(zip, "word/_rels/document.xml.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rIdSty\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>"
-                    + (pg.Header is null ? "" : "<Relationship Id=\"rIdHdr\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>")
-                    + (pg.Footer is null ? "" : "<Relationship Id=\"rIdFtr\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>")
-                    + (pg.HeaderB is null ? "" : "<Relationship Id=\"rIdHdr2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header2.xml\"/>")
-                    + (pg.FooterB is null ? "" : "<Relationship Id=\"rIdFtr2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer2.xml\"/>")
+                    + (header is null ? "" : "<Relationship Id=\"rIdHdr\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>")
+                    + (footer is null ? "" : "<Relationship Id=\"rIdFtr\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>")
+                    + (headerB is null ? "" : "<Relationship Id=\"rIdHdr2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header2.xml\"/>")
+                    + (footerB is null ? "" : "<Relationship Id=\"rIdFtr2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer2.xml\"/>")
                     + ("<Relationship Id=\"rIdSet\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>")
                     + string.Concat(images.Select((x, k) => $"<Relationship Id=\"rIdImg{k + 1}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/image{k + 1}.{ImageExtension(x.Bytes)}\"/>"))
                     + (notes.Count == 0 ? "" : "<Relationship Id=\"rIdFn\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes\" Target=\"footnotes.xml\"/>")
                     + (endnotes.Count == 0 ? "" : "<Relationship Id=\"rIdEn\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes\" Target=\"endnotes.xml\"/>") + "</Relationships>");
-                if (pg.Header is not null) Add(zip, "word/header1.xml", HeaderFooterPart("hdr", pg.Header));
-                if (pg.Footer is not null) Add(zip, "word/footer1.xml", HeaderFooterPart("ftr", pg.Footer));
-                if (pg.HeaderB is not null) Add(zip, "word/header2.xml", HeaderFooterPart("hdr", pg.HeaderB));
-                if (pg.FooterB is not null) Add(zip, "word/footer2.xml", HeaderFooterPart("ftr", pg.FooterB));
+                if (header is not null) Add(zip, "word/header1.xml", HeaderFooterPart("hdr", header));
+                if (footer is not null) Add(zip, "word/footer1.xml", HeaderFooterPart("ftr", footer));
+                if (headerB is not null) Add(zip, "word/header2.xml", HeaderFooterPart("hdr", headerB));
+                if (footerB is not null) Add(zip, "word/footer2.xml", HeaderFooterPart("ftr", footerB));
                 // Programs differ in how far apart they take the tab stops to be when the file does not say.
                 Add(zip, "word/settings.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">" + $"<w:defaultTabStop w:val=\"{tw(pg.TabInterval)}\"/>" + (evenOdd ? "<w:evenAndOddHeaders/>" : "") + "</w:settings>");
                 if (notes.Count > 0) Add(zip, "word/footnotes.xml", FootnotesPart(notes, "footnote"));
@@ -1148,6 +1150,8 @@ public static class OdtFormat
 
         if (changing && open > 1) body.Append("</text:section>");
         var pg = doc.Page;
+        // These formats are written with one of each: a header first defined partway through is used for the whole.
+        var (header, headerB, footer, footerB) = (pg.Header ?? HeaderChange.First(doc, 0), pg.HeaderB ?? HeaderChange.First(doc, 1), pg.Footer ?? HeaderChange.First(doc, 2), pg.FooterB ?? HeaderChange.First(doc, 3));
         var forms = controls.Count == 0 ? "" : new XElement(XName.Get("forms", Office), new XElement(FormFieldXml.Form + "form", new XAttribute(FormFieldXml.Form + "name", "Form"), controls)).ToString(SaveOptions.DisableFormatting);
         var content = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"{Office}\" xmlns:text=\"{Text}\" xmlns:style=\"{Style}\" xmlns:fo=\"{Fo}\" xmlns:svg=\"{Svg}\" xmlns:table=\"{Table}\" xmlns:draw=\"{Draw}\" xmlns:xlink=\"{XLink}\" office:version=\"1.2\"><office:automatic-styles>{string.Concat(styles)}</office:automatic-styles><office:body><office:text>{forms}{body}</office:text></office:body></office:document-content>";
         string HeaderFooterXml(string tag, HeaderFooter? hf)
@@ -1171,7 +1175,7 @@ public static class OdtFormat
             return sb.Append("</style:" + tag + ">").ToString();
         }
 
-        var stylesXml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"{Office}\" xmlns:style=\"{Style}\" xmlns:text=\"{Text}\" xmlns:fo=\"{Fo}\" office:version=\"1.2\"><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{In(pg.Width)}\" fo:page-height=\"{In(pg.Height)}\" fo:margin-top=\"{In(pg.Top)}\" fo:margin-bottom=\"{In(pg.Bottom)}\" fo:margin-left=\"{In(pg.Left)}\" fo:margin-right=\"{In(pg.Right)}\">{(pg.Columns > 1 && !changing ? $"<style:columns fo:column-count=\"{Math.Clamp(pg.Columns, 1, 6)}\" fo:column-gap=\"{In(pg.ColumnGap)}\"/>" : "")}</style:page-layout-properties></style:page-layout><style:style style:name=\"HFL\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"start\"/></style:style><style:style style:name=\"HFC\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"center\"/></style:style><style:style style:name=\"HFR\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"end\"/></style:style></office:automatic-styles>{StyleXml.OdtStyles(doc.Styles, pg.TabInterval)}<office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{HeaderFooterXml("header", pg.Header)}{HeaderFooterXml("header-left", pg.HeaderB)}{HeaderFooterXml("footer", pg.Footer)}{HeaderFooterXml("footer-left", pg.FooterB)}</style:master-page></office:master-styles></office:document-styles>";
+        var stylesXml = $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"{Office}\" xmlns:style=\"{Style}\" xmlns:text=\"{Text}\" xmlns:fo=\"{Fo}\" office:version=\"1.2\"><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties fo:page-width=\"{In(pg.Width)}\" fo:page-height=\"{In(pg.Height)}\" fo:margin-top=\"{In(pg.Top)}\" fo:margin-bottom=\"{In(pg.Bottom)}\" fo:margin-left=\"{In(pg.Left)}\" fo:margin-right=\"{In(pg.Right)}\">{(pg.Columns > 1 && !changing ? $"<style:columns fo:column-count=\"{Math.Clamp(pg.Columns, 1, 6)}\" fo:column-gap=\"{In(pg.ColumnGap)}\"/>" : "")}</style:page-layout-properties></style:page-layout><style:style style:name=\"HFL\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"start\"/></style:style><style:style style:name=\"HFC\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"center\"/></style:style><style:style style:name=\"HFR\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"end\"/></style:style></office:automatic-styles>{StyleXml.OdtStyles(doc.Styles, pg.TabInterval)}<office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"pm1\">{HeaderFooterXml("header", header)}{HeaderFooterXml("header-left", headerB)}{HeaderFooterXml("footer", footer)}{HeaderFooterXml("footer-left", footerB)}</style:master-page></office:master-styles></office:document-styles>";
 
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))

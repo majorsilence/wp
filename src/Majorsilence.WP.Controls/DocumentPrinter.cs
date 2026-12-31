@@ -49,7 +49,7 @@ public static class DocumentPrinter
 
     private static void DrawPage(Graphics g, WpDocument doc, PageLayout page, Dictionary<(string, int, FontStyle), Font> fonts, int pageNumber, bool formFields)
     {
-        DrawHeaderFooters(g, doc, fonts, pageNumber);
+        DrawHeaderFooters(g, doc, page, fonts, pageNumber);
         DrawFootnotes(g, doc, page, fonts);
         if (page.EndnoteLines.Count > 0)
         {
@@ -177,14 +177,14 @@ public static class DocumentPrinter
         for (var i = 0; i < baselines.Count; i++) g.DrawRun(page.FootnoteLines[i], font, brush, x, (float)(baselines[i] * Hundredths));
     }
 
-    private static void DrawHeaderFooters(Graphics g, WpDocument doc, Dictionary<(string, int, FontStyle), Font> fonts, int pageNumber)
+    private static void DrawHeaderFooters(Graphics g, WpDocument doc, PageLayout page, Dictionary<(string, int, FontStyle), Font> fonts, int pageNumber)
     {
         var key = ("Times New Roman", (int)(HeaderFooterPlacement.FontSize * 4), FontStyle.Regular);
         if (!fonts.TryGetValue(key, out var font))
             fonts[key] = font = ExactText.FontFor(g, "Times New Roman", HeaderFooterPlacement.FontSize * Hundredths);
         using var brush = new SolidBrush(Color.Black);
         double Width(string t) => g.MeasureRunWidth(t, font) / Hundredths;
-        foreach (var (hf, isHeader) in new[] { (doc.Page.HeaderFor(pageNumber), true), (doc.Page.FooterFor(pageNumber), false) })
+        foreach (var (hf, isHeader) in new[] { (page.HeaderFor(pageNumber, doc.Page), true), (page.FooterFor(pageNumber, doc.Page), false) })
         {
             if (hf is null) continue;
             foreach (var l in HeaderFooterPlacement.Place(hf, isHeader, doc.Page, pageNumber, Width))

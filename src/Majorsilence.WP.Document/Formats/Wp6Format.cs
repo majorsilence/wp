@@ -245,10 +245,10 @@ public static partial class Wp6Format
         return text.ToString().Trim('\n', ' ');
     }
 
-    private static void ReadHeaderFooter(byte[] data, (int Offset, int Size) packet, int sub, Dictionary<int, string> fonts, WpDocument doc)
+    private static HeaderFooter? ReadHeaderFooter(byte[] data, (int Offset, int Size) packet, int sub, Dictionary<int, string> fonts, WpDocument doc, bool keep)
     {
         var bytes = ReadTextPacket(data, packet);
-        if (bytes is null) return;
+        if (bytes is null) return null;
         var items = new List<Element>();
         var was = inSubDocument;
         inSubDocument = true;
@@ -274,16 +274,18 @@ public static partial class Wp6Format
         }
 
         var trimmed = text.ToString().Trim('\n', ' ');
-        if (trimmed.Length == 0) return;
+        if (trimmed.Length == 0) return null;
         var hf = new HeaderFooter(trimmed, alignment is Justification.Left or Justification.Center or Justification.Right ? alignment : Justification.Left);
-        // The document has one of each. A later one on the first page takes its place; after that the first one stays.
+        if (!keep) return hf;
         switch (sub)
         {
-            case 0: if (!pastFirstPage || doc.Page.Header is null) doc.Page.Header = hf; break;
-            case 1: if (!pastFirstPage || doc.Page.HeaderB is null) doc.Page.HeaderB = hf; break;
-            case 2: if (!pastFirstPage || doc.Page.Footer is null) doc.Page.Footer = hf; break;
-            default: if (!pastFirstPage || doc.Page.FooterB is null) doc.Page.FooterB = hf; break;
+            case 0: doc.Page.Header = hf; break;
+            case 1: doc.Page.HeaderB = hf; break;
+            case 2: doc.Page.Footer = hf; break;
+            default: doc.Page.FooterB = hf; break;
         }
+
+        return hf;
     }
 
     // ---- reading the body ------------------------------------------------------------------------------------------
@@ -768,6 +770,8 @@ public static partial class Wp6Format
             }
         }
 
+        // The line ends that also end a page: see the same for the line-end groups.
+        if (!inSubDocument && b is 0xB4 or 0xB5 or 0xB7 or 0xBA or 0xC7 or 0xC8 or 0xCA or 0xCD) pastFirstPage = true;
         return b switch
         {
             0x80 => Element.Char(' '),
@@ -897,8 +901,14 @@ public static partial class Wp6Format
                 return new Element(CodeKind.Footnote, sub == 2 ? 1 : 0, new NoteData(ReadNoteText(noteData, notePacket, fonts), d.AsSpan(g, len).ToArray()));
             case HeaderFooterGroupId when !inSubDocument && sub is 0 or 1 or 2 or 3 && prefix.Count > 0 && textPackets is { } packets
                                           && packets.TryGetValue(prefix[0], out var packet) && currentData is { } whole:
-                ReadHeaderFooter(whole, packet, sub, fonts, doc);
-                return Unk(sub switch { 0 => "Header A", 1 => "Header B", 2 => "Footer A", _ => "Footer B" });
+                // Those of the first page are the document's, a later one replacing an earlier; past it they change from where they are.
+                var changes = seenText && pastFirstPage;
+                var read = ReadHeaderFooter(whole, packet, sub, fonts, doc, keep: !changes);
+                return changes ? new Element(CodeKind.HeaderChange, 0, new HeaderChange(sub, read, d.AsSpan(g, len).ToArray()))
+                    : Unk(sub switch { 0 => "Header A", 1 => "Header B", 2 => "Footer A", _ => "Footer B" });
+            // One with no text ends the header or footer there.
+            case HeaderFooterGroupId when !inSubDocument && sub is 0 or 1 or 2 or 3 && prefix.Count == 0 && seenText && pastFirstPage:
+                return new Element(CodeKind.HeaderChange, 0, new HeaderChange(sub, null, d.AsSpan(g, len).ToArray()));
             // The page number inside a header or footer (display number reference, page number on).
             case DisplayNumberGroupId when inSubDocument && sub == 0x04:
                 return Element.Char(HeaderFooter.PageNumber);
@@ -979,6 +989,8 @@ public static partial class Wp6Format
             {
                 var inches = U16(content) / 1200.0;
                 if (!seenText && inches < doc.Page.Height / 2) { if (sub == 0) doc.Page.Top = inches; else doc.Page.Bottom = inches; }
+                if (seenText && !inSubDocument && inches < doc.Page.Height / 2)
+                    return new Element(CodeKind.Margins, 0, new MarginChange(null, null, sub == 0 ? inches : null, sub == 1 ? inches : null, d.AsSpan(g, len).ToArray()));
                 return Unk(sub == 0 ? "Top Mar" : "Bot Mar");
             }
             case ColumnGroupId when sub is 0 or 1:
@@ -986,6 +998,8 @@ public static partial class Wp6Format
                 var inches = U16(content) / 1200.0;
                 // Both are distances from the paper's edges: the right margin is measured from the right edge.
                 if (!seenText && inches < doc.Page.Width / 2) { if (sub == 0) doc.Page.Left = inches; else doc.Page.Right = inches; }
+                if (seenText && !inSubDocument && inches < doc.Page.Width / 2)
+                    return new Element(CodeKind.Margins, 0, new MarginChange(sub == 0 ? inches : null, sub == 1 ? inches : null, null, null, d.AsSpan(g, len).ToArray()));
                 return Unk(sub == 0 ? "Lft Mar" : "Rgt Mar");
             }
             default:
@@ -1630,6 +1644,24 @@ public static partial class Wp6Format
                 WriteTabSet(o, page);
                 break;
             }
+            // Changes read from a WordPerfect 6 file are written back as they were, above; these are from elsewhere.
+            case CodeKind.Margins when e.Data is MarginChange margins:
+            {
+                void Margin(byte group, byte code, double? inches)
+                {
+                    if (inches is { } v) Group(o, group, code, 0, [], BitConverter.GetBytes((ushort)Math.Clamp(Math.Round(v * 1200), 0, 60000)));
+                }
+
+                Margin(ColumnGroupId, 0, margins.Left);
+                Margin(ColumnGroupId, 1, margins.Right);
+                Margin(PageGroupId, 0, margins.Top);
+                Margin(PageGroupId, 1, margins.Bottom);
+                break;
+            }
+            case CodeKind.HeaderChange when e.Data is HeaderChange change:
+                if (change.Value is { } value) WriteHeaderFooter(o, plan, value, (byte)change.Slot, 3);
+                else Group(o, HeaderFooterGroupId, (byte)change.Slot, 0, [], [0, 0, 0, 0, 0, 0xFF, 0xFF]);
+                break;
             case CodeKind.Tab: WriteTab(o, LeftTab); break;
             case CodeKind.Indent: WriteTab(o, LeftIndent); break;
             case CodeKind.IndentBoth: WriteTab(o, BothIndent); break;

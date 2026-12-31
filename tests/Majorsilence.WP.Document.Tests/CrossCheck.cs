@@ -133,7 +133,15 @@ internal static class CrossCheck
 
             End();
             var page = doc.Page;
-            content.Page.Add(string.Create(CultureInfo.InvariantCulture, $"{page.Width:0.0}x{page.Height:0.0} margins {page.Left:0.0} {page.Right:0.0} {page.Top:0.0} {page.Bottom:0.0}"));
+            // The port gives a page span the narrowest side margins used on it, and a top or bottom margin set anywhere on the
+            // first page, counting one right after its page break; the document keeps those set after its text as codes.
+            var broken = false;
+            var onFirst = Enumerable.Range(0, doc.Count).TakeWhile(i => !(broken && doc[i].IsChar) && (broken |= doc[i].Kind == CodeKind.HardPage) is var _).Select(i => doc[i].Data).OfType<MarginChange>().ToList();
+            var left = onFirst.Aggregate(page.Left, (now, m) => Math.Min(now, m.Left ?? now));
+            var right = onFirst.Aggregate(page.Right, (now, m) => Math.Min(now, m.Right ?? now));
+            var top = onFirst.Aggregate(page.Top, (now, m) => m.Top ?? now);
+            var bottom = onFirst.Aggregate(page.Bottom, (now, m) => m.Bottom ?? now);
+            content.Page.Add(string.Create(CultureInfo.InvariantCulture, $"{page.Width:0.0}x{page.Height:0.0} margins {left:0.0} {right:0.0} {top:0.0} {bottom:0.0}"));
             foreach (var (name, text) in new[] { ("header", page.Header), ("header B", page.HeaderB), ("footer", page.Footer), ("footer B", page.FooterB) })
                 if (Squeeze(text?.Text ?? "") is { Length: > 0 } words) content.Page.Add(name + " " + words);
             return content;

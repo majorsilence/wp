@@ -67,6 +67,10 @@ public enum CodeKind : byte
     Equation,
     /// <summary>[Form Field] a field to fill in; Data is a <see cref="FormFieldData"/>.</summary>
     FormField,
+    /// <summary>[Lft Mar] and the like change a margin from here on; Data is a <see cref="MarginChange"/>.</summary>
+    Margins,
+    /// <summary>[Header A] and the like change a header or footer partway through; Data is a <see cref="HeaderChange"/>.</summary>
+    HeaderChange,
 }
 
 /// <summary>Paragraph justification, numbered as WordPerfect numbers it.</summary>
@@ -233,6 +237,30 @@ public sealed record ColumnSettings(IReadOnlyList<double> Widths, IReadOnlyList<
     public bool Parallel { get; init; }
 }
 
+/// <summary>Margins set partway through a document, in inches from the paper's edges; null leaves a margin as it is.</summary>
+/// <param name="Left">The left margin.</param>
+/// <param name="Right">The right margin.</param>
+/// <param name="Top">The top margin, from the page this is at the top of.</param>
+/// <param name="Bottom">The bottom margin.</param>
+/// <param name="Raw">The file's own bytes for the code, or null to have it written afresh.</param>
+public sealed record MarginChange(double? Left, double? Right, double? Top, double? Bottom, byte[]? Raw)
+{
+    internal string Label => Left is not null ? "Lft Mar" : Right is not null ? "Rgt Mar" : Top is not null ? "Top Mar" : "Bot Mar";
+}
+
+/// <summary>A header or footer defined or discontinued partway through a document.</summary>
+/// <param name="Slot">0 header A, 1 header B, 2 footer A, 3 footer B.</param>
+/// <param name="Value">The new one, or null when it is discontinued.</param>
+/// <param name="Raw">The file's own bytes for the code, or null to have it written afresh.</param>
+public sealed record HeaderChange(int Slot, HeaderFooter? Value, byte[]? Raw)
+{
+    internal string Label => Slot switch { 0 => "Header A", 1 => "Header B", 2 => "Footer A", _ => "Footer B" };
+
+    // The first header or footer a code gives a slot, for formats that are written with one of each.
+    internal static HeaderFooter? First(WpDocument doc, int slot)
+        => Enumerable.Range(0, doc.Count).Select(i => doc[i].Data).OfType<HeaderChange>().FirstOrDefault(h => h.Slot == slot && h.Value is not null)?.Value;
+}
+
 /// <summary>Tab stops set partway through a document.</summary>
 /// <param name="Interval">The spacing, in inches, of the stops past the last one.</param>
 /// <param name="Stops">The stops set one by one, in inches from the left margin, in order.</param>
@@ -304,7 +332,7 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
     public static Element Tab => new(CodeKind.Tab);
 
     /// <summary>Gets the original file bytes of this code if it was read from a file and not changed.</summary>
-    public byte[]? Original => (Data as RawCode)?.Bytes ?? (Data as TableData)?.Raw ?? (Data as NoteData)?.Raw ?? (Data as TabSettings)?.Raw ?? (Data as ColumnSettings)?.Raw ?? Data as byte[];
+    public byte[]? Original => (Data as RawCode)?.Bytes ?? (Data as TableData)?.Raw ?? (Data as NoteData)?.Raw ?? (Data as TabSettings)?.Raw ?? (Data as ColumnSettings)?.Raw ?? (Data as MarginChange)?.Raw ?? (Data as HeaderChange)?.Raw ?? Data as byte[];
 
     /// <summary>Gets the text of a note code (empty for any other code).</summary>
     public string NoteText => Data as string ?? (Data as NoteData)?.Text ?? "";
@@ -343,6 +371,8 @@ public readonly record struct Element(CodeKind Kind, int Value = 0, object? Data
         CodeKind.Columns => "Columns:" + Value,
         CodeKind.ColumnBreak => "HCol",
         CodeKind.TabSet => "Tab Set",
+        CodeKind.Margins => (Data as MarginChange)?.Label ?? "Mar",
+        CodeKind.HeaderChange => (Data as HeaderChange)?.Label ?? "Header",
         CodeKind.Justification => "Just:" + ((Justification)Value) switch
         {
             Document.Justification.Left => "Left",

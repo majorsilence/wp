@@ -247,6 +247,12 @@ public sealed class ParagraphLayout
     /// <summary>Gets or sets the tab settings in force after the paragraph; null for the document's own.</summary>
     public TabSettings? EndTabs { get; set; }
 
+    /// <summary>Gets or sets how much the margins in force before the paragraph take beyond the document's, at each side, in points.</summary>
+    public (double Left, double Right) StartMargins { get; set; }
+
+    /// <summary>Gets or sets the same after the paragraph.</summary>
+    public (double Left, double Right) EndMargins { get; set; }
+
     /// <summary>Gets or sets whether the paragraph ends with a column break.</summary>
     public bool ColumnBreakAfter { get; set; }
 
@@ -277,6 +283,24 @@ public sealed class PageLayout
 
     /// <summary>Gets the height at the foot of the text area that pictures placed there across the page keep text out of, in points.</summary>
     public double Reserved { get; set; }
+
+    /// <summary>Gets how far below the document's top margin this page's text starts, in points; negative when its margin is smaller.</summary>
+    public double TopShift { get; set; }
+
+    /// <summary>Gets how much more of the text area this page's bottom margin takes than the document's, in points.</summary>
+    public double BottomShift { get; set; }
+
+    // Headers A and B and footers A and B that codes partway through the document have set for this page; a slot that no
+    // code has reached shows the document's own, read when it is drawn.
+    internal (bool Changed, HeaderFooter? Value)[] Heads { get; } = new (bool, HeaderFooter?)[4];
+
+    private HeaderFooter? Head(int slot, HeaderFooter? own) => Heads[slot].Changed ? Heads[slot].Value : own;
+
+    /// <summary>Gets the header of this page, numbered from 1: B on even pages when there is one, else A.</summary>
+    public HeaderFooter? HeaderFor(int number, PageSetup setup) => (number % 2 == 0 ? Head(1, setup.HeaderB) : null) ?? Head(0, setup.Header);
+
+    /// <summary>Gets the footer of this page.</summary>
+    public HeaderFooter? FooterFor(int number, PageSetup setup) => (number % 2 == 0 ? Head(3, setup.FooterB) : null) ?? Head(2, setup.Footer);
 }
 
 /// <summary>One row of a table on a page: where to draw its borders. Points, from the text area's top-left corner.</summary>

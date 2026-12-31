@@ -1275,7 +1275,7 @@ public partial class DocumentView : Control, IAutomationStateProvider
         var font = GetFont("Times New Roman", HeaderFooterPlacement.FontSize * PxPerPoint, FontStyle.Regular);
         using var brush = new SolidBrush(colors.Show(Color.FromArgb(0x30, 0x30, 0x30)));
         double Width(string t) => g.MeasureRunWidth(t, font) / PxPerPoint;
-        foreach (var (hf, isHeader) in new[] { (document.Page.HeaderFor(pageNumber), true), (document.Page.FooterFor(pageNumber), false) })
+        foreach (var (hf, isHeader) in new[] { (layout.Pages[pageNumber - 1].HeaderFor(pageNumber, document.Page), true), (layout.Pages[pageNumber - 1].FooterFor(pageNumber, document.Page), false) })
         {
             if (hf is null) continue;
             foreach (var l in HeaderFooterPlacement.Place(hf, isHeader, document.Page, pageNumber, Width))

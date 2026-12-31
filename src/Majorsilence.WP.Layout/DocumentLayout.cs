@@ -275,7 +275,7 @@ public sealed class DocumentLayout
                 // Resynchronised with the old layout once we land on an old paragraph start with the same starting format.
                 if (insertAt < paragraphs.Count && paragraphs[insertAt].Start == at)
                 {
-                    if (SameState(paragraphs[insertAt].StartState, state) && paragraphs[insertAt].StartColumns == p.EndColumns && ReferenceEquals(paragraphs[insertAt].StartColumnSettings, p.EndColumnSettings) && paragraphs[insertAt].StartColumn == p.EndColumn && Equals(paragraphs[insertAt].StartFloat, p.EndFloat) && ReferenceEquals(paragraphs[insertAt].StartTabs, p.EndTabs) && SameTable(paragraphs[insertAt], ContextFor(at, p))) break;
+                    if (SameState(paragraphs[insertAt].StartState, state) && paragraphs[insertAt].StartColumns == p.EndColumns && ReferenceEquals(paragraphs[insertAt].StartColumnSettings, p.EndColumnSettings) && paragraphs[insertAt].StartColumn == p.EndColumn && Equals(paragraphs[insertAt].StartFloat, p.EndFloat) && ReferenceEquals(paragraphs[insertAt].StartTabs, p.EndTabs) && paragraphs[insertAt].StartMargins == p.EndMargins && SameTable(paragraphs[insertAt], ContextFor(at, p))) break;
                     paragraphs.RemoveAt(insertAt);   // the format changed under it: lay it out again too
                     continue;
                 }
@@ -457,11 +457,14 @@ public sealed class DocumentLayout
         // A tab to a centre, right or decimal stop: the text after it is moved into place once all of it is on the line.
         (int Gap, double Stop, TabKind Kind)? openTab = null;
         var i = start;
-        var indent = 0.0;
-        var rightIndent = 0.0;
+        // Margins changed partway through the document indent everything from there; a table keeps its own place.
+        p.StartMargins = previous?.EndMargins ?? default;
+        var margins = p.StartMargins;
+        var indent = p.TableStart >= 0 ? 0 : margins.Left;
+        var rightIndent = p.TableStart >= 0 ? 0 : margins.Right;
 
         var line = NewLine(start, state, p);
-        var x = 0.0;                                  // current x on the line, from the line's left edge
+        var x = indent;                               // current x on the line, from the line's left edge
         var pending = new List<Atom>();               // atoms of the word being built (no break allowed inside)
         var pendingWidth = 0.0;
         var lineWidth = 0.0;
@@ -760,7 +763,10 @@ public sealed class DocumentLayout
                     CloseTokens(i);
                     CommitPending();
                     CloseTab();
-                    var (next, kind) = NextTab(x);
+                    // Tab stops are counted from the margin in force.
+                    var from = p.TableStart >= 0 ? 0 : margins.Left;
+                    var (next, kind) = NextTab(x - from);
+                    next += from;
                     if (e.Kind == CodeKind.Tab && kind != TabKind.Left)
                     {
                         line.Atoms.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Gap, Font = FontOf(state), State = state.Clone(), X = x, Width = 0 });
@@ -800,6 +806,16 @@ public sealed class DocumentLayout
                     x = back;
                     line.Atoms.Add(new Atom { Start = i, Count = 1, Kind = AtomKind.Gap, Font = FontOf(state), State = state.Clone(), X = x, Width = 0 });
                     lineWidth = x - indent;
+                    break;
+                }
+                case CodeKind.Margins when e.Data is MarginChange change && p.TableStart < 0:
+                {
+                    var now = (Left: change.Left is { } l ? (l - doc.Page.Left) * 72 : margins.Left, Right: change.Right is { } r ? (r - doc.Page.Right) * 72 : margins.Right);
+                    var atStart = line.Atoms.Count == 0 && pending.Count == 0 && wordStart < 0 && spaceStart < 0;
+                    indent += now.Left - margins.Left;
+                    rightIndent += now.Right - margins.Right;
+                    if (atStart) x = indent;
+                    margins = now;
                     break;
                 }
                 case CodeKind.TabSet when e.Data is TabSettings changed:
@@ -850,6 +866,7 @@ public sealed class DocumentLayout
         p.Count = i - start;
         p.EndState = state;
         p.EndTabs = tabSet;
+        p.EndMargins = margins;
         p.EndFloat = area;
         (p.EndColumns, p.EndColumnSettings) = ColumnsAfter(p.StartColumns, p.StartColumnSettings, start, i, false);
         // Only unequal columns care which one the text is in.
@@ -1066,8 +1083,45 @@ public sealed class DocumentLayout
     private void Paginate()
     {
         pages.Clear();
-        var page = new PageLayout();
+        // What is in force for the pages being filled: headers and footers, and how far the top and bottom margins have moved.
+        var heads = new (bool Changed, HeaderFooter? Value)[4];
+        var (topShift, bottomShift) = (0.0, 0.0);
+        var changes = Enumerable.Range(0, doc.Count).Where(k => doc[k].Data is HeaderChange or MarginChange { Top: not null } or MarginChange { Bottom: not null }).ToList();
+        var nextChange = 0;
+        PageLayout NewPage()
+        {
+            var fresh = new PageLayout { TopShift = topShift, BottomShift = bottomShift };
+            heads.CopyTo(fresh.Heads, 0);
+            return fresh;
+        }
+
+        var page = NewPage();
         pages.Add(page);
+
+        // Takes the changes of codes before an index, as content is about to go on the page. On a page that has nothing yet
+        // they are its own; otherwise a footer still changes, and the rest from the next page. Returns whether the top moved.
+        bool Take(int before)
+        {
+            var empty = page.Lines.Count == 0 && page.TableRows.Count == 0;
+            var was = page.TopShift;
+            for (; nextChange < changes.Count && changes[nextChange] < before; nextChange++)
+            {
+                switch (doc[changes[nextChange]].Data)
+                {
+                    case HeaderChange h:
+                        heads[h.Slot] = (true, h.Value);
+                        if (empty || h.Slot >= 2) page.Heads[h.Slot] = heads[h.Slot];
+                        break;
+                    case MarginChange m:
+                        if (m.Top is { } t) topShift = (t - doc.Page.Top) * 72;
+                        if (m.Bottom is { } b) bottomShift = (b - doc.Page.Bottom) * 72;
+                        if (empty) (page.TopShift, page.BottomShift) = (topShift, bottomShift);
+                        break;
+                }
+            }
+
+            return page.TopShift != was;
+        }
         var avail = doc.Page.TextHeight * 72;
         var top = 0.0;
         var noteNumber = 0;
@@ -1168,7 +1222,7 @@ public sealed class DocumentLayout
                     rowNotes.AddRange(NotesOn(l, noteNumber + rowNotes.Count));
                 }
                 var rowNoteHeight = rowNotes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && rowNotes.Count > 0 ? NoteSeparator : 0);
-                if (top + Height(false) + page.FootnoteHeight + page.Reserved + rowNoteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
+                if (top + Height(false) + page.FootnoteHeight + page.Reserved + page.BottomShift + rowNoteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
                 {
                     // A joined cell that carries on is closed off where it leaves the page.
                     var open = joined.Any(j => j.Cell / cols < row);
@@ -1181,10 +1235,10 @@ public sealed class DocumentLayout
                     }
                     else
                     {
-                        page = new PageLayout();
+                        page = NewPage();
                         pages.Add(page);
                         column = 0;
-                        top = sectionTop = sectionBottom = 0;
+                        top = sectionTop = sectionBottom = page.TopShift;
                         rowNoteHeight = rowNotes.Sum(n => n.Count) * NoteLineHeight + (rowNotes.Count > 0 ? NoteSeparator : 0);
                     }
 
@@ -1211,6 +1265,7 @@ public sealed class DocumentLayout
                 page.FootnoteHeight += rowNoteHeight;
                 noteNumber += rowNotes.Count;
                 rowHeight = Height(false);
+                if (nextChange < changes.Count && Take(rowParas[^1].Start + rowParas[^1].Count) && page.TableRows.Count == 0) top = sectionTop = sectionBottom = page.TopShift;
                 var placedLines = new List<Line>();
                 void Place(Line l, int c, double y)
                 {
@@ -1286,11 +1341,11 @@ public sealed class DocumentLayout
             {
                 // A row that would be cut by the foot of the page starts on the next one, if it fits there.
                 var height = RowHeight(pi, columns, own);
-                if (top > 0 && top + height + page.FootnoteHeight + page.Reserved > avail + 0.001 && height <= avail)
+                if (top > page.TopShift && top + height + page.FootnoteHeight + page.Reserved + page.BottomShift > avail + 0.001 && height <= avail)
                 {
-                    page = new PageLayout();
+                    page = NewPage();
                     pages.Add(page);
-                    top = sectionTop = sectionBottom = 0;
+                    top = sectionTop = sectionBottom = page.TopShift;
                 }
 
                 rowStart = (page, top);
@@ -1307,9 +1362,9 @@ public sealed class DocumentLayout
                 // Where a band of pictures at the foot of the page starts, when this line has one.
                 var band = line.Floats.Where(f => f.Band is not null).Select(f => Math.Clamp(f.Band!.Value, 0, Math.Max(0, avail - f.Height))).DefaultIfEmpty(-1).Min();
                 var overlaps = band >= 0 && (top > band + 0.5 || page.Reserved > 0);
-                if ((overlaps || top + needed + page.FootnoteHeight + (band >= 0 ? 0 : page.Reserved) + noteHeight > avail + 0.001) && (page.Lines.Count > 0 || column > 0))
+                if ((overlaps || top + needed + page.FootnoteHeight + (band >= 0 ? 0 : page.Reserved) + page.BottomShift + noteHeight > avail + 0.001) && (page.Lines.Count > 0 || column > 0))
                 {
-                    if (!parallel && column + 1 < columns && (top > 0 || page.Lines.Count > 0))
+                    if (!parallel && column + 1 < columns && (top > page.TopShift || page.Lines.Count > 0))
                     {
                         column++;
                         sectionBottom = Math.Max(sectionBottom, top);
@@ -1319,10 +1374,10 @@ public sealed class DocumentLayout
                     {
                         // A tall parallel column carries on in its own place, on the page another column may already have made.
                         var next = parallel ? pages.IndexOf(page) + 1 : pages.Count;
-                        if (next == pages.Count) pages.Add(new PageLayout());
+                        if (next == pages.Count) pages.Add(NewPage());
                         page = pages[next];
                         if (!parallel) column = 0;
-                        top = sectionTop = sectionBottom = 0;
+                        top = sectionTop = sectionBottom = page.TopShift;
                         noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (notes.Count > 0 ? NoteSeparator : 0);
                     }
                 }
@@ -1330,6 +1385,7 @@ public sealed class DocumentLayout
                 foreach (var n in notes) page.FootnoteLines.AddRange(n);
                 page.FootnoteHeight += noteHeight;
                 noteNumber += notes.Count;
+                if (nextChange < changes.Count && Take(line.End)) top = sectionTop = sectionBottom = page.TopShift;
                 line.Top = top;
                 line.BlockX = boxes[column].X;
                 line.BlockWidth = boxes[column].Width;
@@ -1366,10 +1422,10 @@ public sealed class DocumentLayout
             // A break in the last column goes to the next page, unless the columns end here anyway.
             else if (p.PageBreakAfter || (p.ColumnBreakAfter && columns > 1 && (pi + 1 >= paragraphs.Count || paragraphs[pi + 1].Columns == columns)))
             {
-                page = new PageLayout();
+                page = NewPage();
                 pages.Add(page);
                 column = 0;
-                top = sectionTop = sectionBottom = 0;
+                top = sectionTop = sectionBottom = page.TopShift;
             }
         }
 
@@ -1385,11 +1441,11 @@ public sealed class DocumentLayout
             if (last.Lines.Count > 0) y += 12;
             foreach (var text in lines)
             {
-                if (y + NoteLineHeight + last.FootnoteHeight + last.Reserved > avail + 0.001 && (last.EndnoteLines.Count > 0 || last.Lines.Count > 0))
+                if (y + NoteLineHeight + last.FootnoteHeight + last.Reserved + last.BottomShift > avail + 0.001 && (last.EndnoteLines.Count > 0 || last.Lines.Count > 0))
                 {
-                    last = new PageLayout();
+                    last = NewPage();
                     pages.Add(last);
-                    y = 0;
+                    y = last.TopShift;
                 }
 
                 last.EndnoteLines.Add(new EndnoteLine(text, y));

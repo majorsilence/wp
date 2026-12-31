@@ -164,6 +164,13 @@ public static class Redaction
                 case CodeKind.Columns:
                     items.Add(new Element(CodeKind.Columns, e.Value, e.Data is ColumnSettings columns ? columns with { Raw = null } : null));
                     break;
+                case CodeKind.Margins when e.Data is MarginChange margins:
+                    items.Add(new Element(CodeKind.Margins, 0, margins with { Raw = null }));
+                    break;
+                // Its text is searched like that of the document's own headers, and the code is written afresh.
+                case CodeKind.HeaderChange when e.Data is HeaderChange change:
+                    items.Add(new Element(CodeKind.HeaderChange, 0, change with { Value = change.Value is { } old ? new HeaderFooter(Clean(old.Text, false), old.Alignment) : null, Raw = null }));
+                    break;
                 case CodeKind.TabSet when e.Data is TabSettings tabs:
                     items.Add(new Element(CodeKind.TabSet, e.Value, tabs with { Raw = null }));
                     break;
