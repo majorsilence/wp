@@ -6,6 +6,9 @@
     <Description>The document editing controls of Majorsilence.WP: the page view, Reveal Codes and the ruler.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Majorsilence.WP.Controls.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Majorsilence.WP.Layout\Majorsilence.WP.Layout.csproj" />
     <ProjectReference Include="..\Majorsilence.WP.Document\Majorsilence.WP.Document.csproj" />
   </ItemGroup>

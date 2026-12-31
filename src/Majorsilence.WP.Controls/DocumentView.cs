@@ -491,7 +491,9 @@ public partial class DocumentView : Control, IAutomationStateProvider
                 fontCache.Clear();
             }
 
-            fontCache[key] = f = new Font(name, (float)sizePx, style, GraphicsUnit.Pixel);
+            var (family, bold, italic) = FontSubstitutes.Resolve(name, (style & FontStyle.Bold) != 0, (style & FontStyle.Italic) != 0);
+            var resolved = style | (bold ? FontStyle.Bold : FontStyle.Regular) | (italic ? FontStyle.Italic : FontStyle.Regular);
+            fontCache[key] = f = new Font(family, (float)sizePx, resolved, GraphicsUnit.Pixel);
         }
 
         return f;

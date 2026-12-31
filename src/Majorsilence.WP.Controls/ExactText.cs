@@ -34,7 +34,7 @@ internal static class ExactText
     }).Value;
 
     /// <summary>Makes a font that comes out at a size in the units of a surface.</summary>
-    public static Font FontFor(Graphics g, string family, double size) => new(family, (float)(size / Ratio(g)), FontStyle.Regular, GraphicsUnit.Pixel);
+    public static Font FontFor(Graphics g, string family, double size) => new(FontSubstitutes.Resolve(family, false, false).Name, (float)(size / Ratio(g)), FontStyle.Regular, GraphicsUnit.Pixel);
 
     public static void Draw(Graphics g, string text, string family, FontStyle style, double size, Brush brush, double x, double baseline)
     {
@@ -42,7 +42,11 @@ internal static class ExactText
         lock (Fonts)
         {
             if (!Fonts.TryGetValue((family, style), out font))
-                Fonts[(family, style)] = font = new Font(family, Reference, style, GraphicsUnit.Pixel);
+            {
+                var (name, bold, italic) = FontSubstitutes.Resolve(family, (style & FontStyle.Bold) != 0, (style & FontStyle.Italic) != 0);
+                var resolved = style | (bold ? FontStyle.Bold : FontStyle.Regular) | (italic ? FontStyle.Italic : FontStyle.Regular);
+                Fonts[(family, style)] = font = new Font(name, Reference, resolved, GraphicsUnit.Pixel);
+            }
         }
 
         var saved = g.Save();

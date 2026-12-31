@@ -156,7 +156,11 @@ public sealed class Line
 /// <param name="Drop">How far below the top of its line it starts, in points; negative above it.</param>
 /// <param name="TakesRoom">Whether the line goes to the next page when the object does not fit on this one.</param>
 /// <param name="Box">For a text box, its wrapped text.</param>
-public sealed record FloatingObject(IFloating Item, double X, double Width, double Height, double Drop = 0, bool TakesRoom = true, Atom? Box = null);
+public sealed record FloatingObject(IFloating Item, double X, double Width, double Height, double Drop = 0, bool TakesRoom = true, Atom? Box = null)
+{
+    /// <summary>Gets how far down the page's text area a band of pictures across the foot of the page starts, or null for an object text runs beside.</summary>
+    public double? Band { get; init; }
+}
 
 /// <summary>Where lines beside a floating picture may go.</summary>
 /// <param name="Left">Beside a picture at the left, where text may start, from the left of the column, in points; otherwise 0.</param>
@@ -270,6 +274,9 @@ public sealed class PageLayout
 
     /// <summary>Gets the height taken from the bottom of the text area by footnotes, separator included, in points. Zero when there are none.</summary>
     public double FootnoteHeight { get; set; }
+
+    /// <summary>Gets the height at the foot of the text area that pictures placed there across the page keep text out of, in points.</summary>
+    public double Reserved { get; set; }
 }
 
 /// <summary>One row of a table on a page: where to draw its borders. Points, from the text area's top-left corner.</summary>

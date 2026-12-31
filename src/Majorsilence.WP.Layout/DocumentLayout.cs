@@ -62,6 +62,7 @@ public sealed class DocumentLayout
     private FloatArea? FloatFor(int start, double width, TextState startState, List<FloatingObject> floats)
     {
         const double gap = 9, narrowest = 72;
+        if (FootBand(start, width, floats)) return null;
         for (var j = start; j < doc.Count; j++)
         {
             var e = doc[j];
@@ -91,6 +92,26 @@ public sealed class DocumentLayout
         return null;
     }
 
+    // Pictures placed low on the page that together leave no room for text beside them, such as a map next to a list:
+    // the text of their page ends above them.
+    private bool FootBand(int start, double width, List<FloatingObject> floats)
+    {
+        var found = new List<FloatingObject>();
+        for (var j = start; j < doc.Count; j++)
+        {
+            var e = doc[j];
+            if (e.EndsParagraph || e.Kind == CodeKind.HardPage) break;
+            if (e.Kind != CodeKind.Picture || e.Value is < 1 or > 3 || e.Data is not PictureData { PageTop: { } top, Width: > 0, Height: > 0 } picture) continue;
+            if (top < doc.Page.TextHeight * 36) return false;
+            var x = (e.Value == 1 ? 0 : e.Value == 3 ? width - picture.Width : (width - picture.Width) / 2) + picture.FloatOffset;
+            found.Add(new FloatingObject(picture, Math.Clamp(x, 0, Math.Max(0, width - picture.Width)), picture.Width, picture.Height, 0, false) { Band = top });
+        }
+
+        if (found.Count < 2 || found.Sum(f => f.Width) < width - 72) return false;
+        floats.AddRange(found);
+        return true;
+    }
+
     // A text box as wide as asked for, or as there is room.
     private Atom BoxAtom(int at, TextBoxData data, double room, int alignment, TextState state)
     {
@@ -116,7 +137,7 @@ public sealed class DocumentLayout
             foreach (var line in page.Lines)
                 foreach (var f in line.Floats)
                 {
-                    if (f.Item.PageTop is not { } top || (placed.TryGetValue(f.Item, out var known) && known.TakesRoom)) continue;
+                    if (f.Band is not null || f.Item.PageTop is not { } top || (placed.TryGetValue(f.Item, out var known) && known.TakesRoom)) continue;
                     top = Math.Max(0, Math.Min(top, room - f.Height));
                     var drop = top - line.Top;
                     // Text above has been set at full width: the picture may only reach up over empty lines.
@@ -311,6 +332,9 @@ public sealed class DocumentLayout
 
     /// <summary>The horizontal room kept between a table cell's edge and its text, each side, in points.</summary>
     public const double CellPad = 4;
+
+    // Above and below a row's text. Small: WordPerfect's tables are tight, and forms made to fill one page rely on it.
+    private const double RowPad = 0.25;
 
     private static bool SameTable(ParagraphLayout old, ParagraphLayout ctx)
         => old.TableStart == ctx.TableStart && old.TableCols == ctx.TableCols && old.TableRows == ctx.TableRows && old.Cell == ctx.Cell
@@ -1086,15 +1110,15 @@ public sealed class DocumentLayout
                     cells[c] = [];
                 }
 
-                var rowHeight = cells.Max(c => c.Sum(l => l.Height)) + 4;
+                var rowHeight = cells.Max(c => c.Sum(l => l.Height)) + 2 * RowPad;
                 // The last row of a joined cell is as tall as what is left of its text.
                 double Height(bool moved)
                 {
                     var height = rowHeight;
                     foreach (var j in joined.Where(j => j.LastRow <= row && j.Lines.Count > 0))
                     {
-                        var start = !moved && j.Page == page && j.Column == column ? j.Y : top + 2;
-                        height = Math.Max(height, start + j.Lines.Sum(l => l.Height) + 2 - top);
+                        var start = !moved && j.Page == page && j.Column == column ? j.Y : top + RowPad;
+                        height = Math.Max(height, start + j.Lines.Sum(l => l.Height) + RowPad - top);
                     }
 
                     return height;
@@ -1108,7 +1132,7 @@ public sealed class DocumentLayout
                     rowNotes.AddRange(NotesOn(l, noteNumber + rowNotes.Count));
                 }
                 var rowNoteHeight = rowNotes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && rowNotes.Count > 0 ? NoteSeparator : 0);
-                if (top + Height(false) + page.FootnoteHeight + rowNoteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
+                if (top + Height(false) + page.FootnoteHeight + page.Reserved + rowNoteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
                 {
                     // A joined cell that carries on is closed off where it leaves the page.
                     var open = joined.Any(j => j.Cell / cols < row);
@@ -1168,9 +1192,9 @@ public sealed class DocumentLayout
                 {
                     var same = j.Page == page && j.Column == column;
                     carried |= j.Page is not null && !same;
-                    var y = same ? j.Y : top + 2;
+                    var y = same ? j.Y : top + RowPad;
                     if (!same) j.Placed.Clear();
-                    while (j.Lines.Count > 0 && (j.LastRow <= row || y + j.Lines.Peek().Height <= top + rowHeight - 2 + 0.001))
+                    while (j.Lines.Count > 0 && (j.LastRow <= row || y + j.Lines.Peek().Height <= top + rowHeight - RowPad + 0.001))
                     {
                         var l = j.Lines.Dequeue();
                         Place(l, j.Column0, y);
@@ -1190,7 +1214,7 @@ public sealed class DocumentLayout
                 joined.RemoveAll(j => j.LastRow <= row);
                 for (var c = 0; c < cols; c++)
                 {
-                    var y = top + 2;
+                    var y = top + RowPad;
                     foreach (var l in cells[c])
                     {
                         Place(l, c, y);
@@ -1228,7 +1252,10 @@ public sealed class DocumentLayout
                 var notes = NotesOn(line, noteNumber);
                 var noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && notes.Count > 0 ? NoteSeparator : 0);
                 var needed = line.Floats.Where(f => f.TakesRoom).Select(f => f.Drop + f.Height).Append(line.Height).Max();
-                if (top + needed + page.FootnoteHeight + noteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
+                // Where a band of pictures at the foot of the page starts, when this line has one.
+                var band = line.Floats.Where(f => f.Band is not null).Select(f => Math.Clamp(f.Band!.Value, 0, Math.Max(0, avail - f.Height))).DefaultIfEmpty(-1).Min();
+                var overlaps = band >= 0 && (top > band + 0.5 || page.Reserved > 0);
+                if ((overlaps || top + needed + page.FootnoteHeight + (band >= 0 ? 0 : page.Reserved) + noteHeight > avail + 0.001) && (page.Lines.Count > 0 || column > 0))
                 {
                     if (column + 1 < columns && (top > 0 || page.Lines.Count > 0))
                     {
@@ -1255,6 +1282,11 @@ public sealed class DocumentLayout
                 line.Page = pages.Count - 1;
                 line.AreaBottom = 0;
                 page.Lines.Add(line);
+                if (band >= 0)
+                {
+                    page.Reserved = Math.Max(page.Reserved, avail - band);
+                    line.Floats = [.. line.Floats.Select(f => f.Band is null ? f : f with { Drop = band - top })];
+                }
                 top += line.Height;
             }
 
@@ -1286,7 +1318,7 @@ public sealed class DocumentLayout
             if (last.Lines.Count > 0) y += 12;
             foreach (var text in lines)
             {
-                if (y + NoteLineHeight + last.FootnoteHeight > avail + 0.001 && (last.EndnoteLines.Count > 0 || last.Lines.Count > 0))
+                if (y + NoteLineHeight + last.FootnoteHeight + last.Reserved > avail + 0.001 && (last.EndnoteLines.Count > 0 || last.Lines.Count > 0))
                 {
                     last = new PageLayout();
                     pages.Add(last);

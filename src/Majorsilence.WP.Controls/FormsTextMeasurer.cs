@@ -24,8 +24,9 @@ public sealed class FormsTextMeasurer : ITextMeasurer, IDisposable
         var key = (spec.Name, spec.Bold, spec.Italic);
         if (!fonts.TryGetValue(key, out var f))
         {
-            var style = (spec.Bold ? FontStyle.Bold : FontStyle.Regular) | (spec.Italic ? FontStyle.Italic : FontStyle.Regular);
-            fonts[key] = f = new Majorsilence.Forms.Drawing.Font(spec.Name, Reference, style, GraphicsUnit.Pixel);
+            var (name, bold, italic) = FontSubstitutes.Resolve(spec.Name, spec.Bold, spec.Italic);
+            var style = (bold ? FontStyle.Bold : FontStyle.Regular) | (italic ? FontStyle.Italic : FontStyle.Regular);
+            fonts[key] = f = new Majorsilence.Forms.Drawing.Font(name, Reference, style, GraphicsUnit.Pixel);
         }
 
         return f;
