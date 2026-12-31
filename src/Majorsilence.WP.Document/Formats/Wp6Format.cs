@@ -303,6 +303,15 @@ public static partial class Wp6Format
             {
                 var len = VariableGroupLength(d, pos);
                 if (len == 0) { items.Add(Raw("?", d, pos, 1)); pos++; continue; }
+                if (!inSubDocument && FindNoteNumberEnd(d, pos, len) is var numberEnd and > 0)
+                {
+                    // The digits of a note number as WordPerfect last showed them. The number comes from the note itself, and
+                    // libwpd skips these, also where there is no note: one hidden code holding the bytes as they were.
+                    items.Add(Raw("Note number", d, pos, numberEnd - pos));
+                    pos = numberEnd;
+                    continue;
+                }
+
                 items.Add(Variable(d, pos, len, fonts, doc, ref seenText));
                 pos += len;
             }
@@ -344,6 +353,22 @@ public static partial class Wp6Format
     }
 
     // ---- tables ----------------------------------------------------------------------------------------------------
+
+    // Where the footnote or endnote number that starts with this group ends, after its closing group; 0 when the group starts
+    // no such number, or something other than its characters comes before the close.
+    private static int FindNoteNumberEnd(byte[] d, int pos, int len)
+    {
+        var sub = d[pos + 1];
+        if (d[pos] != DisplayNumberGroupId || sub is not (0x0E or 0x10)) return 0;
+        for (var p = pos + len; p < d.Length; p++)
+        {
+            if (d[p] is > 0 and <= 0x80) continue;
+            if (d[p] != DisplayNumberGroupId || p + 1 >= d.Length || d[p + 1] != sub + 1) return 0;
+            return VariableGroupLength(d, p) is var close and > 0 ? p + close : 0;
+        }
+
+        return 0;
+    }
 
     private static string? LabelOf(Element e) => (e.Data as RawCode)?.Label;
 
@@ -534,6 +559,11 @@ public static partial class Wp6Format
         if (cols is < 1 or > 32 || i >= items.Count || LabelOf(items[i]) != "Tbl DefEnd") return false;
         i++;
         while (i < items.Count && IsUndo(items[i])) i++;
+        // Formatting can also be set between the definition and the first row.
+        var early = new List<Element>();
+        for (; i < items.Count && (IsUndo(items[i]) || items[i].Kind is CodeKind.AttrOn or CodeKind.AttrOff
+                 || items[i].Kind is CodeKind.Font or CodeKind.FontSize or CodeKind.Color && items[i].Original is not null); i++)
+            if (!IsUndo(items[i])) early.Add(items[i]);
         var header = items.GetRange(start, i - start);
         // The cell codes, with the content in front of each one that follows the first.
         var markers = new List<int>();
@@ -563,7 +593,8 @@ public static partial class Wp6Format
         var rows = cells.Count(c => c.Column == 0);
 
         var raw = new List<byte>();
-        foreach (var h in header) raw.AddRange(h.Original!);
+        // An attribute code keeps no bytes of its own; there is only one way to write it.
+        foreach (var h in header) raw.AddRange(h.Original ?? [h.Kind == CodeKind.AttrOn ? (byte)0xF2 : (byte)0xF3, (byte)h.Value, h.Kind == CodeKind.AttrOn ? (byte)0xF2 : (byte)0xF3]);
         raw.AddRange(items[markers[0]].Original!);
         // The columns' widths are in the column codes: flags, then the width in 1/1200 inch.
         var columns = header.Where(h => LabelOf(h) == "Tbl Col").Select(h => ColumnOf(((RawCode)h.Data!).Bytes)).ToArray();
@@ -608,6 +639,14 @@ public static partial class Wp6Format
             allOff ? TableBorders.None : outside ? TableBorders.Outside : TableBorders.Grid,
             spans.Any(x => x != 1) ? spans : null, fill.Any(x => x >= 0) ? fill : null, Math.Min(headerRows, rows - 1),
             rowSpans.Any(x => x != 1) ? rowSpans : null)));
+        // The bytes of the early codes are with the table's; these say what they set.
+        foreach (var e in early)
+        {
+            var name = e.Data as string ?? (e.Data as RawCode)?.Label;
+            folded.Add(new Element(e.Kind, e.Value, new RawCode(name, Implied)));
+            on = Turned(on, e);
+        }
+
         var before = justification;
         for (var m = 0; m < markers.Count; m++)
         {
@@ -694,6 +733,11 @@ public static partial class Wp6Format
 
     private static readonly Dictionary<byte, RawCode> SingleCodes = new();
 
+    private const byte SoftHyphenByte = 0x82;
+
+    /// <summary>The code for a place where a word may be divided.</summary>
+    internal static Element SoftHyphen => SingleByte(SoftHyphenByte, [], 0);
+
     private static Element SingleByte(byte b, byte[] d, int pos)
     {
         RawCode Cached(string? label)
@@ -710,7 +754,7 @@ public static partial class Wp6Format
             0x80 => Element.Char(' '),
             0x81 => new Element(CodeKind.Char, 0xA0, Cached(null)),
             0x84 => new Element(CodeKind.Char, '-', Cached(null)),
-            0x82 or 0x83 => new Element(CodeKind.Unknown, 0, Cached("SHyph")),
+            SoftHyphenByte or 0x83 => new Element(CodeKind.Unknown, 0, Cached("SHyph")),
             0xCC or 0xCB or 0xCA or 0xB9 or 0xB8 or 0xB7 => new Element(CodeKind.HardReturn, 0, Cached(null)),
             0xCF or 0xCE or 0xCD or 0xBC or 0xBB or 0xBA => new Element(CodeKind.SoftReturn, 0, Cached(null)),
             0xC7 or 0xB4 => new Element(CodeKind.HardPage, 0, Cached(null)),
@@ -1483,6 +1527,13 @@ public static partial class Wp6Format
             return;
         }
 
+        // A font, size or colour a table set ahead of its first row: the table's bytes say it when they are written as they were.
+        if (e.Kind is CodeKind.Font or CodeKind.FontSize or CodeKind.Color && e.Original is { Length: 0 })
+        {
+            if (font.KeptCells == 0) WriteElement(o, new Element(e.Kind, e.Value, e.Kind == CodeKind.Font ? (e.Data as RawCode)?.Label : null), plan, font);
+            return;
+        }
+
         if (e.Kind == CodeKind.Justification)
         {
             font.Justification = e.Value;
@@ -1843,6 +1894,7 @@ public static partial class Wp6Format
     {
         if (cp == ' ') o.WriteByte(0x80);
         else if (cp == 0xA0) o.WriteByte(0x81);
+        else if (cp == 0xAD) o.WriteByte(SoftHyphenByte);
         else if (cp is > 0x20 and <= 0x7F) o.WriteByte((byte)cp);
         else if (Wp6Charsets.FromUnicode(cp) is { } ext) o.Write([ExtendedGroup, ext.Character, ext.Set, ExtendedGroup]);
         else o.WriteByte((byte)'?');

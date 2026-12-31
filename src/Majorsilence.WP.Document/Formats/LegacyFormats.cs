@@ -401,7 +401,8 @@ public static class LegacyFormats
         public void InsertText(string text)
         {
             if (aside is not null) { aside.Append(text); return; }
-            foreach (var rune in text.EnumerateRunes()) AddContent(Element.Char(rune.Value));
+            // A soft hyphen is a code in WordPerfect, not a letter of the word it may divide.
+            foreach (var rune in text.EnumerateRunes()) AddContent(rune.Value == 0xAD ? Wp6Format.SoftHyphen : Element.Char(rune.Value));
         }
 
         public void InsertSpace() => InsertText(" ");

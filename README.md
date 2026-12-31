@@ -75,6 +75,9 @@ export WPD_TESTSET=$PWD/testset/testset
 
 Tests that need them are skipped when the variable is not set.
 
+To check another collection of WordPerfect files, set `WPD_CORPUS` to its folder. Each file is opened and saved, and one
+test reports those that change. Keep such collections outside the repository.
+
 ## Licence
 
 LGPL 2.1 or later, see `COPYING.LESSER` and `NOTICE`. "WordPerfect" is a trademark of its owner; this project is
