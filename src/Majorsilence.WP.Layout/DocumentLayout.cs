@@ -1047,6 +1047,22 @@ public sealed class DocumentLayout
 
     // ---- pages -----------------------------------------------------------------------------------------------------
 
+    // How tall the row of parallel columns starting at a paragraph is: its longest column.
+    private double RowHeight(int from, int columns, ColumnSettings? own)
+    {
+        var (tallest, current, column) = (0.0, 0.0, 0);
+        for (var k = from; k < paragraphs.Count && column < columns && paragraphs[k].ColumnSettings == own; k++)
+        {
+            current += paragraphs[k].Lines.Sum(l => l.Height);
+            tallest = Math.Max(tallest, current);
+            if (!paragraphs[k].ColumnBreakAfter) continue;
+            column++;
+            current = 0;
+        }
+
+        return tallest;
+    }
+
     private void Paginate()
     {
         pages.Clear();
@@ -1067,12 +1083,32 @@ public sealed class DocumentLayout
         var headers = new Dictionary<int, List<(List<(Line Line, double Top, double X)> Lines, double Height, TableRowBox Box)>>();
         var joined = new List<JoinedCell>();
         var outOfOrder = new HashSet<PageLayout>();
+        // The open row of parallel columns: where it starts, and the furthest any of its columns has reached.
+        (PageLayout Page, double Top)? rowStart = null;
+        var (rowEndPage, rowEndTop) = (0, 0.0);
+        void ReachedInRow()
+        {
+            var at = pages.IndexOf(page);
+            if (at > rowEndPage || (at == rowEndPage && top > rowEndTop)) (rowEndPage, rowEndTop) = (at, top);
+        }
+
+        // Ends the row: what follows goes below the longest of its columns.
+        void EndRow()
+        {
+            if (rowStart is null) return;
+            ReachedInRow();
+            (page, top) = (pages[rowEndPage], rowEndTop);
+            sectionTop = sectionBottom = top;
+            column = 0;
+            rowStart = null;
+        }
         for (var pi = 0; pi < paragraphs.Count; pi++)
         {
             var p = paragraphs[pi];
             if (p.Columns != columns || !ReferenceEquals(p.ColumnSettings, own))
             {
                 // A new number of columns starts under everything above it.
+                EndRow();
                 sectionTop = top = Math.Max(sectionBottom, top);
                 columns = p.Columns;
                 own = p.ColumnSettings;
@@ -1245,6 +1281,22 @@ public sealed class DocumentLayout
                 continue;
             }
 
+            var parallel = columns > 1 && own?.Parallel == true;
+            if (parallel && rowStart is null)
+            {
+                // A row that would be cut by the foot of the page starts on the next one, if it fits there.
+                var height = RowHeight(pi, columns, own);
+                if (top > 0 && top + height + page.FootnoteHeight + page.Reserved > avail + 0.001 && height <= avail)
+                {
+                    page = new PageLayout();
+                    pages.Add(page);
+                    top = sectionTop = sectionBottom = 0;
+                }
+
+                rowStart = (page, top);
+                (rowEndPage, rowEndTop) = (pages.IndexOf(page), top);
+            }
+
             foreach (var line in p.Lines)
             {
                 NumberEndnotes(line, endnotes);
@@ -1257,7 +1309,7 @@ public sealed class DocumentLayout
                 var overlaps = band >= 0 && (top > band + 0.5 || page.Reserved > 0);
                 if ((overlaps || top + needed + page.FootnoteHeight + (band >= 0 ? 0 : page.Reserved) + noteHeight > avail + 0.001) && (page.Lines.Count > 0 || column > 0))
                 {
-                    if (column + 1 < columns && (top > 0 || page.Lines.Count > 0))
+                    if (!parallel && column + 1 < columns && (top > 0 || page.Lines.Count > 0))
                     {
                         column++;
                         sectionBottom = Math.Max(sectionBottom, top);
@@ -1265,9 +1317,11 @@ public sealed class DocumentLayout
                     }
                     else
                     {
-                        page = new PageLayout();
-                        pages.Add(page);
-                        column = 0;
+                        // A tall parallel column carries on in its own place, on the page another column may already have made.
+                        var next = parallel ? pages.IndexOf(page) + 1 : pages.Count;
+                        if (next == pages.Count) pages.Add(new PageLayout());
+                        page = pages[next];
+                        if (!parallel) column = 0;
                         top = sectionTop = sectionBottom = 0;
                         noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (notes.Count > 0 ? NoteSeparator : 0);
                     }
@@ -1279,7 +1333,7 @@ public sealed class DocumentLayout
                 line.Top = top;
                 line.BlockX = boxes[column].X;
                 line.BlockWidth = boxes[column].Width;
-                line.Page = pages.Count - 1;
+                line.Page = parallel ? pages.IndexOf(page) : pages.Count - 1;
                 line.AreaBottom = 0;
                 page.Lines.Add(line);
                 if (band >= 0)
@@ -1290,8 +1344,20 @@ public sealed class DocumentLayout
                 top += line.Height;
             }
 
+            // In parallel columns a break goes back to where the row started, one column on; after the last, the row ends.
+            if (p.ColumnBreakAfter && parallel)
+            {
+                ReachedInRow();
+                if (column + 1 < columns && rowStart is { } start)
+                {
+                    column++;
+                    (page, top) = start;
+                    for (var k = pages.IndexOf(page); k < pages.Count; k++) outOfOrder.Add(pages[k]);
+                }
+                else EndRow();
+            }
             // With one column there is no next column: a column break is just the end of the paragraph.
-            if (p.ColumnBreakAfter && column + 1 < columns)
+            else if (p.ColumnBreakAfter && column + 1 < columns)
             {
                 column++;
                 sectionBottom = Math.Max(sectionBottom, top);
@@ -1307,6 +1373,7 @@ public sealed class DocumentLayout
             }
         }
 
+        EndRow();
         if (endnotes.Count > 0)
         {
             var lines = new List<string> { "Endnotes" };

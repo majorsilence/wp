@@ -144,7 +144,7 @@ Worked in this order, against the 335 files of the corpus in `CorpusTests` (Libr
 |---|---|---|
 | 1 | What we read from the older (WP 4.2 to 5.1) files matches LibreOffice | done: same words in all 286, apart from note numbers. Found a fault in the newer ones: hyphenated line breaks showed as spaces |
 | 2 | Page counts and pictures match LibreOffice | done: substitute fonts, pictures across the foot of a page, tighter table rows. 217 of 335 same page count, 95 within 10%; no missing pictures |
-| 3 | Look for samples of parallel columns and WordPerfect's equation and table-of-contents codes; build what has one | |
+| 3 | Look for samples of parallel columns and WordPerfect's equation and table-of-contents codes; build what has one | done: WordPerfect 5 equations (178) and contents marks (1458), and parallel columns (one file) are read. No table-of-authorities codes, no WordPerfect 6 equations or contents marks found |
 | 4a | Words in a text box in a header or footer show | |
 | 4b | Headers, footers and margins that change partway through | |
 | 4c | Tables and formatting inside notes | |

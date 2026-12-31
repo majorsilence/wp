@@ -834,12 +834,20 @@ public static partial class Wp6Format
             case BoxGroupId when !inSubDocument && sub is 0 or 1 or 2 && ReadBox(d.AsSpan(g, len).ToArray(), prefix, fonts, doc) is { } boxed:
                 return boxed;
             // Define Text Columns: newspaper columns become the document's columns; the code stays as it was.
-            case ColumnGroupId when sub == 2 && !inSubDocument && (U8(content) & 3) <= 1 && U8(content + 5) <= 6:
+            case ColumnGroupId when sub == 2 && !inSubDocument && U8(content + 5) <= 6:
             {
                 // Newspaper columns. A definition before any text sets up the document; a later one changes it from there on.
                 var n = Math.Max(1, U8(content + 5));
                 var fixedGap = U8(content + 6 + 3) == 1;
                 var gap = Math.Clamp(fixedGap ? U16(content + 6 + 3 + 1) / 1200.0 : 0.5, 0, 2);
+                // Parallel columns (types 2 and 3, the latter keeping each row on one page) always go on the code.
+                if ((U8(content) & 3) >= 2 && n > 1)
+                {
+                    var (w, g2) = UnequalColumns(d, content + 6, n, doc.Page.TextWidth) is var (uw, ug) ? (uw, ug)
+                        : ([.. Enumerable.Repeat(Math.Max(0.1, (doc.Page.TextWidth - gap * (n - 1)) / n), n)], Enumerable.Repeat(gap, n - 1).ToArray());
+                    return new Element(CodeKind.Columns, n, new ColumnSettings(w, g2, d.AsSpan(g, len).ToArray()) { Parallel = true });
+                }
+
                 // Columns of different widths that start partway through go on the code, which the layout follows from there.
                 // Ahead of all text they set up the document, whose columns are equal (Format > Columns).
                 if (seenText && n > 1 && UnequalColumns(d, content + 6, n, doc.Page.TextWidth) is var (widths, gaps))
@@ -1850,7 +1858,7 @@ public static partial class Wp6Format
         var each = Math.Max(1, (text - gap * (n - 1)) / n);
         static int Units(double inches) => (int)Math.Clamp(Math.Round(inches * 1200), 0, 60000);
         if (own?.Widths.Count != n || own.Gaps.Count != n - 1) own = null;
-        var nd = new List<byte> { 0 };
+        var nd = new List<byte> { (byte)(own?.Parallel == true ? 2 : 0) };
         nd.AddRange(BitConverter.GetBytes(0x00010000u));
         nd.Add((byte)n);
         for (var k = 0; k < 2 * n - 1; k++)

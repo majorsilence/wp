@@ -224,7 +224,14 @@ public sealed record NoteData(string Text, byte[] Raw);
 /// <param name="Widths">The width of each column, in inches.</param>
 /// <param name="Gaps">The space after each column but the last, in inches.</param>
 /// <param name="Raw">The code as it is in the file, or null to have it written afresh.</param>
-public sealed record ColumnSettings(IReadOnlyList<double> Widths, IReadOnlyList<double> Gaps, byte[]? Raw);
+public sealed record ColumnSettings(IReadOnlyList<double> Widths, IReadOnlyList<double> Gaps, byte[]? Raw)
+{
+    /// <summary>
+    /// Gets whether the columns are parallel: a column break goes to the next column of the same row, and after the last
+    /// one to the first column again, below the longest. Newspaper columns instead fill one after the other.
+    /// </summary>
+    public bool Parallel { get; init; }
+}
 
 /// <summary>Tab stops set partway through a document.</summary>
 /// <param name="Interval">The spacing, in inches, of the stops past the last one.</param>
