@@ -27,6 +27,7 @@ internal class WP5BoxGroup : WP5VariableLengthGroup
     internal byte m_boxType;
     internal ushort m_graphicsOffset;
     internal RvngBinaryData m_data;
+    private string m_equation;
     internal WP5BoxGroup(IRvngInputStream input, WpdEncryption encryption) : base()
     {
         m_boxNumber = 0;
@@ -64,7 +65,9 @@ internal class WP5BoxGroup : WP5VariableLengthGroup
         case WP5_TOP_BOX_GROUP_TABLE:
         case WP5_TOP_BOX_GROUP_TEXT_BOX:
         case WP5_TOP_BOX_GROUP_USER_DEFINED_BOX:
+            break;
         case WP5_TOP_BOX_GROUP_EQUATION:
+            m_equation = ReadEquation(input, encryption);
             break;
         case WP5_TOP_BOX_GROUP_HORIZONTAL_LINE:
             break;
@@ -74,6 +77,38 @@ internal class WP5BoxGroup : WP5VariableLengthGroup
             break;
         }
     }
+
+    // Not in libwpd. The box's text is a code of its own inside this one: 0xDF, 0, length, six bytes, the text's length
+    // and the text, in WordPerfect's equation language with the document's codes for characters.
+    private string ReadEquation(IRvngInputStream input, WpdEncryption encryption)
+    {
+        var body = new byte[Math.Max(0, getSize() - 8)];
+        for (var i = 0; i < body.Length && !input.IsEnd; i++) body[i] = Wpx.U8(input, encryption);
+        var at = 90;
+        while (at + 12 < body.Length && !(body[at] == 0xDF && body[at + 1] == 0)) at++;
+        if (at + 12 >= body.Length) return null;
+        var end = Math.Min(body.Length, at + 12 + (body[at + 10] | (body[at + 11] << 8)));
+        var text = new System.Text.StringBuilder();
+        for (var i = at + 12; i < end; i++)
+        {
+            int code = body[i];
+            if (code == 0xC0 && i + 3 < end)
+            {
+                WpdCharMaps.ExtendedCharacterWP5ToUCS4(body[i + 1], body[i + 2], out var chars);
+                foreach (var c in chars)
+                    if (System.Text.Rune.IsValid((int)c)) text.Append(char.ConvertFromUtf32((int)c));
+                i += 3;
+            }
+            else if (code is >= 0xC1 and < 0xD0) i += WP5FileStructure.WP5_FIXED_LENGTH_FUNCTION_GROUP_SIZE[code - 0xC0] - 1;
+            else if (code >= 0xD0 && i + 3 < end) i += 3 + (body[i + 2] | (body[i + 3] << 8));
+            else if (code is 0x0A or 0x0B or 0x0C or 0x0D) text.Append(' ');
+            else if (code is 0xA9 or 0xAA) text.Append('-');
+            else if (code is >= 0x20 and < 0x7F) text.Append((char)code);
+        }
+
+        return text.ToString();
+    }
+
     internal override void parse(WP5Listener listener)
     {
         switch (getSubGroup())
@@ -94,7 +129,9 @@ internal class WP5BoxGroup : WP5VariableLengthGroup
         case WP5_TOP_BOX_GROUP_TABLE:
         case WP5_TOP_BOX_GROUP_TEXT_BOX:
         case WP5_TOP_BOX_GROUP_USER_DEFINED_BOX:
+            break;
         case WP5_TOP_BOX_GROUP_EQUATION:
+            if (!string.IsNullOrWhiteSpace(m_equation)) listener.equation(m_equation);
             break;
         case WP5_TOP_BOX_GROUP_HORIZONTAL_LINE:
             break;

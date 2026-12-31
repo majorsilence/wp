@@ -21,6 +21,10 @@ internal interface WP5Listener
     void insertIndent(byte indentType, double indentPosition);
     void insertEOL();
     void insertPageNumber();
+
+    // Additions to libwpd, for what only an IWpdExtrasSink hears of.
+    void equation(string source) { }
+    void contentsMark(bool start, int level) { }
     void insertBreak(byte breakType);
     void lineSpacingChange(double lineSpacing);
     void justificationChange(byte justification);

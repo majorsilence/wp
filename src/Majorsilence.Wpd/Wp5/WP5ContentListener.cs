@@ -262,6 +262,29 @@ internal class WP5ContentListener : WpxContentListener, WP5Listener
         _flushText();
         sink.InsertPageNumber();
     }
+    public void equation(string source)
+    {
+        if (ExtrasSink() is { } sink) sink.InsertEquation(source);
+    }
+
+    public void contentsMark(bool start, int level)
+    {
+        if (ExtrasSink() is not { } sink) return;
+        if (start) sink.StartContentsMark(level);
+        else sink.EndContentsMark();
+    }
+
+    // The consumer that hears of what librevenge has no events for, with the text before it sent on.
+    private IWpdExtrasSink ExtrasSink()
+    {
+        if (isUndoOn() || m_documentInterface is not IWpdExtrasSink sink || (m_ps.m_isTableOpened && !m_ps.m_isTableCellOpened)) return null;
+        if (!m_ps.m_isSpanOpened)
+            _openSpan();
+        else
+            _flushText();
+        return sink;
+    }
+
     public void insertEOL()
     {
         if (!isUndoOn())

@@ -55,7 +55,7 @@ public static class LegacyFormats
 
     // Turns the parser's events into the code stream. Formatting arrives as the resolved state of each paragraph and span, so
     // codes are written where that state changes.
-    private sealed class Importer : IRvngTextInterface, IWpdPageNumberSink
+    private sealed class Importer : IRvngTextInterface, IWpdPageNumberSink, IWpdExtrasSink
     {
         private sealed class Table
         {
@@ -420,6 +420,42 @@ public static class LegacyFormats
         }
 
         public void InsertPageNumber() => aside?.Append(HeaderFooter.PageNumber);
+
+        public void InsertEquation(string source)
+        {
+            if (aside is not null) aside.Append(source);
+            else AddContent(new Element(CodeKind.Equation, 0, new EquationData(WpEquationLanguage.ToEditor(source))));
+        }
+
+        // Where each open mark for the table of contents starts, and its level.
+        private readonly Stack<(Element Start, int Level)> marks = new();
+
+        public void StartContentsMark(int level)
+        {
+            if (aside is not null) return;
+            var start = new Element(CodeKind.Mark, 0, new MarkData(MarkKind.Contents, "", "", level));
+            AddContent(start);
+            marks.Push((start, level));
+        }
+
+        public void EndContentsMark()
+        {
+            if (aside is not null || !marks.TryPop(out var mark)) return;
+            var at = items.LastIndexOf(mark.Start);
+            if (at < 0) return;
+            var text = new StringBuilder();
+            foreach (var e in items.Skip(at + 1))
+            {
+                if (e.IsChar && Rune.IsValid(e.Value)) text.Append(char.ConvertFromUtf32(e.Value));
+                else if (e.Kind is CodeKind.Tab or CodeKind.SoftReturn or CodeKind.HardReturn) text.Append(' ');
+            }
+
+            // WordPerfect also marks places with no text; a table would list nothing for them.
+            var entry = string.Join(' ', text.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            if (entry.Length == 0) items.RemoveAt(at);
+            else items[at] = new Element(CodeKind.Mark, 0, new MarkData(MarkKind.Contents, entry, "", mark.Level));
+            textEnd = Math.Min(textEnd, items.Count);
+        }
 
         public void InsertField(RvngPropertyList props)
         {
