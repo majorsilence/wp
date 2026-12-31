@@ -575,7 +575,10 @@ public partial class DocumentView : Control, IAutomationStateProvider
         using var brush = new SolidBrush(colors.Ink);
         var x = pageLeft + document.Page.Left * 72 * PxPerPoint;
         foreach (var l in page.EndnoteLines)
-            g.DrawRun(l.Text, font, brush, (float)x, (float)(pageTop + (document.Page.Top * 72 + l.Top + 9) * PxPerPoint));
+        {
+            if (l.Block is { } block) PaintNoteBlock(g, block, x, pageTop + (document.Page.Top * 72 + l.Top) * PxPerPoint);
+            else g.DrawRun(l.Text, font, brush, (float)x, (float)(pageTop + (document.Page.Top * 72 + l.Top + 9) * PxPerPoint));
+        }
     }
 
     private void PaintFootnotes(Graphics g, PageLayout page, double pageLeft, double pageTop)
@@ -588,7 +591,16 @@ public partial class DocumentView : Control, IAutomationStateProvider
         var x = pageLeft + document.Page.Left * 72 * PxPerPoint;
         g.DrawLine(pen, (float)x, (float)(pageTop + rule * PxPerPoint), (float)(x + 144 * PxPerPoint), (float)(pageTop + rule * PxPerPoint));
         for (var i = 0; i < baselines.Count; i++)
-            g.DrawRun(page.FootnoteLines[i], font, brush, (float)x, (float)(pageTop + baselines[i] * PxPerPoint));
+        {
+            if (page.FootnoteBlocks.TryGetValue(i, out var block)) PaintNoteBlock(g, block, x, pageTop + (baselines[i] + 3 - block.ContentHeight) * PxPerPoint);
+            else g.DrawRun(page.FootnoteLines[i], font, brush, (float)x, (float)(pageTop + baselines[i] * PxPerPoint));
+        }
+    }
+
+    private void PaintNoteBlock(Graphics g, PageLayout block, double x, double y)
+    {
+        PaintTableRows(g, block, x, y, PxPerPoint);
+        foreach (var line in block.Lines) PaintLine(g, line, x, y + line.Top * PxPerPoint, inBody: false);
     }
 
     /// <summary>Returns the length of a list marker ("• " or "12. ", then an [-&gt;Indent]) at the start of a paragraph, or 0 when there is none.</summary>
@@ -1344,7 +1356,7 @@ public partial class DocumentView : Control, IAutomationStateProvider
         PaintSelected(g, picture, at);
     }
 
-    private void PaintLine(Graphics g, Line line, double tl, double ly)
+    private void PaintLine(Graphics g, Line line, double tl, double ly, bool inBody = true)
     {
         foreach (var f in line.Floats)
         {
@@ -1396,7 +1408,7 @@ public partial class DocumentView : Control, IAutomationStateProvider
             }
 
             var w = (float)(a.Width * PxPerPoint);
-            if (a.Kind == AtomKind.Word && IsMisspelled(a.Start, a.Start + a.Count)) PaintSquiggle(g, (float)x, w, (float)(baseline + a.Font.Size * PxPerPoint * 0.18));
+            if (inBody && a.Kind == AtomKind.Word && IsMisspelled(a.Start, a.Start + a.Count)) PaintSquiggle(g, (float)x, w, (float)(baseline + a.Font.Size * PxPerPoint * 0.18));
             using var pen = new Pen(color, 1);
             if (a.State.Has(Attr.Underline) || a.State.Has(Attr.DoubleUnderline))
             {

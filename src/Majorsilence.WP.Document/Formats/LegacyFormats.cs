@@ -72,8 +72,10 @@ public static class LegacyFormats
         }
 
         private readonly WpDocument doc = new();
-        private readonly List<Element> items = [];
-        private readonly TextState state = new();
+        private List<Element> items = [];
+        private TextState state = new();
+        // The body as it was, while the codes of a note are being collected in its place.
+        private (List<Element> Items, TextState State, int TextEnd)? body;
         private readonly Stack<bool> lists = new();   // true for a numbered level
         private readonly Stack<Table> tables = new();
 
@@ -186,7 +188,7 @@ public static class LegacyFormats
         // Once a later span's headers have all been given, records what differs from the pages before it.
         private void SettleSpan()
         {
-            if (spanSettled || aside is not null) return;
+            if (spanSettled || aside is not null || body is not null) return;
             spanSettled = true;
             for (var slot = 0; slot < 4; slot++)
                 if (span[slot] != previous[slot]) AddContent(new Element(CodeKind.HeaderChange, 0, new HeaderChange(slot, span[slot], null)));
@@ -221,17 +223,41 @@ public static class LegacyFormats
             KeepHeader(occurrence == "even" ? 3 : 2, new HeaderFooter(text, asideAlignment));
         }
 
-        public void OpenFootnote(RvngPropertyList props) => OpenAside();
+        public void OpenFootnote(RvngPropertyList props) => OpenNote();
 
         public void CloseFootnote() => AddNote(0);
 
-        public void OpenEndnote(RvngPropertyList props) => OpenAside();
+        public void OpenEndnote(RvngPropertyList props) => OpenNote();
+
+        // A note is read like the body, into a list of its own, so that its formatting and tables are kept.
+        private void OpenNote()
+        {
+            if (aside is not null || body is not null) { OpenAside(); return; }
+            body = (items, state, textEnd);
+            (items, state, textEnd) = ([], new TextState(doc.InitialFontName, doc.InitialFontSize), 0);
+        }
 
         public void CloseEndnote() => AddNote(1);
 
         private void AddNote(int kind)
         {
-            if (CloseAside() is { } text) AddContent(new Element(CodeKind.Footnote, kind, text));
+            // One inside a header or another note is only its words.
+            if (asideDepth > 0) { if (CloseAside() is { } words) aside?.Append(words); return; }
+            if (body is not { } outer) return;
+            SetAttributes(0);
+            var codes = items;
+            (items, state, textEnd) = outer;
+            body = null;
+
+            var text = new StringBuilder();
+            foreach (var e in codes)
+            {
+                if (e.IsChar && Rune.IsValid(e.Value)) text.Append(char.ConvertFromUtf32(e.Value));
+                else if (e.Kind is CodeKind.HardReturn) text.Append('\n');
+                else if (e.Kind is CodeKind.Tab or CodeKind.Indent or CodeKind.SoftReturn or CodeKind.Cell) text.Append(' ');
+            }
+
+            AddContent(new Element(CodeKind.Footnote, kind, new NoteData(text.ToString().Trim('\n', ' '), null) { Content = NoteContent.From(codes) }));
         }
 
         public void OpenComment(RvngPropertyList props) => OpenAside();
@@ -314,9 +340,13 @@ public static class LegacyFormats
 
         private void StartParagraph(RvngPropertyList props)
         {
-            if ((newPage || Text(props, "fo:break-before") is "page" or "column") && textEnd > 0 && tables.Count == 0)
-                Add(Element.HPg);
-            newPage = false;
+            if (body is null)
+            {
+                if ((newPage || Text(props, "fo:break-before") is "page" or "column") && textEnd > 0 && tables.Count == 0)
+                    Add(Element.HPg);
+                newPage = false;
+            }
+
             SettleSpan();
 
             var alignment = Alignment(props);
@@ -324,7 +354,7 @@ public static class LegacyFormats
             var spacing = Number(props, "fo:line-height");
             if (spacing is > 0 and < 10 && Math.Abs(spacing - state.LineSpacing) > 0.005)
                 Add(new Element(CodeKind.LineSpacing, (int)Math.Round(spacing * 100)));
-            if (props.Child("style:tab-stops") is { } stops) SetTabStops(stops, Number(props, "fo:margin-left"));
+            if (body is null && props.Child("style:tab-stops") is { } stops) SetTabStops(stops, Number(props, "fo:margin-left"));
         }
 
         // Tab stops belong to the whole document here: the first paragraph that lists some decides them.
@@ -386,7 +416,7 @@ public static class LegacyFormats
             var name = Text(props, "style:font-name") is { Length: > 0 } n ? n : state.FontName;
             var size = Number(props, "fo:font-size") is > 0 and < 1000 and var s ? s : state.FontSize;
             var colour = Colour(Text(props, "fo:color")) ?? 0;
-            if (!fontSeen)
+            if (!fontSeen && body is null)
             {
                 fontSeen = true;
                 state.FontName = doc.InitialFontName = name;

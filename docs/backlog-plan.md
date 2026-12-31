@@ -147,7 +147,7 @@ Worked in this order, against the 335 files of the corpus in `CorpusTests` (Libr
 | 3 | Look for samples of parallel columns and WordPerfect's equation and table-of-contents codes; build what has one | done: WordPerfect 5 equations (178) and contents marks (1458), and parallel columns (one file) are read. No table-of-authorities codes, no WordPerfect 6 equations or contents marks found |
 | 4a | Words in a text box in a header or footer show | done for WordPerfect 6 files (4 in the corpus, with live page numbers) |
 | 4b | Headers, footers and margins that change partway through | done: shown, printed and kept in `.wpd`; DOCX and ODT still get one of each; no command to make them |
-| 4c | Tables and formatting inside notes | |
+| 4c | Tables and formatting inside notes | done for reading: attributes, colour, alignment and tables show and print (45 corpus files have formatted notes; none has a table in one). Editing a note, saving it from another format and DOCX/ODT keep only the words |
 | 4d | Pictures in headers, footers and notes of older files | |
 | 4e | Outline numbering saved as WordPerfect's own, not typed text | |
 | 5 | Screen reader support (needs work in Majorsilence.Forms) | |

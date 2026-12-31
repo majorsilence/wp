@@ -222,7 +222,11 @@ public enum TableBorders
 }
 
 /// <summary>The data of a note code read from a file: the note's text and the file's own bytes for the code.</summary>
-public sealed record NoteData(string Text, byte[] Raw);
+public sealed record NoteData(string Text, byte[]? Raw)
+{
+    /// <summary>Gets the note's characters and codes when it has formatting or tables to show, else null.</summary>
+    public IReadOnlyList<Element>? Content { get; init; }
+}
 
 /// <summary>Columns of unequal widths, as a [Columns] code defines them.</summary>
 /// <param name="Widths">The width of each column, in inches.</param>

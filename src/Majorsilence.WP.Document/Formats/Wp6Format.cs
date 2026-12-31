@@ -202,14 +202,18 @@ public static partial class Wp6Format
 
     // The text of a note: its text packet's characters, with a hard return as a line break and the note's own number left out.
     private static string ReadNoteText(byte[] data, (int Offset, int Size) packet, Dictionary<int, string> fonts)
+        => ReadNote(data, packet, fonts).Text;
+
+    private static (string Text, IReadOnlyList<Element>? Content) ReadNote(byte[] data, (int Offset, int Size) packet, Dictionary<int, string> fonts)
     {
         var bytes = ReadTextPacket(data, packet);
-        if (bytes is null) return "";
+        if (bytes is null) return ("", null);
         var items = new List<Element>();
         var was = inSubDocument;
         inSubDocument = true;
         try { DecodeBody(bytes, 0, items, fonts, new WpDocument()); }
         finally { inSubDocument = was; }
+        var shown = new List<Element>(items.Count);
         var text = new System.Text.StringBuilder();
         var inNumber = false;
         var afterNumber = false;
@@ -233,8 +237,11 @@ public static partial class Wp6Format
             if (LabelOf(e) == "Disp Num") { inNumber = !inNumber; afterNumber = !inNumber; continue; }
             if (inNumber) continue;
             if (afterNumber) { afterNumber = false; if (e.Kind == CodeKind.Char && e.Value is '.' or ')') continue; }
+            shown.Add(e);
             if (e.Kind == CodeKind.Char && e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) && e.Value != HeaderFooter.PageNumber) text.Append(char.ConvertFromUtf32(e.Value));
             else if (e.Kind == CodeKind.HardReturn) text.Append('\n');
+            // A wrap stands where a space was.
+            else if (e.Kind == CodeKind.SoftReturn && text.Length > 0 && text[^1] is not (' ' or '\n' or '-')) text.Append(' ');
             else if (e.Data is TextBoxData box) text.Append(box.Text).Append('\n');
             // Of a table only the words are kept, a line for each row.
             else if (LabelOf(e) is "Row" or "Tbl Off" && text.Length > 0 && text[^1] != '\n') text.Append('\n');
@@ -242,7 +249,8 @@ public static partial class Wp6Format
             else if (e.Kind is CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth or CodeKind.Center or CodeKind.FlushRight) text.Append(' ');
         }
 
-        return text.ToString().Trim('\n', ' ');
+        FoldTables(shown);
+        return (text.ToString().Trim('\n', ' '), NoteContent.From(shown));
     }
 
     private static HeaderFooter? ReadHeaderFooter(byte[] data, (int Offset, int Size) packet, int sub, Dictionary<int, string> fonts, WpDocument doc, bool keep)
@@ -504,7 +512,7 @@ public static partial class Wp6Format
         while (i < items.Count)
         {
             var e = items[i];
-            if (e.Kind != CodeKind.Footnote || e.Data is not NoteData note) { result.Add(e); i++; continue; }
+            if (e.Kind != CodeKind.Footnote || e.Data is not NoteData { Raw: { } raw } note) { result.Add(e); i++; continue; }
             var off = -1;
             for (var k = i + 1; k < items.Count && k <= i + 40; k++)
             {
@@ -514,11 +522,11 @@ public static partial class Wp6Format
 
             if (off < 0) { result.Add(e); i++; continue; }
             using var ms = new MemoryStream();
-            ms.Write(note.Raw);
+            ms.Write(raw);
             var plan = new PacketPlan(FreshHeader());
             var font = new CurrentFont("", 1200, -1) { Page = new PageSetup() };
             for (var k = i + 1; k <= off; k++) WriteElement(ms, items[k], plan, font);
-            result.Add(new Element(CodeKind.Footnote, e.Value, new NoteData(note.Text, ms.ToArray())));
+            result.Add(new Element(CodeKind.Footnote, e.Value, note with { Raw = ms.ToArray() }));
             i = off + 1;
         }
 
@@ -898,7 +906,8 @@ public static partial class Wp6Format
             // A footnote or endnote: its text is in a packet; the codes that follow (the number's display) stay as codes.
             case FootnoteGroupId when !inSubDocument && sub is 0 or 2 && prefix.Count > 0 && textPackets is { } notePackets
                                       && notePackets.TryGetValue(prefix[0], out var notePacket) && currentData is { } noteData:
-                return new Element(CodeKind.Footnote, sub == 2 ? 1 : 0, new NoteData(ReadNoteText(noteData, notePacket, fonts), d.AsSpan(g, len).ToArray()));
+                var (noteText, noteContent) = ReadNote(noteData, notePacket, fonts);
+                return new Element(CodeKind.Footnote, sub == 2 ? 1 : 0, new NoteData(noteText, d.AsSpan(g, len).ToArray()) { Content = noteContent });
             case HeaderFooterGroupId when !inSubDocument && sub is 0 or 1 or 2 or 3 && prefix.Count > 0 && textPackets is { } packets
                                           && packets.TryGetValue(prefix[0], out var packet) && currentData is { } whole:
                 // Those of the first page are the document's, a later one replacing an earlier; past it they change from where they are.
@@ -1745,11 +1754,11 @@ public static partial class Wp6Format
                 WriteTab(o, LeftTab);
                 break;
             }
-            case CodeKind.Footnote when e.Data is string note:
+            case CodeKind.Footnote when e.Data is string or NoteData { Raw: null }:
             {
                 // The note's text goes in its own text packet; the body holds an "on" code naming it and an "off" code.
                 using var text = new MemoryStream();
-                WriteText(text, note);
+                WriteText(text, e.NoteText);
 
                 var pid = plan.AddText(text.ToArray());
                 if (pid < 0) break;
@@ -1888,7 +1897,7 @@ public static partial class Wp6Format
         for (var i = 0; i < doc.Count; i++)
         {
             var e = doc[i];
-            if (e.Kind == CodeKind.Footnote && e.Data is string note && !All(note)) return false;
+            if (e.Kind == CodeKind.Footnote && e.Data is string or NoteData { Raw: null } && !All(e.NoteText)) return false;
             if (e.Data is TextBoxData box && !Keeps(doc, e) && !All(box.Text)) return false;
         }
 

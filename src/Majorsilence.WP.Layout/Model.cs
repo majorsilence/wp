@@ -278,6 +278,16 @@ public sealed class PageLayout
     /// <summary>Gets the footnote text on this page, already wrapped to the text width; the first line of each note starts with its number.</summary>
     public List<string> FootnoteLines { get; } = [];
 
+    /// <summary>Gets the notes that have formatting or tables, laid out, by their place in <see cref="FootnoteLines"/>, where
+    /// one stands for the whole note with its plain text. Positions in such a block are from its top left corner.</summary>
+    public Dictionary<int, PageLayout> FootnoteBlocks { get; } = [];
+
+    /// <summary>Gets the height in points of the entry at a place in <see cref="FootnoteLines"/>.</summary>
+    public double FootnoteEntryHeight(int index) => FootnoteBlocks.TryGetValue(index, out var block) ? block.ContentHeight : DocumentLayout.NoteLineHeight;
+
+    /// <summary>Gets the height the lines and table rows of this page take, in points.</summary>
+    public double ContentHeight => Math.Max(Lines.Select(l => l.Top + l.Height).DefaultIfEmpty(0).Max(), TableRows.Select(r => r.Top + r.Height).DefaultIfEmpty(0).Max());
+
     /// <summary>Gets the height taken from the bottom of the text area by footnotes, separator included, in points. Zero when there are none.</summary>
     public double FootnoteHeight { get; set; }
 
@@ -382,7 +392,8 @@ public readonly record struct TableCell(int Start, int Cols, int Rows, int Cell)
 /// <summary>One line of the endnotes list on the last page(s): its text and where it sits.</summary>
 /// <param name="Text">The line.</param>
 /// <param name="Top">The top of the line, in points from the top of the text area.</param>
-public readonly record struct EndnoteLine(string Text, double Top);
+/// <param name="Block">A note with formatting or tables, laid out, which stands here in place of the line; or null.</param>
+public readonly record struct EndnoteLine(string Text, double Top, PageLayout? Block = null);
 
 /// <summary>Where the numbers and rules of pleading paper go, in points from the page's top-left corner.</summary>
 /// <param name="Numbers">Each number, its left edge and its baseline.</param>

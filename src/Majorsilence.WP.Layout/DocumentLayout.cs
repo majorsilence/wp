@@ -1132,7 +1132,7 @@ public sealed class DocumentLayout
         // Where the current run of columns starts on the page, and the lowest any of its columns has reached.
         var sectionTop = 0.0;
         var sectionBottom = 0.0;
-        var endnotes = new List<string>();
+        var endnotes = new List<int>();
         var outline = new Outline();
         var headers = new Dictionary<int, List<(List<(Line Line, double Top, double X)> Lines, double Height, TableRowBox Box)>>();
         var joined = new List<JoinedCell>();
@@ -1213,7 +1213,7 @@ public sealed class DocumentLayout
 
                     return height;
                 }
-                var rowNotes = new List<List<string>>();
+                var rowNotes = new List<List<NoteEntry>>();
                 // Notes are counted with the row their cell starts in.
                 foreach (var l in cells.SelectMany(c => c).Concat(joined.Where(j => j.Cell / cols == row).SelectMany(j => j.Lines)).ToList())
                 {
@@ -1221,7 +1221,7 @@ public sealed class DocumentLayout
                     NumberParagraphs(l, outline);
                     rowNotes.AddRange(NotesOn(l, noteNumber + rowNotes.Count));
                 }
-                var rowNoteHeight = rowNotes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && rowNotes.Count > 0 ? NoteSeparator : 0);
+                var rowNoteHeight = rowNotes.Sum(n => n.Sum(x => x.Height)) + (page.FootnoteLines.Count == 0 && rowNotes.Count > 0 ? NoteSeparator : 0);
                 if (top + Height(false) + page.FootnoteHeight + page.Reserved + page.BottomShift + rowNoteHeight > avail + 0.001 && (page.Lines.Count > 0 || column > 0))
                 {
                     // A joined cell that carries on is closed off where it leaves the page.
@@ -1261,7 +1261,7 @@ public sealed class DocumentLayout
                     }
                 }
 
-                foreach (var n in rowNotes) page.FootnoteLines.AddRange(n);
+                foreach (var n in rowNotes) AddNotes(page, n);
                 page.FootnoteHeight += rowNoteHeight;
                 noteNumber += rowNotes.Count;
                 rowHeight = Height(false);
@@ -1357,7 +1357,7 @@ public sealed class DocumentLayout
                 NumberEndnotes(line, endnotes);
                 NumberParagraphs(line, outline);
                 var notes = NotesOn(line, noteNumber);
-                var noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (page.FootnoteLines.Count == 0 && notes.Count > 0 ? NoteSeparator : 0);
+                var noteHeight = notes.Sum(n => n.Sum(x => x.Height)) + (page.FootnoteLines.Count == 0 && notes.Count > 0 ? NoteSeparator : 0);
                 var needed = line.Floats.Where(f => f.TakesRoom).Select(f => f.Drop + f.Height).Append(line.Height).Max();
                 // Where a band of pictures at the foot of the page starts, when this line has one.
                 var band = line.Floats.Where(f => f.Band is not null).Select(f => Math.Clamp(f.Band!.Value, 0, Math.Max(0, avail - f.Height))).DefaultIfEmpty(-1).Min();
@@ -1378,11 +1378,11 @@ public sealed class DocumentLayout
                         page = pages[next];
                         if (!parallel) column = 0;
                         top = sectionTop = sectionBottom = page.TopShift;
-                        noteHeight = notes.Sum(n => n.Count) * NoteLineHeight + (notes.Count > 0 ? NoteSeparator : 0);
+                        noteHeight = notes.Sum(n => n.Sum(x => x.Height)) + (notes.Count > 0 ? NoteSeparator : 0);
                     }
                 }
 
-                foreach (var n in notes) page.FootnoteLines.AddRange(n);
+                foreach (var n in notes) AddNotes(page, n);
                 page.FootnoteHeight += noteHeight;
                 noteNumber += notes.Count;
                 if (nextChange < changes.Count && Take(line.End)) top = sectionTop = sectionBottom = page.TopShift;
@@ -1432,24 +1432,24 @@ public sealed class DocumentLayout
         EndRow();
         if (endnotes.Count > 0)
         {
-            var lines = new List<string> { "Endnotes" };
-            for (var n = 0; n < endnotes.Count; n++) lines.AddRange(WrapNote(ToRoman(n + 1) + ". " + endnotes[n], doc.Page.TextWidth * 72));
+            var lines = new List<NoteEntry> { new("Endnotes", null, NoteLineHeight) };
+            for (var n = 0; n < endnotes.Count; n++) lines.AddRange(Entries(doc[endnotes[n]], ToRoman(n + 1) + "."));
             var last = pages[^1];
             var y = 0.0;
             foreach (var l in last.Lines) y = Math.Max(y, l.Top + l.Height);
             foreach (var r in last.TableRows) y = Math.Max(y, r.Top + r.Height);
             if (last.Lines.Count > 0) y += 12;
-            foreach (var text in lines)
+            foreach (var (text, block, height) in lines)
             {
-                if (y + NoteLineHeight + last.FootnoteHeight + last.Reserved + last.BottomShift > avail + 0.001 && (last.EndnoteLines.Count > 0 || last.Lines.Count > 0))
+                if (y + height + last.FootnoteHeight + last.Reserved + last.BottomShift > avail + 0.001 && (last.EndnoteLines.Count > 0 || last.Lines.Count > 0))
                 {
                     last = NewPage();
                     pages.Add(last);
                     y = last.TopShift;
                 }
 
-                last.EndnoteLines.Add(new EndnoteLine(text, y));
-                y += NoteLineHeight;
+                last.EndnoteLines.Add(new EndnoteLine(text, y, block));
+                y += height;
             }
         }
 
@@ -1474,17 +1474,62 @@ public sealed class DocumentLayout
     /// <summary>The font footnotes are set in.</summary>
     public static readonly FontSpec NoteFont = new("Times New Roman", 9, false, false);
 
-    // The footnotes referenced on a line, numbered from firstNumber + 1, each as its wrapped lines. Also renumbers the reference atoms.
-    private List<List<string>> NotesOn(Line line, int firstNumber)
+    // A wrapped line of a note, or a whole formatted one.
+    private readonly record struct NoteEntry(string Text, PageLayout? Block, double Height);
+
+    private static void AddNotes(PageLayout page, List<NoteEntry> entries)
     {
-        var result = new List<List<string>>();
+        foreach (var entry in entries)
+        {
+            if (entry.Block is { } block) page.FootnoteBlocks[page.FootnoteLines.Count] = block;
+            page.FootnoteLines.Add(entry.Text);
+        }
+    }
+
+    private List<NoteEntry> Entries(in Element note, string number)
+    {
+        if (note.Data is NoteData { Content: { } content } data)
+        {
+            var block = Formatted(content, number);
+            return [new(number + " " + data.Text, block, block.ContentHeight)];
+        }
+
+        return [.. WrapNote(number + " " + note.NoteText, doc.Page.TextWidth * 72).Select(t => new NoteEntry(t, null, NoteLineHeight))];
+    }
+
+    // A formatted note is laid out as a small document: as wide as the text, too tall to break, and set in the notes' font.
+    private PageLayout Formatted(IReadOnlyList<Element> content, string number)
+    {
+        var note = WpDocument.FromText("");
+        note.InitialFontName = NoteFont.Name;
+        note.InitialFontSize = NoteFont.Size;
+        note.Page.Width = doc.Page.TextWidth;
+        note.Page.Height = 1000;
+        note.Page.Left = note.Page.Right = note.Page.Top = note.Page.Bottom = 0;
+        note.Page.TabInterval = doc.Page.TabInterval;
+        var codes = new List<Element>(content.Count + 8);
+        // Its lines are as far apart as those of a plain note.
+        var (ascent, descent) = measurer.Metrics(NoteFont);
+        codes.Add(new Element(CodeKind.LineSpacing, (int)Math.Round(NoteLineHeight / (ascent + descent) * 100)));
+        codes.AddRange((number + " ").Select(c => Element.Char(c)));
+        // A table begins a paragraph, so the number has one to itself.
+        if (content[0].Kind == CodeKind.TableStart) codes.Add(Element.HRt);
+        codes.AddRange(content);
+        note.Insert(0, codes);
+        return new DocumentLayout(note, measurer).Pages[0];
+    }
+
+    // The footnotes referenced on a line, numbered from firstNumber + 1, each as its lines. Also renumbers the reference atoms.
+    private List<List<NoteEntry>> NotesOn(Line line, int firstNumber)
+    {
+        var result = new List<List<NoteEntry>>();
         for (var i = line.Start; i < line.End && i < doc.Count; i++)
         {
             if (doc[i].Kind != CodeKind.Footnote || doc[i].Value == 1) continue;
             var number = firstNumber + result.Count + 1;
             foreach (var a in line.Atoms)
                 if (a.Start == i && a.Kind == AtomKind.Word) a.Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            result.Add(WrapNote(number + " " + doc[i].NoteText, doc.Page.TextWidth * 72));
+            result.Add(Entries(doc[i], number.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
 
         return result;
@@ -1502,13 +1547,13 @@ public sealed class DocumentLayout
         }
     }
 
-    // Numbers the endnote references on a line i, ii, iii... in document order and collects their text.
-    private void NumberEndnotes(Line line, List<string> endnotes)
+    // Numbers the endnote references on a line i, ii, iii... in document order and collects where they are.
+    private void NumberEndnotes(Line line, List<int> endnotes)
     {
         for (var i = line.Start; i < line.End && i < doc.Count; i++)
         {
             if (doc[i].Kind != CodeKind.Footnote || doc[i].Value != 1) continue;
-            endnotes.Add(doc[i].NoteText);
+            endnotes.Add(i);
             foreach (var a in line.Atoms)
                 if (a.Start == i && a.Kind == AtomKind.Word) a.Text = ToRoman(endnotes.Count);
         }

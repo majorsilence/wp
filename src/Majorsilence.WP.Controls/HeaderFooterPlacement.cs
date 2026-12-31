@@ -48,8 +48,13 @@ internal static class FootnotePlacement
     {
         var top = (setup.Height - setup.Bottom) * 72 - page.FootnoteHeight;
         var baselines = new List<double>(page.FootnoteLines.Count);
+        // A formatted note's place in the list holds where its block ends, as a line's holds its baseline, 3 above its end.
+        var y = top + Majorsilence.WP.Layout.DocumentLayout.NoteSeparator;
         for (var i = 0; i < page.FootnoteLines.Count; i++)
-            baselines.Add(top + Majorsilence.WP.Layout.DocumentLayout.NoteSeparator + (i + 1) * Majorsilence.WP.Layout.DocumentLayout.NoteLineHeight - 3);
+        {
+            y += page.FootnoteEntryHeight(i);
+            baselines.Add(y - 3);
+        }
         return (top + 4, baselines);
     }
 }

@@ -58,8 +58,17 @@ public static class DocumentPrinter
                 fonts[nkey] = nfont = ExactText.FontFor(g, "Times New Roman", DocumentLayout.NoteFont.Size * Hundredths);
             using var nbrush = new SolidBrush(Color.Black);
             foreach (var l in page.EndnoteLines)
-                g.DrawRun(l.Text, nfont, nbrush, (float)(doc.Page.Left * 72 * Hundredths), (float)((doc.Page.Top * 72 + l.Top + 9) * Hundredths));
+            {
+                if (l.Block is { } block) DrawBody(g, block, doc.Page.Left * 72, doc.Page.Top * 72 + l.Top, formFields);
+                else g.DrawRun(l.Text, nfont, nbrush, (float)(doc.Page.Left * 72 * Hundredths), (float)((doc.Page.Top * 72 + l.Top + 9) * Hundredths));
+            }
         }
+        DrawBody(g, page, doc.Page.Left * 72, doc.Page.Top * 72, formFields);
+    }
+
+    // The tables and lines of a page, or of a formatted note, from its corner in points from the paper's.
+    private static void DrawBody(Graphics g, PageLayout page, double left, double top, bool formFields)
+    {
         using (var borderPen = new Pen(Color.Black, 1))
         {
             foreach (var r in page.TableRows)
@@ -70,13 +79,13 @@ public static class DocumentPrinter
                         {
                             var span = Math.Max(1, r.Spans?[c] ?? 1);
                             using var fillBrush = new SolidBrush(Color.FromArgb(fills[c] | unchecked((int)0xFF000000)));
-                            g.FillRectangle(fillBrush, (float)((doc.Page.Left * 72 + r.ColumnX(c)) * Hundredths), (float)((doc.Page.Top * 72 + r.Top) * Hundredths), (float)((r.ColumnX(Math.Min(r.Cols, c + span)) - r.ColumnX(c)) * Hundredths), (float)(r.Height * Hundredths));
+                            g.FillRectangle(fillBrush, (float)((left + r.ColumnX(c)) * Hundredths), (float)((top + r.Top) * Hundredths), (float)((r.ColumnX(Math.Min(r.Cols, c + span)) - r.ColumnX(c)) * Hundredths), (float)(r.Height * Hundredths));
                         }
 
                 if (r.Borders == TableBorders.None) continue;
-                var y0 = (float)((doc.Page.Top * 72 + r.Top) * Hundredths);
-                var y1 = (float)((doc.Page.Top * 72 + r.Top + r.Height) * Hundredths);
-                float At(double x) => (float)((doc.Page.Left * 72 + x) * Hundredths);
+                var y0 = (float)((top + r.Top) * Hundredths);
+                var y1 = (float)((top + r.Top + r.Height) * Hundredths);
+                float At(double x) => (float)((left + x) * Hundredths);
                 if (r.HasLineAbove)
                     foreach (var (from, to) in r.LineSegments(above: true)) g.DrawLine(borderPen, At(from), y0, At(to), y0);
                 if (r.HasLineBelow)
@@ -84,18 +93,16 @@ public static class DocumentPrinter
                 for (var c = 0; c <= r.Cols; c++)
                 {
                     if (c != 0 && c != r.Cols && !r.HasLineBefore(c)) continue;
-                    var x = (float)((doc.Page.Left * 72 + r.ColumnX(c)) * Hundredths);
+                    var x = (float)((left + r.ColumnX(c)) * Hundredths);
                     g.DrawLine(borderPen, x, y0, x, y1);
                 }
             }
         }
-        var left = doc.Page.Left * 72;
-        var top = doc.Page.Top * 72;
         foreach (var (line, repeated) in page.RepeatedLines.Select(l => (l, true)).Concat(page.Lines.Select(l => (l, false))))
         {
             foreach (var f in line.Floats)
             {
-                var at = new RectangleF((float)((doc.Page.Left * 72 + line.BlockX + f.X) * Hundredths), (float)((doc.Page.Top * 72 + line.Top + f.Drop) * Hundredths), (float)(f.Width * Hundredths), (float)(f.Height * Hundredths));
+                var at = new RectangleF((float)((left + line.BlockX + f.X) * Hundredths), (float)((top + line.Top + f.Drop) * Hundredths), (float)(f.Width * Hundredths), (float)(f.Height * Hundredths));
                 if (f.Box is { } text) TextBoxPainter.Draw(g, text, at.X, at.Y, Hundredths, Color.Black);
                 else if (f.Item is not PictureData picture) continue;
                 else if (picture.Drawing is { } shapes) DrawingRenderer.Draw(g, shapes, at);
@@ -174,7 +181,11 @@ public static class DocumentPrinter
         var (rule, baselines) = FootnotePlacement.Place(page, doc.Page);
         var x = (float)(doc.Page.Left * 72 * Hundredths);
         g.DrawLine(pen, x, (float)(rule * Hundredths), x + (float)(144 * Hundredths), (float)(rule * Hundredths));
-        for (var i = 0; i < baselines.Count; i++) g.DrawRun(page.FootnoteLines[i], font, brush, x, (float)(baselines[i] * Hundredths));
+        for (var i = 0; i < baselines.Count; i++)
+        {
+            if (page.FootnoteBlocks.TryGetValue(i, out var block)) DrawBody(g, block, doc.Page.Left * 72, baselines[i] + 3 - block.ContentHeight, formFields: false);
+            else g.DrawRun(page.FootnoteLines[i], font, brush, x, (float)(baselines[i] * Hundredths));
+        }
     }
 
     private static void DrawHeaderFooters(Graphics g, WpDocument doc, PageLayout page, Dictionary<(string, int, FontStyle), Font> fonts, int pageNumber)
