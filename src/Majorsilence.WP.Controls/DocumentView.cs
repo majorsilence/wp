@@ -1290,6 +1290,12 @@ public partial class DocumentView : Control, IAutomationStateProvider
         foreach (var (hf, isHeader) in new[] { (layout.Pages[pageNumber - 1].HeaderFor(pageNumber, document.Page), true), (layout.Pages[pageNumber - 1].FooterFor(pageNumber, document.Page), false) })
         {
             if (hf is null) continue;
+            if (hf.Picture is { } picture)
+            {
+                var at = HeaderFooterPlacement.Picture(hf, isHeader, document.Page, layout.Pages[pageNumber - 1]);
+                PaintPicture(g, picture, new RectangleF((float)(pageLeft + at.X * PxPerPoint), (float)(pageTop + at.Y * PxPerPoint), (float)(at.Width * PxPerPoint), (float)(at.Height * PxPerPoint)));
+            }
+
             foreach (var l in HeaderFooterPlacement.Place(hf, isHeader, document.Page, pageNumber, Width))
                 g.DrawRun(l.Text, font, brush, (float)(pageLeft + l.X * PxPerPoint), (float)(pageTop + l.Baseline * PxPerPoint));
         }

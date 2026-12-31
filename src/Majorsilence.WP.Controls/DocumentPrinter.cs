@@ -198,6 +198,14 @@ public static class DocumentPrinter
         foreach (var (hf, isHeader) in new[] { (page.HeaderFor(pageNumber, doc.Page), true), (page.FooterFor(pageNumber, doc.Page), false) })
         {
             if (hf is null) continue;
+            if (hf.Picture is { } picture)
+            {
+                var at = HeaderFooterPlacement.Picture(hf, isHeader, doc.Page, page);
+                var box = new RectangleF((float)(at.X * Hundredths), (float)(at.Y * Hundredths), (float)(at.Width * Hundredths), (float)(at.Height * Hundredths));
+                if (picture.Drawing is { } shapes) DrawingRenderer.Draw(g, shapes, box);
+                else if (Picture(picture) is { } image) g.DrawImage(image, box);
+            }
+
             foreach (var l in HeaderFooterPlacement.Place(hf, isHeader, doc.Page, pageNumber, Width))
                 g.DrawRun(l.Text, font, brush, (float)(l.X * Hundredths), (float)(l.Baseline * Hundredths));
         }

@@ -11,12 +11,12 @@ internal static class NoteContent
         {
             CodeKind.Char => e.Value != HeaderFooter.PageNumber,
             CodeKind.AttrOn or CodeKind.AttrOff or CodeKind.HardReturn or CodeKind.SoftReturn or CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth or CodeKind.BackTab
-                or CodeKind.Center or CodeKind.FlushRight or CodeKind.Justification or CodeKind.Color or CodeKind.TableStart or CodeKind.Cell => true,
+                or CodeKind.Center or CodeKind.FlushRight or CodeKind.Justification or CodeKind.Color or CodeKind.TableStart or CodeKind.Cell or CodeKind.Picture => true,
             _ => false,
         }).ToList();
 
         // Space before the text is that after the note's number, and breaks after it end nothing.
-        var first = kept.FindIndex(e => e.Kind == CodeKind.TableStart || (e.IsChar && e.Value != ' '));
+        var first = kept.FindIndex(e => e.Kind is CodeKind.TableStart or CodeKind.Picture || (e.IsChar && e.Value != ' '));
         if (first < 0) return null;
         for (var i = first - 1; i >= 0; i--)
             if (kept[i].IsChar || kept[i].Kind is CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth or CodeKind.HardReturn or CodeKind.SoftReturn) kept.RemoveAt(i);
@@ -30,7 +30,7 @@ internal static class NoteContent
         var state = new TextState();
         foreach (var e in elements)
         {
-            if (e.Kind == CodeKind.TableStart) return true;
+            if (e.Kind is CodeKind.TableStart or CodeKind.Picture) return true;
             if (e.IsChar && e.Value != ' ' && (state.Attributes != 0 || state.Color != 0 || state.Justification != Justification.Left)) return true;
             state.Apply(e);
         }

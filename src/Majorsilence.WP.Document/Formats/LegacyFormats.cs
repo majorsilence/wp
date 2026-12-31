@@ -191,7 +191,7 @@ public static class LegacyFormats
             if (spanSettled || aside is not null || body is not null) return;
             spanSettled = true;
             for (var slot = 0; slot < 4; slot++)
-                if (span[slot] != previous[slot]) AddContent(new Element(CodeKind.HeaderChange, 0, new HeaderChange(slot, span[slot], null)));
+                if (!HeaderFooter.Same(span[slot], previous[slot])) AddContent(new Element(CodeKind.HeaderChange, 0, new HeaderChange(slot, span[slot], null)));
         }
 
         private void KeepHeader(int slot, HeaderFooter value)
@@ -207,20 +207,26 @@ public static class LegacyFormats
             }
         }
 
-        public void OpenHeader(RvngPropertyList props) { occurrence = Text(props, "librevenge:occurrence") ?? "all"; OpenAside(); }
+        // The first picture of the header or footer being read.
+        private PictureData? asidePicture;
+        private bool inHeader;
 
-        public void OpenFooter(RvngPropertyList props) { occurrence = Text(props, "librevenge:occurrence") ?? "all"; OpenAside(); }
+        public void OpenHeader(RvngPropertyList props) { occurrence = Text(props, "librevenge:occurrence") ?? "all"; (inHeader, asidePicture) = (true, null); OpenAside(); }
+
+        public void OpenFooter(RvngPropertyList props) { occurrence = Text(props, "librevenge:occurrence") ?? "all"; (inHeader, asidePicture) = (true, null); OpenAside(); }
 
         public void CloseHeader()
         {
-            if (CloseAside() is not { Length: > 0 } text) return;
-            KeepHeader(occurrence == "even" ? 1 : 0, new HeaderFooter(text, asideAlignment));
+            inHeader = false;
+            if (CloseAside() is not { } text || (text.Length == 0 && asidePicture is null)) return;
+            KeepHeader(occurrence == "even" ? 1 : 0, new HeaderFooter(text, asideAlignment) { Picture = asidePicture });
         }
 
         public void CloseFooter()
         {
-            if (CloseAside() is not { Length: > 0 } text) return;
-            KeepHeader(occurrence == "even" ? 3 : 2, new HeaderFooter(text, asideAlignment));
+            inHeader = false;
+            if (CloseAside() is not { } text || (text.Length == 0 && asidePicture is null)) return;
+            KeepHeader(occurrence == "even" ? 3 : 2, new HeaderFooter(text, asideAlignment) { Picture = asidePicture });
         }
 
         public void OpenFootnote(RvngPropertyList props) => OpenNote();
@@ -280,7 +286,7 @@ public static class LegacyFormats
 
         public void InsertBinaryObject(RvngPropertyList props)
         {
-            if (aside is not null) return;
+            if (aside is not null && !inHeader) return;
             var mime = Text(props, "librevenge:mime-type") ?? "";
             PictureData? picture = null;
             if (Text(props, "office:binary-data") is { } base64)
@@ -296,6 +302,12 @@ public static class LegacyFormats
             {
                 var width = Math.Min(frameWidth, doc.Page.TextWidth) * 72;
                 picture = picture with { Width = width, Height = width * frameHeight / frameWidth };
+            }
+
+            if (aside is not null)
+            {
+                asidePicture ??= picture;
+                return;
             }
 
             // For a format that cannot be shown the code marks where the picture was. It has no file bytes, so saving

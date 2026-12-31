@@ -8,6 +8,24 @@ public sealed record HeaderFooter(string Text, Justification Alignment = Justifi
     /// <summary>The character that stands for the page number inside <see cref="Text"/> (a private-use code point).</summary>
     public const char PageNumber = '\uE000';
 
+    /// <summary>Gets a picture in the header or footer, or null. Unlike the text, it takes room from the body: a header's
+    /// pushes the text down, a footer's ends it higher.</summary>
+    public PictureData? Picture { get; init; }
+
+    /// <summary>Gets the size the picture is shown at on a page, in points: no wider than the text, nor taller than a third of
+    /// the paper. Zero without a picture.</summary>
+    public (double Width, double Height) PictureSize(PageSetup page)
+    {
+        if (Picture is not { Width: > 0, Height: > 0 } p) return (0, 0);
+        var fit = Math.Min(1, Math.Min(page.TextWidth * 72 / p.Width, page.Height * 24 / p.Height));
+        return (p.Width * fit, p.Height * fit);
+    }
+
+    // Whether two show the same: pictures read twice are alike but not the same object.
+    internal static bool Same(HeaderFooter? a, HeaderFooter? b)
+        => a is null || b is null ? a is null && b is null
+            : a.Text == b.Text && a.Alignment == b.Alignment && (a.Picture?.Bytes ?? []).AsSpan().SequenceEqual(b.Picture?.Bytes ?? []);
+
     /// <summary>Gets the text with the page number filled in.</summary>
     public string ForPage(int page) => Text.Replace(PageNumber.ToString(), page.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
 

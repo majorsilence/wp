@@ -211,7 +211,8 @@ public static partial class Wp6Format
         var items = new List<Element>();
         var was = inSubDocument;
         inSubDocument = true;
-        try { DecodeBody(bytes, 0, items, fonts, new WpDocument()); }
+        var docOffset = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(4)), (uint)data.Length);
+        try { DecodeBody(bytes, 0, items, fonts, new WpDocument { Preserved = data.AsSpan(0, docOffset).ToArray() }); }
         finally { inSubDocument = was; }
         var shown = new List<Element>(items.Count);
         var text = new System.Text.StringBuilder();
@@ -260,11 +261,12 @@ public static partial class Wp6Format
         var items = new List<Element>();
         var was = inSubDocument;
         inSubDocument = true;
-        try { DecodeBody(bytes, 0, items, fonts, new WpDocument()); }
+        try { DecodeBody(bytes, 0, items, fonts, new WpDocument { Preserved = doc.Preserved }); }
         finally { inSubDocument = was; }
         var text = new System.Text.StringBuilder();
         var alignment = Justification.Left;
         var cachedNumber = false;
+        PictureData? picture = null;
         foreach (var e in items)
         {
             // The digits WordPerfect last showed for a page number sit between its two codes.
@@ -278,12 +280,13 @@ public static partial class Wp6Format
                 case CodeKind.TextBox when e.Data is TextBoxData box: text.Append(box.Text).Append('\n'); break;
                 case CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth or CodeKind.Center or CodeKind.FlushRight: text.Append(' '); break;
                 case CodeKind.Justification: alignment = (Justification)e.Value; break;
+                case CodeKind.Picture when e.Data is PictureData found: picture ??= found with { Wp6 = null }; break;
             }
         }
 
         var trimmed = text.ToString().Trim('\n', ' ');
-        if (trimmed.Length == 0) return null;
-        var hf = new HeaderFooter(trimmed, alignment is Justification.Left or Justification.Center or Justification.Right ? alignment : Justification.Left);
+        if (trimmed.Length == 0 && picture is null) return null;
+        var hf = new HeaderFooter(trimmed, alignment is Justification.Left or Justification.Center or Justification.Right ? alignment : Justification.Left) { Picture = picture };
         if (!keep) return hf;
         switch (sub)
         {
@@ -865,6 +868,9 @@ public static partial class Wp6Format
             case BoxGroupId when !inSubDocument && sub is 0 or 1 or 2 && ReadBox(d.AsSpan(g, len).ToArray(), prefix, fonts, doc) is { } boxed:
                 return boxed;
             // A box in a header, footer or note: only its words are kept, there being no boxes in their text.
+            // A picture in a header, footer or note; a box of words is below.
+            case BoxGroupId when inSubDocument && !inSubBox && sub is 0 or 1 or 2 && ReadBox(d.AsSpan(g, len).ToArray(), prefix, fonts, doc) is { Kind: CodeKind.Picture } shown:
+                return shown;
             case BoxGroupId when inSubDocument && !inSubBox && sub is 0 or 1 or 2 && BoxWords(d.AsSpan(g, len).ToArray(), prefix, fonts) is { Length: > 0 } words:
                 return new Element(CodeKind.TextBox, 0, new TextBoxData(words, 2));
             // Define Text Columns: newspaper columns become the document's columns; the code stays as it was.
@@ -1174,10 +1180,10 @@ public static partial class Wp6Format
         {
             var a = doc.Page.HeaderB is null ? (byte)3 : (byte)1;
             var fa = doc.Page.FooterB is null ? (byte)3 : (byte)1;
-            WriteHeaderFooter(body, plan, doc.Page.Header, 0, a);
-            WriteHeaderFooter(body, plan, doc.Page.HeaderB, 1, 2);
-            WriteHeaderFooter(body, plan, doc.Page.Footer, 2, fa);
-            WriteHeaderFooter(body, plan, doc.Page.FooterB, 3, 2);
+            WriteHeaderFooter(body, plan, doc.Page.Header, 0, a, decode);
+            WriteHeaderFooter(body, plan, doc.Page.HeaderB, 1, 2, decode);
+            WriteHeaderFooter(body, plan, doc.Page.Footer, 2, fa, decode);
+            WriteHeaderFooter(body, plan, doc.Page.FooterB, 3, 2, decode);
         }
 
         var font = new CurrentFont(doc.InitialFontName, doc.InitialFontSize * 100, -1) { TextWidth = (int)Math.Clamp(Math.Round(doc.Page.TextWidth * 1200), 1200, 60000), Packets = pre, Decode = decode, Page = doc.Page };
@@ -1496,11 +1502,19 @@ public static partial class Wp6Format
         return d;
     }
 
-    private static void WriteHeaderFooter(MemoryStream body, PacketPlan plan, HeaderFooter? hf, byte sub, byte occurrence)
+    private static void WriteHeaderFooter(MemoryStream body, PacketPlan plan, HeaderFooter? hf, byte sub, byte occurrence, Func<PictureData, RasterImage?>? decode)
     {
         if (hf is null) return;
         using var text = new MemoryStream();
         if (hf.Alignment != Justification.Left) Group(text, ParagraphGroupId, 0x05, 0, [], [(byte)hf.Alignment]);
+        if (hf.Picture is { } picture)
+        {
+            var width = (int)Math.Clamp(Math.Round(picture.Width / 72 * 1200), 1, ushort.MaxValue);
+            var height = (int)Math.Clamp(Math.Round(picture.Height / 72 * 1200), 1, ushort.MaxValue);
+            if (plan.AddPicture(picture, width, height, decode) is { } ids)
+                Group(text, BoxGroupId, 0x00, 0x80, ids, Wp6PictureWriter.BoxContents(width, height, Wp6PictureWriter.Image, 0));
+        }
+
         foreach (var rune in hf.Text.EnumerateRunes())
         {
             if (rune.Value == '\n') text.WriteByte(0xCC);
@@ -1668,7 +1682,7 @@ public static partial class Wp6Format
                 break;
             }
             case CodeKind.HeaderChange when e.Data is HeaderChange change:
-                if (change.Value is { } value) WriteHeaderFooter(o, plan, value, (byte)change.Slot, 3);
+                if (change.Value is { } value) WriteHeaderFooter(o, plan, value, (byte)change.Slot, 3, font.Decode);
                 else Group(o, HeaderFooterGroupId, (byte)change.Slot, 0, [], [0, 0, 0, 0, 0, 0xFF, 0xFF]);
                 break;
             case CodeKind.Tab: WriteTab(o, LeftTab); break;

@@ -1090,9 +1090,17 @@ public sealed class DocumentLayout
         var nextChange = 0;
         PageLayout NewPage()
         {
-            var fresh = new PageLayout { TopShift = topShift, BottomShift = bottomShift };
+            var fresh = new PageLayout();
             heads.CopyTo(fresh.Heads, 0);
+            Shift(fresh, pages.Count + 1);
             return fresh;
+        }
+
+        // How far the page's text area is moved: by margins changed, and by pictures in its header and footer.
+        void Shift(PageLayout of, int number)
+        {
+            of.TopShift = topShift + (of.HeaderFor(number, doc.Page)?.PictureSize(doc.Page).Height ?? 0);
+            of.BottomShift = bottomShift + (of.FooterFor(number, doc.Page)?.PictureSize(doc.Page).Height ?? 0);
         }
 
         var page = NewPage();
@@ -1115,23 +1123,23 @@ public sealed class DocumentLayout
                     case MarginChange m:
                         if (m.Top is { } t) topShift = (t - doc.Page.Top) * 72;
                         if (m.Bottom is { } b) bottomShift = (b - doc.Page.Bottom) * 72;
-                        if (empty) (page.TopShift, page.BottomShift) = (topShift, bottomShift);
                         break;
                 }
             }
 
+            if (empty) Shift(page, pages.IndexOf(page) + 1);
             return page.TopShift != was;
         }
         var avail = doc.Page.TextHeight * 72;
-        var top = 0.0;
+        var top = page.TopShift;
         var noteNumber = 0;
         var columns = Math.Clamp(doc.Page.Columns, 1, 6);
         ColumnSettings? own = null;
         var boxes = ColumnBoxes(columns, own);
         var column = 0;
         // Where the current run of columns starts on the page, and the lowest any of its columns has reached.
-        var sectionTop = 0.0;
-        var sectionBottom = 0.0;
+        var sectionTop = top;
+        var sectionBottom = top;
         var endnotes = new List<int>();
         var outline = new Outline();
         var headers = new Dictionary<int, List<(List<(Line Line, double Top, double X)> Lines, double Height, TableRowBox Box)>>();

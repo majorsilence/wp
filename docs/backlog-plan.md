@@ -148,6 +148,6 @@ Worked in this order, against the 335 files of the corpus in `CorpusTests` (Libr
 | 4a | Words in a text box in a header or footer show | done for WordPerfect 6 files (4 in the corpus, with live page numbers) |
 | 4b | Headers, footers and margins that change partway through | done: shown, printed and kept in `.wpd`; DOCX and ODT still get one of each; no command to make them |
 | 4c | Tables and formatting inside notes | done for reading: attributes, colour, alignment and tables show and print (45 corpus files have formatted notes; none has a table in one). Editing a note, saving it from another format and DOCX/ODT keep only the words |
-| 4d | Pictures in headers, footers and notes of older files | |
+| 4d | Pictures in headers, footers and notes of older files | done, one picture per header or footer; tested with documents made here, since the only such picture among the files at hand is a Mac PICT, which cannot be drawn. No command to add one; DOCX and ODT do not get them |
 | 4e | Outline numbering saved as WordPerfect's own, not typed text | |
 | 5 | Screen reader support (needs work in Majorsilence.Forms) | |

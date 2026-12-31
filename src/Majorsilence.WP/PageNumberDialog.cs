@@ -38,7 +38,7 @@ internal sealed class PageNumberDialog : DialogForm
         var header = place.SelectedIndex == 1;
         var existing = header ? page.Header : page.Footer;
         var result = existing is null ? new HeaderFooter(token, alignment) : existing with { Text = existing.Text + "\n" + token };
-        if (existing is not null && existing.Alignment != alignment) result = new HeaderFooter(result.Text, existing.Alignment);
+        if (existing is not null && existing.Alignment != alignment) result = result with { Alignment = existing.Alignment };
         if (header) page.Header = result;
         else page.Footer = result;
     }
@@ -48,6 +48,6 @@ internal sealed class PageNumberDialog : DialogForm
         if (hf is null) return null;
         var lines = hf.Text.Split('\n').Where(l => l != token).Select(l => l.Replace(token, "", StringComparison.Ordinal)).ToArray();
         var text = string.Join("\n", lines).Trim('\n');
-        return text.Length == 0 ? null : hf with { Text = text };
+        return text.Length == 0 && hf.Picture is null ? null : hf with { Text = text };
     }
 }
