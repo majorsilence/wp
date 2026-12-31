@@ -110,14 +110,14 @@ own style packets (reverse-engineered, and nothing here can check what is writte
 
 Waiting for something from outside, so not planned: WP6 encryption (samples),
 WordPerfect 6 equation and table-of-contents codes (samples; those of WordPerfect 5 are read), anything about real WordPerfect or Word (the
-programs), signed releases (certificates), and screen readers (work in Majorsilence.Forms, asked about first).
+programs), signed releases (certificates), and screen readers (work in Majorsilence.Forms: see item 5 below).
 
 ## New user interface
 
 Designed in `ui-redesign.md`, with a plan of ten steps. All ten steps (colours, command bar, Search commands,
 tabs and status line, the panel with Find and Review, properties in the panel with a command bar that follows the
 selection, styles, symbols and page settings in the panel, start page with recent files and recovery, one layout
-for the remaining dialogs, and the checks) are done. Screen readers still hear nothing: see `forms-gaps.md`.
+for the remaining dialogs, and the checks) are done. Screen readers need a newer Majorsilence.Forms: see `forms-gaps.md`.
 
 ## Still open inside the core scope
 
@@ -150,4 +150,4 @@ Worked in this order, against the 335 files of the corpus in `CorpusTests` (Libr
 | 4c | Tables and formatting inside notes | done for reading: attributes, colour, alignment and tables show and print (45 corpus files have formatted notes; none has a table in one). Editing a note, saving it from another format and DOCX/ODT keep only the words |
 | 4d | Pictures in headers, footers and notes of older files | done, one picture per header or footer; tested with documents made here, since the only such picture among the files at hand is a Mac PICT, which cannot be drawn. No command to add one; DOCX and ODT do not get them |
 | 4e | Outline numbering saved as WordPerfect's own, not typed text | done: LibreOffice 26.8 shows the five levels as an outline; not tried in WordPerfect, and no paragraph styles go with the levels. Outlines made in WordPerfect are still read as the text they show |
-| 5 | Screen reader support (needs work in Majorsilence.Forms) | |
+| 5 | Screen reader support (needs work in Majorsilence.Forms) | written and tested there; waits for merge and a release. Limits in `forms-gaps.md` |

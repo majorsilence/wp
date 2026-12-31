@@ -126,6 +126,7 @@ public partial class DocumentView : Control, IAutomationStateProvider
     {
         Cursor = Cursors.IBeam;
         AccessibleName = "Document";
+        AccessibleRole = AccessibleRole.Document;
         BackColor = colors.Desk;
         TabStop = true;
         Controls.Add(vscroll);

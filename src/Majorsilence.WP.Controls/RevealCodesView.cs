@@ -45,6 +45,7 @@ public class RevealCodesView : Control
     /// <summary>Creates the view for a document view.</summary>
     public RevealCodesView(DocumentView documentView)
     {
+        AccessibleName = "Reveal Codes";
         view = documentView;
         BackColor = palette.Bar;
         TabStop = false;
