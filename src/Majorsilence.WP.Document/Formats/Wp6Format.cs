@@ -36,6 +36,10 @@ public static partial class Wp6Format
     private const int FootnoteGroupId = 0xD7;
     private const int DisplayNumberGroupId = 0xDA;
     private const int BoxGroupId = 0xDF;
+
+    // The outline the app's own numbers belong to: its packet says how each level is numbered. Only numbers of this outline
+    // are read back as live ones; those of outlines made in WordPerfect stay the text the file shows, numbered as it has them.
+    private const ushort OwnOutline = 0x574D;
     private const int GeneralTextPacketType = 0x08;
     private const int InitialFontPacketType = 0x25;
 
@@ -85,7 +89,7 @@ public static partial class Wp6Format
         textPackets = ReadTextPackets(data);
         currentData = data;
         pictures = Wp6Pictures.Open(data);
-        try { DecodeBody(data, (int)docOffset, items, fonts, doc); FoldTables(items); FoldNotes(items); }
+        try { DecodeBody(data, (int)docOffset, items, fonts, doc); FoldTables(items); FoldNotes(items); FoldNumbers(items); }
         finally { textPackets = null; currentData = null; pictures = null; inSubDocument = false; pastFirstPage = false; }
         doc.Load(items);
         return doc;
@@ -486,6 +490,26 @@ public static partial class Wp6Format
 
     // Replaces a plain table (a definition, its columns, a cell code for each cell, the end) with table start and cell codes that
     // keep the file's bytes, so that the table shows in the editor and is written back unchanged.
+    // One of the app's own outline numbers: the tabs for its level, the codes around the number and the tab after them become
+    // the one [Para Num] code, which layout numbers.
+    private static void FoldNumbers(List<Element> items)
+    {
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (LabelOf(items[i]) is not { } label || !label.StartsWith("Para Num ", StringComparison.Ordinal)) continue;
+            var level = label[^1] - '0';
+            var end = i + 1;
+            while (end < items.Count && end < i + 24 && !(items[end].Data is RawCode { Bytes: [0xD4, 0x33, ..] })) end++;
+            if (end >= items.Count || end >= i + 24) continue;
+            if (end + 1 < items.Count && items[end + 1].Kind == CodeKind.Tab) end++;
+            var first = i;
+            while (first > 0 && i - first < level - 1 && items[first - 1].Kind == CodeKind.Tab) first--;
+            items.RemoveRange(first, end - first + 1);
+            items.Insert(first, new Element(CodeKind.ParaNumber, level));
+            i = first;
+        }
+    }
+
     private static void FoldTables(List<Element> items)
     {
         var result = new List<Element>(items.Count);
@@ -906,6 +930,8 @@ public static partial class Wp6Format
 
                 return seenText ? Mk(CodeKind.Columns, n) : Unk("Columns");
             }
+            case CharacterGroupId when !inSubDocument && sub == 0x32 && len >= 14 && BinaryPrimitives.ReadUInt16LittleEndian(d.AsSpan(g + 7)) == OwnOutline:
+                return Unk("Para Num " + Math.Clamp(d[g + 9] + 1, 1, Outline.MaxLevel));
             case CharacterGroupId when sub == 0x2A: return Unk("Tbl Def");
             case CharacterGroupId when sub == 0x2B: return Unk("Tbl DefEnd");
             case CharacterGroupId when sub == 0x2C: return Unk("Tbl Col");
@@ -1351,6 +1377,22 @@ public static partial class Wp6Format
             return id;
         }
 
+        /// <summary>Makes sure the file has the packet of the app's outline; false when it cannot be added.</summary>
+        public bool AddOutline()
+        {
+            if (outline) return true;
+            // No style packets for the levels; then the hash, and I. A. 1. a. 1 as the numbering methods.
+            var data = new byte[2 + 16 + 1 + 2 + 8 + 1];
+            BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(19), OwnOutline);
+            new byte[] { 4, 2, 0, 1, 0 }.CopyTo(data, 21);
+            if (pre.AsSpan().IndexOf(data) >= 0) return outline = true;
+            if (!CanAdd) return false;
+            Add(0x31, data);
+            return outline = true;
+        }
+
+        private bool outline;
+
         /// <summary>Adds a general text packet and returns its id, or -1 when packets cannot be added.</summary>
         public int AddText(byte[] block)
         {
@@ -1762,9 +1804,22 @@ public static partial class Wp6Format
                 break;
             case CodeKind.ParaNumber:
             {
-                // WordPerfect's own outline needs style packets; the number is written as text after tabs for its level.
-                for (var k = 1; k < Math.Clamp(e.Value, 1, Outline.MaxLevel); k++) WriteTab(o, LeftTab);
-                foreach (var ch in font.Outline.Next(e.Value)) WriteChar(o, ch);
+                var level = Math.Clamp(e.Value, 1, Outline.MaxLevel);
+                // Tabs for the level, then the number inside WordPerfect's paragraph number codes. A file whose index cannot
+                // take the outline's packet gets the number as typed text.
+                var own = plan.AddOutline();
+                for (var k = 1; k < level; k++) WriteTab(o, LeftTab);
+                // The brackets and full stop stand outside the codes around the number itself.
+                var label = font.Outline.Next(e.Value);
+                var (opening, number, closing) = (label.StartsWith('(') ? "(" : "", label.Trim('(', ')', '.'), label[^1] is '.' or ')' ? label[^1..] : "");
+                if (own) Group(o, CharacterGroupId, 0x32, 0, [], [OwnOutline & 0xFF, OwnOutline >> 8, (byte)(level - 1), 0]);
+                foreach (var ch in opening) WriteChar(o, ch);
+                if (own) Group(o, DisplayNumberGroupId, 0x0C, 0, [], [(byte)level]);
+                foreach (var ch in number) WriteChar(o, ch);
+                if (own) Group(o, DisplayNumberGroupId, 0x0D, 0, [], []);
+                foreach (var ch in closing) WriteChar(o, ch);
+                if (own) Group(o, CharacterGroupId, 0x33, 0, [], []);
+
                 WriteTab(o, LeftTab);
                 break;
             }

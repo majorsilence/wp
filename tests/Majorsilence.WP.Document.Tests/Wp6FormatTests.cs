@@ -531,7 +531,7 @@ public class OfficeFormatTests
     }
 
     [Fact]
-    public void Outline_numbers_are_written_as_text()
+    public void Outline_numbers_are_written_as_an_outline()
     {
         var items = new List<Element> { new(CodeKind.ParaNumber, 1) };
         items.AddRange(WpDocument.ToElements("Top\n"));
@@ -539,9 +539,8 @@ public class OfficeFormatTests
         items.AddRange(WpDocument.ToElements("Child"));
         var d = new WpDocument();
         d.Load(items);
-        var text = Wp6Format.Read(CrossCheck.Write(d)).GetText();
-        Assert.Contains("I.", text, StringComparison.Ordinal);
-        Assert.Contains("A.", text, StringComparison.Ordinal);
+        var back = Wp6Format.Read(CrossCheck.Write(d));
+        Assert.Equal([1, 2], Enumerable.Range(0, back.Count).Where(i => back[i].Kind == CodeKind.ParaNumber).Select(i => back[i].Value));
     }
 
     [Fact]
