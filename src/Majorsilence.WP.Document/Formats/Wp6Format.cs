@@ -53,6 +53,9 @@ public static partial class Wp6Format
     private static bool inSubDocument;
 
     [ThreadStatic]
+    private static bool inSubBox;
+
+    [ThreadStatic]
     private static byte[]? currentData;
 
     private static readonly string[] GroupNames =
@@ -210,14 +213,29 @@ public static partial class Wp6Format
         var text = new System.Text.StringBuilder();
         var inNumber = false;
         var afterNumber = false;
+        var cachedPage = false;
         foreach (var e in items)
         {
+            // In a box of a header the page number is live, as in the header's own text: see ReadHeaderFooter.
+            if (inSubBox)
+            {
+                if (LabelOf(e) == "Disp Num" && cachedPage) { cachedPage = false; continue; }
+                if (cachedPage) continue;
+                if (e.Kind == CodeKind.Char && e.Value == HeaderFooter.PageNumber)
+                {
+                    cachedPage = true;
+                    text.Append(HeaderFooter.PageNumber);
+                    continue;
+                }
+            }
+
             // The note's own number sits between two display-number codes.
             if (LabelOf(e) == "Disp Num") { inNumber = !inNumber; afterNumber = !inNumber; continue; }
             if (inNumber) continue;
             if (afterNumber) { afterNumber = false; if (e.Kind == CodeKind.Char && e.Value is '.' or ')') continue; }
             if (e.Kind == CodeKind.Char && e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF) && e.Value != HeaderFooter.PageNumber) text.Append(char.ConvertFromUtf32(e.Value));
             else if (e.Kind == CodeKind.HardReturn) text.Append('\n');
+            else if (e.Data is TextBoxData box) text.Append(box.Text).Append('\n');
             // Of a table only the words are kept, a line for each row.
             else if (LabelOf(e) is "Row" or "Tbl Off" && text.Length > 0 && text[^1] != '\n') text.Append('\n');
             else if (LabelOf(e) == "Cell") text.Append(' ');
@@ -249,6 +267,7 @@ public static partial class Wp6Format
             {
                 case CodeKind.Char when e.Value is >= 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF): text.Append(char.ConvertFromUtf32(e.Value)); break;
                 case CodeKind.HardReturn: text.Append('\n'); break;
+                case CodeKind.TextBox when e.Data is TextBoxData box: text.Append(box.Text).Append('\n'); break;
                 case CodeKind.Tab or CodeKind.Indent or CodeKind.IndentBoth or CodeKind.Center or CodeKind.FlushRight: text.Append(' '); break;
                 case CodeKind.Justification: alignment = (Justification)e.Value; break;
             }
@@ -833,6 +852,9 @@ public static partial class Wp6Format
             // A box holding a picture or text, anchored to a character, paragraph or page; it is shown where its code is.
             case BoxGroupId when !inSubDocument && sub is 0 or 1 or 2 && ReadBox(d.AsSpan(g, len).ToArray(), prefix, fonts, doc) is { } boxed:
                 return boxed;
+            // A box in a header, footer or note: only its words are kept, there being no boxes in their text.
+            case BoxGroupId when inSubDocument && !inSubBox && sub is 0 or 1 or 2 && BoxWords(d.AsSpan(g, len).ToArray(), prefix, fonts) is { Length: > 0 } words:
+                return new Element(CodeKind.TextBox, 0, new TextBoxData(words, 2));
             // Define Text Columns: newspaper columns become the document's columns; the code stays as it was.
             case ColumnGroupId when sub == 2 && !inSubDocument && U8(content + 5) <= 6:
             {
@@ -990,6 +1012,21 @@ public static partial class Wp6Format
         }
 
         return false;
+    }
+
+    // The words of a text box, or null for another kind of box. A box inside that box is left alone.
+    private static string? BoxWords(byte[] group, List<int> prefix, Dictionary<int, string> fonts)
+    {
+        if (textPackets is null || currentData is null || pictures?.Read(group) is not { Image: null }) return null;
+        foreach (var id in prefix)
+        {
+            if (!textPackets.TryGetValue(id, out var packet)) continue;
+            inSubBox = true;
+            try { return ReadNoteText(currentData, packet, fonts); }
+            finally { inSubBox = false; }
+        }
+
+        return null;
     }
 
     private static Element? ReadBox(byte[] group, List<int> prefix, Dictionary<int, string> fonts, WpDocument doc)
