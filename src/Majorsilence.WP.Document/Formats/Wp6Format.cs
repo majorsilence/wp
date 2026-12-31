@@ -756,7 +756,9 @@ public static partial class Wp6Format
             0x84 => new Element(CodeKind.Char, '-', Cached(null)),
             SoftHyphenByte or 0x83 => new Element(CodeKind.Unknown, 0, Cached("SHyph")),
             0xCC or 0xCB or 0xCA or 0xB9 or 0xB8 or 0xB7 => new Element(CodeKind.HardReturn, 0, Cached(null)),
-            0xCF or 0xCE or 0xCD or 0xBC or 0xBB or 0xBA => new Element(CodeKind.SoftReturn, 0, Cached(null)),
+            0xCF or 0xCE or 0xCD => new Element(CodeKind.SoftReturn, 0, Cached(null)),
+            // A wrap that replaces no space, as after a hyphenated part of a word: it is not text, as libwpd has it.
+            0xBC or 0xBB or 0xBA => new Element(CodeKind.Unknown, 0, Cached("DelSRt")),
             0xC7 or 0xB4 => new Element(CodeKind.HardPage, 0, Cached(null)),
             0xC8 or 0xC9 or 0xB5 or 0xB6 => new Element(CodeKind.ColumnBreak, 0, Cached(null)),
             >= 0xC0 and <= 0xC6 or >= 0xBD and <= 0xBF => new Element(CodeKind.Unknown, 0, Cached(b == 0xC6 ? "Cell" : b <= 0xBF ? "Tbl Off" : "Row")),
@@ -878,7 +880,8 @@ public static partial class Wp6Format
                     // A wrap WordPerfect can take back, marked as not ending the paragraph's style: it ends the line.
                     0x14 when BreaksLine(d.AsSpan(g, len)) => Mk(CodeKind.HardReturn, 0),
                     0x04 or 0x05 or 0x06 or 0x17 or 0x18 or 0x19 => Mk(CodeKind.HardReturn, 0),
-                    0x01 or 0x02 or 0x03 or 0x14 or 0x15 or 0x16 => Mk(CodeKind.SoftReturn, 0),
+                    0x01 or 0x02 or 0x03 => Mk(CodeKind.SoftReturn, 0),
+                    0x14 or 0x15 or 0x16 => Unk("DelSRt"),
                     0x09 or 0x1C => Mk(CodeKind.HardPage, 0),
                     0x07 or 0x08 or 0x1A or 0x1B => Mk(CodeKind.ColumnBreak, 0),
                     0x0A => Unk("Cell"),

@@ -135,3 +135,19 @@ Decided on 24 December 2026: the editor keeps its own WP6 reader (`Formats/Wp6Fo
 libwpd port. Its reader keeps every code of the file, also those it does not understand, so saving loses nothing; the
 port only reports what libwpd understands. The port goes on reading the older formats, and decodes the boxes and
 pictures of WP6 files for the editor's reader.
+
+## After the corpus run (31 December 2026)
+
+Worked in this order, against the 335 files of the corpus in `CorpusTests` (LibreOffice is the comparison).
+
+| # | Step | State |
+|---|---|---|
+| 1 | What we read from the older (WP 4.2 to 5.1) files matches LibreOffice | done: same words in all 286, apart from note numbers. Found a fault in the newer ones: hyphenated line breaks showed as spaces |
+| 2 | Page counts and pictures match LibreOffice | |
+| 3 | Look for samples of parallel columns and WordPerfect's equation and table-of-contents codes; build what has one | |
+| 4a | Words in a text box in a header or footer show | |
+| 4b | Headers, footers and margins that change partway through | |
+| 4c | Tables and formatting inside notes | |
+| 4d | Pictures in headers, footers and notes of older files | |
+| 4e | Outline numbering saved as WordPerfect's own, not typed text | |
+| 5 | Screen reader support (needs work in Majorsilence.Forms) | |
